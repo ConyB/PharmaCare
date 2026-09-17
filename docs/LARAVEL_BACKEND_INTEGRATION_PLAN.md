@@ -1,0 +1,3123 @@
+# LARAVEL_BACKEND_INTEGRATION_PLAN.md
+
+**Project:** JOCINA Pharmacy Management System  
+**Product Owner / Developer:** BaCorn Tech  
+**Backend Framework:** Laravel 13  
+**Frontend Status:** HTML/CSS/JavaScript UI/UX officially frozen after Phase 18  
+**Architecture Direction:** SaaS-ready single-organization pilot → multi-tenant SaaS later  
+**Initial Organization:** JOCINA Pharmacy  
+**Initial Branches:** Main Branch, Ntinda Branch  
+**Pilot Strategy:** Internal / Founding Pilot before commercial rollout  
+**Document Purpose:** Define the safest implementation order for converting the frozen frontend into a working Laravel application without breaking the approved workflows or painting the project into an architectural corner.
+
+---
+
+# 1. Purpose
+
+This document defines how the frozen Pharmacy Management System frontend should be integrated with Laravel.
+
+The implementation must preserve the approved UI/UX and the business rules already validated during frontend development.
+
+The Laravel stage is NOT a redesign phase.
+
+The objective is to replace frontend mock/persisted state with real backend behavior while preserving:
+
+- page structure;
+- navigation;
+- role permissions;
+- Branch behavior;
+- workflow order;
+- FEFO rules;
+- inventory integrity;
+- receipt behavior;
+- report logic;
+- centralized settings;
+- organization branding;
+- responsive behavior.
+
+The guiding migration pattern is:
+
+```text
+FROZEN HTML/CSS/JS
+        ↓
+Blade Layouts / Partials
+        ↓
+Laravel Authentication
+        ↓
+Database Models
+        ↓
+Authorization
+        ↓
+Services / Transactions
+        ↓
+CRUD Integration
+        ↓
+Business Workflows
+        ↓
+Reports / Settings
+        ↓
+Pilot Hardening
+```
+
+---
+
+# 2. Related Planning Documents
+
+This plan should be used together with:
+
+```text
+docs/SAAS_EVOLUTION_PLAN.md
+docs/PILOT_EVALUATION_PLAN.md
+```
+
+The three documents have distinct roles:
+
+```text
+SAAS_EVOLUTION_PLAN.md
+→ where the product is going
+
+PILOT_EVALUATION_PLAN.md
+→ how the first real pharmacy will validate it
+
+LARAVEL_BACKEND_INTEGRATION_PLAN.md
+→ how the frozen frontend becomes the working product
+```
+
+---
+
+# 3. Non-Negotiable Development Rule
+
+The frozen frontend is the implementation target.
+
+Do NOT:
+
+- redesign the application during backend integration;
+- rename modules casually;
+- reorganize role permissions without approval;
+- add SaaS subscription screens now;
+- add Platform Administrator screens now;
+- introduce unrelated ERP features;
+- replace approved workflows with developer-preferred shortcuts;
+- hardcode business truth in JavaScript;
+- bypass service-layer business rules from controllers.
+
+If a backend requirement exposes a genuine frontend flaw, document it first and apply the smallest approved UI change.
+
+---
+
+# 4. Current Product Architecture
+
+The first production version is:
+
+```text
+ONE ORGANIZATION
+        ↓
+MULTIPLE BRANCHES
+```
+
+Initial Organization:
+
+```text
+JOCINA Pharmacy
+```
+
+Initial Branches:
+
+```text
+Main Branch
+Ntinda Branch
+```
+
+Current roles:
+
+```text
+Administrator
+Pharmacist
+Cashier
+```
+
+The application must be built in:
+
+> **SaaS-ready single-organization mode**
+
+This means the backend should understand Organization ownership from the beginning, even though only JOCINA Pharmacy exists during the pilot.
+
+---
+
+# 5. Future-Safe Ownership Hierarchy
+
+The backend should preserve:
+
+```text
+Platform
+   ↓
+Organization
+   ↓
+Branch
+   ↓
+Users + Transactions
+```
+
+During the pilot only:
+
+```text
+Organization
+└── JOCINA Pharmacy
+    ├── Main Branch
+    └── Ntinda Branch
+```
+
+Future unrelated pharmacy organizations are deferred.
+
+---
+
+# 6. Recommended Core Database Ownership
+
+Every tenant-owned record should ultimately resolve to:
+
+```text
+organization_id
+```
+
+Branch-operational records should also resolve to:
+
+```text
+branch_id
+```
+
+Examples:
+
+```text
+users
+- organization_id
+
+branches
+- organization_id
+
+medicines
+- organization_id
+
+suppliers
+- organization_id
+
+customers
+- organization_id
+
+purchases
+- organization_id
+- branch_id
+
+medicine_batches
+- organization_id
+- branch_id
+
+stock_movements
+- organization_id
+- branch_id
+
+sales
+- organization_id
+- branch_id
+
+prescriptions
+- organization_id
+- branch_id
+```
+
+Do not rely on frontend state as the ownership authority.
+
+---
+
+# 7. Organization Context Rule
+
+For normal pharmacy users, Laravel should derive organization ownership from the authenticated user/context.
+
+Prefer:
+
+```text
+auth()->user()->organization_id
+```
+
+over trusting:
+
+```text
+$request->organization_id
+```
+
+for ordinary tenant operations.
+
+This avoids a future cross-tenant security problem.
+
+---
+
+# 8. Branch Context Rule
+
+Branch access should also be resolved server-side.
+
+Expected behavior:
+
+```text
+Administrator
+→ may switch among active Branches in the Organization
+
+Pharmacist
+→ assigned active Branch only
+
+Cashier
+→ assigned active Branch only
+```
+
+A submitted `branch_id` must always be verified against:
+
+```text
+current organization
++
+current user's permission
+```
+
+---
+
+# 9. "All Branches" Rule
+
+`All Branches` must remain:
+
+```text
+a reporting/filter scope
+```
+
+It must never become:
+
+```text
+a Branch record
+branch_id = "all"
+activeBranchId = "all"
+```
+
+This rule remains frozen.
+
+---
+
+# 10. Laravel Application Layers
+
+Use a clear separation of responsibilities.
+
+Recommended conceptual layers:
+
+```text
+Routes
+   ↓
+Middleware
+   ↓
+Controllers
+   ↓
+Form Requests
+   ↓
+Policies
+   ↓
+Services
+   ↓
+Models / Repositories if genuinely useful
+   ↓
+Database
+```
+
+Do not force every layer into every feature.
+
+Use the smallest maintainable structure that preserves business rules.
+
+---
+
+# 11. Controller Principle
+
+Controllers should coordinate HTTP requests.
+
+They should NOT contain large transaction workflows.
+
+Avoid:
+
+```text
+300-line SalesController::store()
+```
+
+Prefer:
+
+```text
+SalesController
+→ validates request
+→ authorizes request
+→ calls SalesCheckoutService
+→ returns response
+```
+
+---
+
+# 12. Service-Layer Principle
+
+Critical business rules should live in dedicated services.
+
+Recommended services may include:
+
+```text
+OrganizationContextService
+BranchContextService
+PurchaseReceivingService
+InventoryService
+SalesCheckoutService
+ReceiptService
+PrescriptionDispensingService
+StockAdjustmentService
+ReportService
+SettingsService
+```
+
+Exact names may vary.
+
+---
+
+# 13. Database Transaction Rule
+
+Use database transactions for workflows that must succeed or fail atomically.
+
+Mandatory examples:
+
+```text
+Purchase Receiving
+Sale Checkout
+Prescription Dispensing
+Stock Adjustment
+Critical User/Branch reassignment where multiple records are affected
+```
+
+If any critical step fails:
+
+```text
+ROLL BACK
+```
+
+No partial business state.
+
+---
+
+# 14. Backend Source of Truth
+
+After Laravel integration, business truth must come from the backend.
+
+Move out of frontend mock/local persistence:
+
+```text
+Medicines
+Customers
+Suppliers
+Users
+Purchases
+Batches
+Movements
+Sales
+Receipts
+Prescriptions
+Settings
+```
+
+Frontend/browser state should remain limited to presentation concerns such as:
+
+- currently open modal;
+- current table page;
+- search text;
+- selected filter;
+- sidebar collapsed state;
+- temporary unsaved form values.
+
+---
+
+# 15. Frontend Conversion Strategy
+
+Convert the frozen frontend gradually.
+
+Recommended path:
+
+```text
+Static HTML
+    ↓
+Blade Layout
+    ↓
+Blade Includes / Components
+    ↓
+Laravel Routes
+    ↓
+Real Data
+    ↓
+Form Submissions
+    ↓
+Validation
+    ↓
+Authorization
+```
+
+Do not convert the entire application in one uncontrolled operation.
+
+---
+
+# 16. Recommended Blade Structure
+
+A possible structure:
+
+```text
+resources/views/
+├── layouts/
+│   └── app.blade.php
+├── partials/
+│   ├── sidebar.blade.php
+│   ├── topbar.blade.php
+│   ├── footer.blade.php
+│   ├── toast.blade.php
+│   └── breadcrumbs.blade.php
+├── auth/
+├── dashboard/
+├── inventory/
+├── procurement/
+├── sales/
+├── prescriptions/
+├── customers/
+├── alerts/
+├── reports/
+├── administration/
+├── profile/
+└── settings/
+```
+
+The exact folders may follow the current source tree if that provides a cleaner migration.
+
+---
+
+# 17. Reusable Shell
+
+Extract the frozen application shell first:
+
+```text
+Sidebar
+Topbar
+Main Content Wrapper
+Footer
+Global Assets
+Global Toast Container
+```
+
+The application footer must remain:
+
+```text
+Developed with love [Lucide Heart] by BaCorn Tech
+```
+
+Receipt print layouts should remain separate.
+
+---
+
+# 18. Asset Strategy
+
+Move static assets into appropriate Laravel public/build locations.
+
+Preserve:
+
+- CSS tokens;
+- Bootstrap usage;
+- Lucide integration;
+- favicon;
+- logo fallbacks;
+- responsive rules.
+
+Do not duplicate asset copies across module folders.
+
+---
+
+# 19. JavaScript Strategy
+
+Keep vanilla JavaScript where it provides presentation behavior.
+
+Reduce JavaScript responsibility for business state.
+
+Examples that can remain client-side:
+
+```text
+modal interactions
+sidebar behavior
+input formatting
+confirmation dialogs
+toast presentation
+search debounce
+local unsaved UI state
+```
+
+Examples that must become backend-owned:
+
+```text
+stock quantity
+FEFO allocation
+sale totals committed to database
+purchase receiving
+user permissions
+subscription state later
+```
+
+---
+
+# 20. Response Style Strategy
+
+Use the simplest interaction model compatible with the frozen UI.
+
+Possible options include:
+
+- normal Blade form POST/redirect;
+- JSON/AJAX for interactions that clearly need in-place updates.
+
+Do not convert every form to API/AJAX merely because it is possible.
+
+Prefer maintainability.
+
+---
+
+# 21. Validation Strategy
+
+Use Laravel Form Requests or equivalent organized validation.
+
+Validation must exist server-side even when frontend validation exists.
+
+Example:
+
+```text
+frontend validation
+→ user convenience
+
+Laravel validation
+→ data integrity
+```
+
+Never trust browser validation alone.
+
+---
+
+# 22. Authorization Strategy
+
+Use:
+
+```text
+Middleware
+Policies
+Role/permission checks
+Organization scope
+Branch scope
+```
+
+Do not rely only on hiding sidebar links.
+
+Every protected action must be authorized server-side.
+
+---
+
+# 23. Authentication Strategy
+
+Implement Laravel authentication before module CRUD.
+
+Requirements:
+
+- login;
+- logout;
+- session protection;
+- inactive-user blocking;
+- password hashing;
+- role-based redirect;
+- logout/back-button protection;
+- authenticated User context;
+- organization context;
+- branch context.
+
+Use the chosen Laravel 13-compatible authentication approach in the project.
+
+Avoid building custom authentication primitives unless necessary.
+
+---
+
+# 24. Password Handling
+
+Passwords must be:
+
+```text
+hashed
+never stored plaintext
+never exposed back to forms
+never displayed in Users tables
+```
+
+Password change must require the current password according to the approved Profile workflow.
+
+---
+
+# 25. User Session Context
+
+After login, the application must know:
+
+```text
+user
+role
+organization
+allowed branch context
+```
+
+For Administrators:
+
+```text
+selected active branch
+```
+
+may be stored in server-side session after validation.
+
+For Pharmacists/Cashiers:
+
+```text
+active branch = assigned branch
+```
+
+No arbitrary switching.
+
+---
+
+# 26. Phase Order Overview
+
+Recommended backend integration order:
+
+```text
+Phase L0  Laravel Foundation & Frontend Preservation
+Phase L1  Organization / Branch Foundation
+Phase L2  Authentication & Authorization
+Phase L3  Shared Blade Shell
+Phase L4  Categories
+Phase L5  Medicines
+Phase L6  Suppliers
+Phase L7  Customers
+Phase L8  Users & Staff
+Phase L9  Purchases
+Phase L10 Receiving / Batches
+Phase L11 Stock Movements / Current Stock
+Phase L12 POS / Sales / FEFO
+Phase L13 Receipts
+Phase L14 Prescriptions / Dispensing
+Phase L15 Alerts
+Phase L16 Dashboard
+Phase L17 Reports
+Phase L18 Profile & Password
+Phase L19 System Settings / Branding
+Phase L20 Cross-Module Integration Audit
+Phase L21 Pilot Hardening
+```
+
+This order may be adjusted slightly if the actual database dependencies require it, but do not integrate POS before inventory foundations are reliable.
+
+---
+
+# 27. PHASE L0 — Laravel Foundation & Frontend Preservation
+
+Objectives:
+
+- confirm Laravel 13 project runs;
+- establish environment configuration;
+- configure database;
+- preserve frozen frontend;
+- establish testing baseline;
+- establish Git checkpoint.
+
+Tasks:
+
+```text
+1. Create/verify Laravel project.
+2. Configure .env.
+3. Configure database connection.
+4. Verify migrations run.
+5. Establish asset build if required.
+6. Copy frozen frontend into controlled integration branch.
+7. Create clean Git commit/tag before integration.
+8. Preserve existing Playwright tests.
+9. Add Laravel test infrastructure.
+10. Do not change business workflows.
+```
+
+Acceptance:
+
+```text
+Laravel boots
+Database connects
+Frontend still renders
+No frozen UI regression
+```
+
+---
+
+# 28. PHASE L1 — Organization / Branch Foundation
+
+This should happen early because future SaaS readiness depends on it.
+
+Implement:
+
+```text
+organizations
+branches
+```
+
+Seed:
+
+```text
+JOCINA Pharmacy
+Main Branch
+Ntinda Branch
+```
+
+Key rules:
+
+```text
+Branch belongs to Organization
+Inactive Branch cannot be operational context
+Main Branch designation remains valid
+No fake "All Branches" Branch
+```
+
+Acceptance:
+
+```text
+JOCINA exists as one Organization
+Both Branches belong to JOCINA
+Branch relationships are enforced
+```
+
+---
+
+# 29. Organization Model
+
+Initial organization scope should remain simple.
+
+Do not add subscription fields directly into the first migration unless they are clearly required.
+
+Keep future SaaS concerns separable.
+
+Potential core fields:
+
+```text
+id
+name
+slug
+status
+timestamps
+```
+
+Use the final approved database design as authority.
+
+---
+
+# 30. PHASE L2 — Authentication & Authorization
+
+Implement:
+
+- User model;
+- Organization ownership;
+- role;
+- Branch assignment;
+- status;
+- login;
+- logout;
+- inactive-user protection;
+- protected routes;
+- role policies/middleware.
+
+Seed:
+
+```text
+Administrator
+Pharmacist
+Cashier
+```
+
+for pilot testing.
+
+Acceptance:
+
+```text
+Admin logs in
+Pharmacist logs in
+Cashier logs in
+Invalid login blocked
+Inactive User blocked
+Unauthorized module access blocked
+```
+
+---
+
+# 31. Role Rules
+
+Preserve frozen permissions.
+
+Administrator:
+
+```text
+full approved pharmacy MVP access
+```
+
+Pharmacist:
+
+```text
+approved inventory/pharmacy/sales/alert/report access
+no Users/System Settings
+```
+
+Cashier:
+
+```text
+approved POS/Sales/Receipts/Customers/limited stock awareness
+no admin-only modules
+```
+
+Use ROLE_PERMISSION_MATRIX.md as authority.
+
+---
+
+# 32. PHASE L3 — Shared Blade Shell
+
+Convert:
+
+```text
+Sidebar
+Topbar
+Footer
+Page Title
+Favicon
+Toast
+Global Scripts
+```
+
+Use route-aware active navigation.
+
+Preserve:
+
+- sidebar parent expansion;
+- active item visibility;
+- desktop collapse;
+- mobile offcanvas;
+- favicon;
+- page titles.
+
+Acceptance:
+
+```text
+All representative routes render through shared shell
+No duplicated shell markup
+Frozen responsive behavior preserved
+```
+
+---
+
+# 33. PHASE L4 — Categories
+
+Integrate Medicine Categories first because Medicines depend on them.
+
+Implement:
+
+```text
+index
+create
+store
+edit
+update
+status/deactivate/delete only if approved
+search
+pagination
+```
+
+Scope by:
+
+```text
+organization_id
+```
+
+Acceptance:
+
+```text
+real DB data only
+no hardcoded category business data
+correct validation
+correct permissions
+```
+
+---
+
+# 34. PHASE L5 — Medicines
+
+Implement Medicine master data.
+
+Important architecture:
+
+```text
+Medicine ≠ Batch
+```
+
+Do NOT place:
+
+```text
+current stock
+expiry date
+batch number
+purchase cost
+```
+
+directly on Medicine if the approved database assigns those to batches/transactions.
+
+Implement:
+
+- CRUD;
+- category relationship;
+- active status;
+- selling price;
+- reorder level;
+- search/filter/pagination.
+
+Acceptance:
+
+```text
+Medicine CRUD works
+stable IDs used
+historical Sales not affected by future price changes
+```
+
+---
+
+# 35. PHASE L6 — Suppliers
+
+Implement Supplier master.
+
+Scope:
+
+```text
+organization_id
+```
+
+Implement:
+
+```text
+CRUD
+search
+filter
+pagination
+status if approved
+```
+
+Supplier changes must not rewrite historical Purchase snapshots/relationships improperly.
+
+---
+
+# 36. PHASE L7 — Customers
+
+Implement Customer master.
+
+Scope:
+
+```text
+organization_id
+```
+
+Preserve:
+
+```text
+Walk-in Customer = customer_id NULL
+```
+
+Do NOT create a fake Walk-in Customer row unless later deliberately approved.
+
+Acceptance:
+
+```text
+Customer CRUD works
+Walk-in Sale works with NULL customer
+Customer history resolves correctly
+```
+
+---
+
+# 37. PHASE L8 — Users & Staff
+
+Integrate Users & Staff after authentication foundation is stable.
+
+Implement:
+
+- create staff;
+- edit approved fields;
+- role assignment;
+- Branch assignment;
+- activate/deactivate;
+- search/filter;
+- last-active-admin protection.
+
+Rules:
+
+```text
+Admin
+→ organization-wide
+
+Pharmacist/Cashier
+→ one active Branch
+```
+
+Never store:
+
+```text
+branch_id = "all"
+```
+
+Acceptance:
+
+```text
+inactive User cannot login
+last active Admin protected
+Branch reassignment affects future scope only
+historical transactions unchanged
+```
+
+---
+
+# 38. PHASE L9 — Purchases
+
+Implement Purchase header/items.
+
+Dependencies:
+
+```text
+Supplier
+Medicine
+Branch
+User
+```
+
+Purchase belongs to:
+
+```text
+Organization
+Branch
+Supplier
+Created By User
+```
+
+Statuses:
+
+use approved values from DATABASE_DESIGN.md.
+
+Important:
+
+Purchase Branch becomes immutable after creation according to frozen architecture.
+
+Acceptance:
+
+```text
+Purchase creation works
+Purchase Items persist
+Branch persists
+supplier relationship correct
+no stock changes yet until receiving
+```
+
+---
+
+# 39. PHASE L10 — Purchase Receiving / Batches
+
+This is a critical transaction phase.
+
+Implement:
+
+```text
+PurchaseReceivingService
+```
+
+Flow:
+
+```text
+Purchase
+→ Purchase Items
+→ Receive
+→ Medicine Batch
+→ PURCHASE / IN Stock Movement
+→ Current Stock changes
+```
+
+Support multi-batch receiving.
+
+Rules:
+
+```text
+Purchase Branch determines Batch Branch
+Purchase Branch determines Movement Branch
+active Branch switch must not redirect receiving
+```
+
+Use DB transaction.
+
+Acceptance:
+
+```text
+one receive action
+=
+one consistent committed inventory result
+```
+
+Duplicate receiving must be blocked.
+
+---
+
+# 40. Medicine Batch Model
+
+Batch must preserve:
+
+```text
+organization_id
+branch_id
+medicine_id
+purchase_item/source relationship
+batch_number
+expiry_date
+quantity_received
+quantity_remaining
+purchase_cost where approved
+```
+
+Expired is derived from:
+
+```text
+expiry_date
+```
+
+Do not persist a manual `expired = true/false` flag unless specifically required by final design.
+
+---
+
+# 41. PHASE L11 — Stock Movements / Current Stock
+
+Implement immutable movement ledger.
+
+Examples:
+
+```text
+PURCHASE / IN
+SALE / OUT
+ADJUSTMENT_IN
+ADJUSTMENT_OUT
+```
+
+Current Stock should be derived from controlled inventory state.
+
+Do NOT implement free-edit stock.
+
+Rules:
+
+```text
+Movement Branch = Batch Branch = source transaction Branch
+```
+
+Opening stock should use:
+
+```text
+ADJUSTMENT_IN
+Reason: Opening Stock
+```
+
+---
+
+# 42. InventoryService Responsibilities
+
+The Inventory service should centralize:
+
+- stock availability;
+- saleable stock;
+- batch balances;
+- stock adjustments;
+- movement creation;
+- expired exclusion rules.
+
+Avoid rewriting inventory formulas independently in multiple controllers.
+
+---
+
+# 43. Physical vs Saleable Stock
+
+Preserve distinction:
+
+```text
+Physical Stock
+→ quantity physically present
+
+Saleable Stock
+→ quantity eligible for sale
+```
+
+Expired stock may still physically exist.
+
+Expired stock must not be saleable.
+
+---
+
+# 44. PHASE L12 — POS / Sales / FEFO
+
+This is one of the highest-risk phases.
+
+Implement:
+
+```text
+SalesCheckoutService
+```
+
+Responsibilities:
+
+```text
+validate User
+validate Organization
+validate Branch
+validate Medicine active state
+validate quantities
+calculate totals
+resolve FEFO Batches
+lock required rows
+create Sale
+create Sale Items
+create sale_item_batches
+create SALE / OUT movements
+create Receipt
+commit atomically
+```
+
+---
+
+# 45. FEFO Rule
+
+Backend FEFO sequence:
+
+```text
+Current Organization
+      ↓
+Current/Transaction Branch
+      ↓
+Requested Medicine
+      ↓
+Eligible Batches
+      ↓
+Exclude expired / unsaleable
+      ↓
+Order by earliest expiry
+      ↓
+Allocate requested quantity
+```
+
+No cross-Branch borrowing.
+
+---
+
+# 46. Database Locking
+
+During Sale checkout, use an appropriate locking strategy to prevent two Cashiers from overselling the same stock.
+
+Conceptually:
+
+```text
+begin transaction
+→ lock eligible batch rows
+→ recalculate available quantity
+→ allocate
+→ save
+→ commit
+```
+
+Do not rely on a quantity checked several seconds earlier in the browser.
+
+---
+
+# 47. Sale Model
+
+Preserve:
+
+```text
+organization_id
+branch_id
+customer_id nullable
+user_id
+prescription_id nullable
+reference
+status
+totals
+payment method
+payment values
+timestamps
+```
+
+Use exact approved schema.
+
+---
+
+# 48. Sale Item Snapshot Rule
+
+A Sale Item must snapshot historical commercial values needed to preserve the transaction.
+
+Changing:
+
+```text
+Medicine Name
+Current Selling Price
+```
+
+later must not rewrite historical Sale facts where snapshots are required.
+
+---
+
+# 49. Sale Item Batch Allocation
+
+Preserve:
+
+```text
+sale_item_batches
+```
+
+because one Sale Item may be fulfilled from more than one Batch.
+
+Do not simplify this relationship away.
+
+---
+
+# 50. Sale Status
+
+Use approved statuses.
+
+Frozen MVP:
+
+```text
+Completed
+Cancelled
+```
+
+Do not add:
+
+- refunds;
+- partial refunds;
+- credit sales;
+- split payments;
+- discounts;
+
+unless approved later.
+
+---
+
+# 51. Payment Methods
+
+Current MVP:
+
+```text
+Cash
+Mobile Money
+```
+
+Mobile Money remains manual at this stage.
+
+Do not integrate a payment gateway into pharmacy POS during initial backend conversion.
+
+---
+
+# 52. PHASE L13 — Receipts
+
+Receipt should be generated from completed Sale.
+
+Rule:
+
+```text
+one completed Sale
+→ one Receipt
+```
+
+Receipt identity:
+
+```text
+Organization branding
++
+historical Sale Branch
+```
+
+Never use current active Branch to determine an old Receipt's Branch.
+
+---
+
+# 53. Receipt Rendering Rule
+
+Receipt data should resolve:
+
+```text
+Receipt
+→ Sale
+→ Branch
+→ Organization settings
+```
+
+Changing Organization branding may update presentation.
+
+Changing Branch context must not change historical Sale ownership.
+
+---
+
+# 54. PHASE L14 — Prescriptions / Dispensing
+
+Implement Prescription records.
+
+Creating/editing Prescription must have:
+
+```text
+0 stock effect
+```
+
+Dispensing must reuse:
+
+```text
+SalesCheckoutService
+```
+
+Do NOT create a second stock deduction engine.
+
+Flow:
+
+```text
+Prescription
+→ Dispense
+→ Sale
+→ FEFO
+→ Sale Item Batches
+→ SALE / OUT
+→ Receipt
+```
+
+Duplicate dispensing must be blocked.
+
+---
+
+# 55. PHASE L15 — Alerts
+
+Implement Low Stock and Expiry as derived queries/services.
+
+Do NOT create mutable "alert records" unless there is a later clear need.
+
+Low Stock:
+
+```text
+saleable stock
+vs
+reorder level
+```
+
+Per Branch.
+
+Expiry:
+
+```text
+Batch expiry date
+vs
+central expiryWarningDays
+```
+
+---
+
+# 56. Expiry Rules
+
+Preserve:
+
+```text
+Expired
+→ expiry_date < relevant current date boundary
+
+Expiring Soon
+→ within configured threshold
+```
+
+Changing warning days must NOT change:
+
+- expiry date;
+- stock quantity;
+- movements;
+- Branch;
+- saleability rules except where already defined.
+
+---
+
+# 57. PHASE L16 — Dashboard
+
+Only integrate Dashboard after core transactions exist.
+
+Dashboard should consume real services/queries.
+
+Do not store dashboard totals independently.
+
+Examples:
+
+```text
+Today's Sales
+Current Stock metrics
+Low Stock count
+Expiry count
+Recent activity
+```
+
+All must derive from domain data.
+
+---
+
+# 58. PHASE L17 — Reports
+
+Reports are read-only consumers.
+
+Implement after source modules are stable.
+
+Preserve:
+
+```text
+Current Branch
+All Branches
+```
+
+for authorized reports.
+
+`All Branches` means:
+
+```text
+all Branches in current Organization
+```
+
+Never platform-wide.
+
+---
+
+# 59. Report Service Principle
+
+Centralize repeated reporting calculations.
+
+Do not have:
+
+```text
+Dashboard revenue formula A
+Sales Report revenue formula B
+Export revenue formula C
+```
+
+where all should mean the same thing.
+
+Reuse authoritative queries/services.
+
+---
+
+# 60. Report Immutability
+
+Filtering, printing and exporting Reports must never modify transaction records.
+
+---
+
+# 61. PHASE L18 — Profile & Password
+
+Implement self-service Profile.
+
+Editable:
+
+only approved own-profile fields.
+
+Read-only:
+
+```text
+Role
+Branch
+Status
+```
+
+User cannot self-promote, self-reassign or reactivate themselves.
+
+Password change:
+
+```text
+verify current password
+validate new password
+hash
+save
+invalidate/use appropriate session behavior
+```
+
+---
+
+# 62. PHASE L19 — System Settings / Branding
+
+Move centralized organization settings into backend persistence.
+
+Settings include approved fields such as:
+
+- Organization name;
+- logo;
+- slogan/tagline;
+- Organization contacts;
+- Receipt footer;
+- expiry warning days;
+- currency/timezone where applicable.
+
+Do not duplicate Branch details into System Settings.
+
+---
+
+# 63. Logo Storage
+
+Use Laravel Storage.
+
+Prefer storing:
+
+```text
+logo_path
+```
+
+rather than base64 blobs in settings.
+
+Validate:
+
+- file type;
+- file size;
+- image safety;
+- replacement behavior.
+
+When a logo is replaced, avoid leaving unnecessary orphan files where safe cleanup is possible.
+
+---
+
+# 64. Branding Consumers
+
+Central settings should drive:
+
+```text
+Sidebar
+Login
+Receipts
+Reports
+```
+
+Favicon may remain a bundled static application asset unless deliberately made tenant-configurable later.
+
+---
+
+# 65. Currency
+
+Current MVP should remain:
+
+```text
+UGX
+```
+
+Do not pretend to support multiple currencies by changing a label.
+
+Multi-currency accounting is deferred.
+
+---
+
+# 66. Timezone
+
+Use an explicitly configured application/organization timezone when implemented.
+
+Store timestamps consistently.
+
+Render using the approved local context.
+
+Do not rewrite historical timestamps when display settings change.
+
+---
+
+# 67. PHASE L20 — Cross-Module Integration Audit
+
+After all modules are connected:
+
+run a complete Laravel + browser audit.
+
+Cover:
+
+```text
+Authentication
+Authorization
+Organization isolation
+Branch isolation
+CRUD
+Purchasing
+Receiving
+Inventory
+FEFO
+Sales
+Receipts
+Prescriptions
+Alerts
+Reports
+Users
+Profile
+Settings
+Branding
+Responsive UI
+Printing
+```
+
+This is the backend equivalent of the Phase 18 frontend certification.
+
+---
+
+# 68. PHASE L21 — Pilot Hardening
+
+Before JOCINA Pharmacy starts real use:
+
+- remove demo data;
+- create approved pilot records;
+- configure backups;
+- test restore;
+- test printer;
+- validate production environment;
+- confirm role accounts;
+- run stock-opening process;
+- confirm Branch data;
+- verify receipt formatting;
+- verify error logging;
+- verify deployment rollback procedure.
+
+Then use:
+
+```text
+docs/PILOT_EVALUATION_PLAN.md
+```
+
+as the operational pilot guide.
+
+---
+
+# 69. Database Migration Discipline
+
+Migrations should be:
+
+- small;
+- ordered;
+- reversible where practical;
+- committed to source control.
+
+Do not manually create production-only database columns outside migrations.
+
+---
+
+# 70. Seeder Strategy
+
+Use seeders for:
+
+```text
+roles
+JOCINA organization
+Main Branch
+Ntinda Branch
+controlled development accounts
+development reference data
+```
+
+Do not seed fake production sales/purchases into the pilot environment.
+
+---
+
+# 71. Factories
+
+Use factories for automated tests.
+
+Factories are preferable to massive hardcoded test arrays.
+
+Create factories for key models such as:
+
+```text
+Organization
+Branch
+User
+Medicine
+Supplier
+Customer
+Purchase
+Batch
+Sale
+Prescription
+```
+
+as needed.
+
+---
+
+# 72. Eloquent Relationship Integrity
+
+Define relationships clearly.
+
+Examples:
+
+```text
+Organization hasMany Branches
+Organization hasMany Users
+Organization hasMany Medicines
+
+Branch belongsTo Organization
+
+Purchase belongsTo Organization
+Purchase belongsTo Branch
+Purchase belongsTo Supplier
+Purchase hasMany PurchaseItems
+
+Medicine hasMany Batches
+
+Sale belongsTo Branch
+Sale hasMany SaleItems
+Sale hasOne Receipt
+
+SaleItem belongsToMany / allocation relation with Batches through sale_item_batches
+```
+
+Use exact implementation according to final schema.
+
+---
+
+# 73. Route Model Binding Safety
+
+Do not allow route model binding to expose records across Organizations.
+
+Example risk:
+
+```text
+/sales/123
+```
+
+must not return Sale 123 just because it exists.
+
+It must also be authorized within current Organization/role/Branch scope.
+
+---
+
+# 74. Query Scoping
+
+Every tenant-owned query should be Organization-scoped.
+
+Avoid raw usage like:
+
+```php
+Sale::findOrFail($id);
+```
+
+without subsequent authorization/scoping.
+
+Use consistent scoped queries/policies.
+
+---
+
+# 75. Soft Deletes
+
+Use soft deletes only where they genuinely help preserve lifecycle history.
+
+Do not apply soft deletes to every table automatically.
+
+Never casually delete transaction history such as:
+
+```text
+Sales
+Stock Movements
+Receipts
+```
+
+Historical integrity is more important than CRUD convenience.
+
+---
+
+# 76. Reference Number Generation
+
+References such as:
+
+```text
+PUR-
+SAL-
+RCP-
+PRE-
+```
+
+must be generated server-side.
+
+Requirements:
+
+- unique within intended scope;
+- safe under concurrency;
+- not based solely on browser logic.
+
+Do not rely on JavaScript to create final references.
+
+---
+
+# 77. Money Storage
+
+Use:
+
+```text
+DECIMAL(15,2)
+```
+
+or the approved database specification.
+
+Do NOT use floating-point types for money.
+
+---
+
+# 78. Date Handling
+
+Use proper database date/datetime types.
+
+Avoid storing dates as arbitrary display strings.
+
+Example:
+
+```text
+expiry_date
+```
+
+must be queryable as a real date.
+
+---
+
+# 79. Stock Quantity Types
+
+Use suitable numeric types consistent with whether products are sold only in whole units or may later support fractional quantities.
+
+Follow approved MVP rules.
+
+Do not silently change quantity semantics during integration.
+
+---
+
+# 80. Error Handling
+
+Users should receive clear safe errors.
+
+Examples:
+
+```text
+Insufficient stock
+Purchase already received
+Prescription already dispensed
+Inactive account
+Unauthorized action
+Validation failed
+```
+
+Do not expose:
+
+- stack traces;
+- SQL errors;
+- internal filesystem paths;
+
+in production.
+
+---
+
+# 81. Toast Integration
+
+Preserve the frozen toast UI.
+
+Backend success/failure should trigger the existing toast system.
+
+Rules:
+
+```text
+successful database commit
+→ success toast
+
+validation/business failure
+→ no false success toast
+```
+
+---
+
+# 82. Optimistic UI Caution
+
+Avoid showing final success before the backend transaction commits.
+
+Example:
+
+Do NOT show:
+
+```text
+Sale Completed
+```
+
+until Laravel confirms the Sale transaction succeeded.
+
+---
+
+# 83. Pagination
+
+Use Laravel pagination for real datasets.
+
+Preserve the frozen table UI.
+
+Filters should integrate with pagination consistently.
+
+Keep query strings where useful.
+
+---
+
+# 84. Search
+
+Use backend search for production records once datasets are database-backed.
+
+Avoid loading all records into the browser simply to filter them.
+
+---
+
+# 85. Sorting
+
+Server-side sorting is preferable for large operational tables.
+
+Whitelist sortable fields to avoid unsafe dynamic query behavior.
+
+---
+
+# 86. File Upload Security
+
+For logo and future attachments:
+
+- validate MIME/type;
+- limit file size;
+- generate safe filenames;
+- store outside source code;
+- never trust original filename;
+- prevent executable upload abuse.
+
+---
+
+# 87. CSRF
+
+Use Laravel CSRF protection for state-changing web forms.
+
+Do not disable CSRF just to make forms easier.
+
+---
+
+# 88. Mass Assignment
+
+Use deliberate model fillable/guarded strategy.
+
+Do not treat:
+
+```php
+protected $guarded = [];
+```
+
+as automatically appropriate for every production model.
+
+Sensitive fields such as:
+
+```text
+organization_id
+role
+status
+branch_id
+password
+```
+
+should be assigned carefully through trusted backend logic.
+
+---
+
+# 89. Logging
+
+Use structured logs for technical failures.
+
+Avoid logging:
+
+- plaintext passwords;
+- authentication tokens;
+- unnecessary customer/prescription details.
+
+Critical transaction failures should include enough safe context to diagnose issues.
+
+---
+
+# 90. Audit Trail
+
+Before commercial launch, consider a focused audit log for critical actions.
+
+Candidates:
+
+```text
+User role/status change
+Branch reassignment
+Stock adjustment
+Purchase receiving
+Sale cancellation
+Settings changes
+```
+
+Do not block pilot completion on a massive enterprise audit system.
+
+---
+
+# 91. Testing Layers
+
+Use three complementary layers.
+
+## 91.1 Unit Tests
+
+For isolated logic such as:
+
+```text
+expiry classification
+reference generation
+money calculations
+```
+
+## 91.2 Feature Tests
+
+For:
+
+```text
+authentication
+authorization
+CRUD
+tenant/Branch scoping
+business workflows
+database state
+```
+
+## 91.3 Playwright E2E
+
+For:
+
+```text
+real browser flows
+responsive behavior
+modals
+printing
+navigation
+role UI
+frontend/backend integration
+```
+
+---
+
+# 92. High-Priority Automated Tests
+
+Must include:
+
+```text
+Inactive user cannot login
+Cashier cannot access Settings
+Pharmacist cannot access Users
+Admin can switch valid Branch
+Cashier cannot switch Branch
+Purchase receiving credits correct Branch
+Duplicate receiving blocked
+Expired stock excluded from saleable stock
+FEFO uses correct Branch
+Cross-Branch stock borrowing blocked
+Double Sale submission blocked
+Receipt uses historical Sale Branch
+Prescription creation has zero stock effect
+Duplicate prescription dispensing blocked
+User reassignment does not rewrite history
+Settings changes do not rewrite Branch data
+```
+
+---
+
+# 93. Concurrency Tests
+
+Where practical, test:
+
+```text
+two Sales competing for same stock
+two receiving requests
+duplicate checkout submit
+duplicate dispensing submit
+```
+
+The database must protect integrity even when the UI behaves unexpectedly.
+
+---
+
+# 94. Production Configuration
+
+Before pilot:
+
+```text
+APP_ENV=production
+APP_DEBUG=false
+```
+
+Use secure secrets.
+
+Configure:
+
+- database;
+- mail if used;
+- storage;
+- session driver;
+- queue if used;
+- scheduler if used;
+- logging.
+
+---
+
+# 95. HTTPS
+
+Pilot production should use HTTPS.
+
+Do not send login credentials over plain HTTP on a public network.
+
+---
+
+# 96. Session Security
+
+Use secure session configuration appropriate to deployment.
+
+Verify:
+
+- logout invalidates session appropriately;
+- session regeneration on login;
+- protected pages unavailable after logout;
+- CSRF works.
+
+---
+
+# 97. Backups
+
+Before pilot:
+
+```text
+Automated database backup
+Uploaded file backup
+Retention policy
+Restore test
+```
+
+A successful restore test is mandatory before commercial onboarding.
+
+---
+
+# 98. Deployment Workflow
+
+Use a repeatable deployment process.
+
+Recommended conceptual flow:
+
+```text
+Develop
+→ Test
+→ Commit
+→ Backup
+→ Deploy
+→ Migrate
+→ Clear/warm caches as required
+→ Smoke test
+→ Monitor
+```
+
+Do not edit production source files manually as normal practice.
+
+---
+
+# 99. Rollback Strategy
+
+Before high-risk releases:
+
+- database backup;
+- previous application version;
+- migration awareness;
+- rollback procedure.
+
+Not every database migration can be safely reversed after production data transforms, so plan carefully.
+
+---
+
+# 100. Pilot Data Migration
+
+If existing pharmacy records need importing, create deliberate import routines.
+
+Do not paste large uncontrolled datasets directly into production tables.
+
+Validate:
+
+- Medicines;
+- stock;
+- expiry;
+- Branch;
+- Supplier;
+- customer data;
+- prices.
+
+---
+
+# 101. Data Cleanup Before Pilot
+
+Remove:
+
+- fake development Sales;
+- fake Purchases;
+- fake Receipts;
+- duplicate test Customers;
+- temporary Users;
+- placeholder logos;
+- debug records.
+
+Keep seeders/factories for development environments only.
+
+---
+
+# 102. Opening Stock Cutover
+
+Choose a cutover date/time.
+
+At cutover:
+
+```text
+perform physical/approved stock count
+→ enter controlled Opening Stock
+→ verify Branch totals
+→ start live transactions
+```
+
+Do not mix old and new stock methods indefinitely.
+
+---
+
+# 103. Pilot User Creation
+
+Create real role accounts.
+
+Example:
+
+```text
+Pharmacy Administrator
+Pharmacist
+Cashier
+```
+
+Avoid shared accounts where possible.
+
+Individual accounts improve accountability.
+
+---
+
+# 104. Laravel Integration Acceptance Standard
+
+A module is not "integrated" merely because data saves.
+
+Each module must pass:
+
+```text
+CRUD/operation
+validation
+authorization
+organization scope
+Branch scope where applicable
+persistence
+reload
+responsive UI
+toast behavior
+cross-module consistency
+automated tests
+```
+
+---
+
+# 105. Module Freeze Rule
+
+After a backend module passes its integration audit:
+
+```text
+freeze behavior
+```
+
+Avoid casually changing it while integrating later modules.
+
+This mirrors the successful frontend phase approach.
+
+---
+
+# 106. Recommended Per-Module Integration Pattern
+
+For each module:
+
+```text
+Phase A — Documentation Review
+Phase B — Database/Model Review
+Phase C — Route/Controller/Service Integration
+Phase D — Validation
+Phase E — Authorization
+Phase F — Blade Data Binding
+Phase G — CRUD/Workflow Testing
+Phase H — Cross-Module Reconciliation
+Phase I — Playwright Audit
+Phase J — Freeze
+```
+
+This should become the standard implementation discipline.
+
+---
+
+# 107. Backend Integration Order Rationale
+
+The order intentionally moves from low-risk dependencies to high-risk transactions.
+
+Example:
+
+```text
+Categories
+→ Medicines
+→ Suppliers
+→ Purchases
+→ Receiving
+→ Inventory
+→ Sales
+```
+
+This prevents POS from being built on unstable inventory foundations.
+
+---
+
+# 108. Do Not Implement Reports First
+
+Reports are consumers.
+
+They should be integrated after reliable transactional sources exist.
+
+Otherwise developers are tempted to recreate fake report data.
+
+---
+
+# 109. Do Not Implement Dashboard Totals First
+
+Dashboard metrics should be derived from actual domain data.
+
+Do not create independent counters/totals that later require reconciliation.
+
+---
+
+# 110. Do Not Implement Subscriptions Yet
+
+During this backend plan:
+
+```text
+Subscriptions = DEFERRED
+Platform Administrator = DEFERRED
+Multi-tenant customer onboarding = DEFERRED
+Payment gateway = DEFERRED
+```
+
+However:
+
+```text
+Organization ownership = IMPLEMENT EARLY
+```
+
+This is the bridge between today's pilot and tomorrow's SaaS.
+
+---
+
+# 111. Do Not Add Tenant Switcher
+
+The JOCINA pilot does not need a tenant selector.
+
+A Pharmacy user belongs to JOCINA.
+
+Future Platform Administration will manage multiple Organizations separately.
+
+---
+
+# 112. Future SaaS Compatibility Checkpoints
+
+At major backend milestones verify:
+
+```text
+Does this table belong to Organization?
+Does this record also belong to Branch?
+Can another Organization ever see it?
+Would adding Pharmacy #2 require redesign?
+```
+
+If the answer indicates future leakage, fix the ownership model early.
+
+---
+
+# 113. Branch Historical Integrity
+
+Changing a User's Branch later must not rewrite:
+
+```text
+old Sales
+old Purchases
+old Receipts
+old Prescriptions
+old Movements
+```
+
+Transactions must snapshot/store their actual Branch ownership.
+
+---
+
+# 114. User Historical Integrity
+
+Deactivating or editing a User must not break historical references.
+
+Old transactions should still show who processed them.
+
+---
+
+# 115. Master Data Historical Integrity
+
+Deleting referenced Medicine/Supplier/Customer records can break history.
+
+Prefer:
+
+```text
+inactive/status lifecycle
+```
+
+where appropriate.
+
+Hard deletion should be restricted once records are referenced by transactions.
+
+---
+
+# 116. Reference Integrity
+
+Foreign keys should be used where appropriate.
+
+Examples:
+
+```text
+purchase_items.purchase_id
+medicine_batches.medicine_id
+stock_movements.batch_id
+sale_items.sale_id
+sale_item_batches.sale_item_id
+receipts.sale_id
+prescription_items.prescription_id
+```
+
+Do not replace stable IDs with display-name matching.
+
+---
+
+# 117. Cascades
+
+Use cascade deletes carefully.
+
+Avoid cascading deletion from:
+
+```text
+User
+Medicine
+Supplier
+Customer
+```
+
+into historical financial/inventory records.
+
+Historical records should survive entity deactivation.
+
+---
+
+# 118. Report Export
+
+If CSV/PDF export is added during backend integration:
+
+- scope correctly;
+- authorize;
+- preserve Branch filters;
+- avoid leaking other Organization data;
+- do not mutate records.
+
+---
+
+# 119. Print Behavior
+
+Keep receipt/report print styles validated.
+
+Backend integration must not reintroduce:
+
+- giant logo;
+- wrong Branch identity;
+- sidebar in print;
+- broken whitespace;
+- stale branding.
+
+---
+
+# 120. Browser Identity
+
+Preserve:
+
+```text
+favicon
+[Page Name] | JOCINA Pharmacy
+```
+
+or final approved organization-aware convention.
+
+Do not accidentally hardcode obsolete titles during Blade conversion.
+
+---
+
+# 121. Error Pages
+
+Provide consistent:
+
+```text
+403
+404
+419
+500
+```
+
+experiences appropriate to the UI.
+
+Do not expose debug information in production.
+
+---
+
+# 122. Unauthorized vs Missing
+
+Return proper authorization behavior.
+
+Do not deliberately return another tenant's record details in an error message.
+
+For future multi-tenancy, consider safe record-not-found behavior where appropriate.
+
+---
+
+# 123. Rate Limiting
+
+Apply sensible rate limiting to:
+
+- login attempts;
+- password endpoints;
+- future public APIs.
+
+Do not aggressively rate-limit normal POS operations without reason.
+
+---
+
+# 124. Queues
+
+Do not require queues for basic transaction correctness.
+
+Queues may later handle:
+
+- email;
+- heavy exports;
+- notifications;
+- background reports.
+
+Core Sale/stock commit must not depend on an unreliable background job.
+
+---
+
+# 125. Scheduler
+
+Laravel Scheduler may later handle:
+
+- expiry reminders;
+- subscription reminders;
+- scheduled backups/report notifications.
+
+Do not use Scheduler as the only source of truth for expiry/subscription access.
+
+---
+
+# 126. Performance Considerations
+
+Before pilot, monitor:
+
+- slow queries;
+- N+1 queries;
+- heavy Report queries;
+- POS search response;
+- inventory lookup.
+
+Use eager loading and indexes deliberately.
+
+Do not prematurely over-engineer caching.
+
+---
+
+# 127. Caching
+
+Use caching only when measurements justify it.
+
+Never cache stock in a way that can become inconsistent with transaction commits.
+
+If caching reference/master data later, define invalidation clearly.
+
+---
+
+# 128. Indexing
+
+Likely useful indexes include:
+
+```text
+organization_id
+branch_id
+status
+created_at
+medicine_id
+expiry_date
+reference
+```
+
+Composite indexes should follow actual query patterns.
+
+---
+
+# 129. Search Scalability
+
+For pilot size, normal indexed SQL search may be sufficient.
+
+Do not introduce Elasticsearch or another search infrastructure prematurely.
+
+---
+
+# 130. API Strategy
+
+The initial Laravel product can remain server-rendered Blade.
+
+Do not build a separate SPA API merely because future React/Flutter clients may exist.
+
+When a mobile/API requirement becomes real, expose a deliberate versioned API.
+
+---
+
+# 131. Mobile Future-Proofing
+
+Keep business logic in backend services.
+
+This allows a future React Native/Flutter application to reuse:
+
+```text
+same Sales rules
+same Inventory rules
+same authorization
+same Organization/Branch scope
+```
+
+without duplicating business logic.
+
+---
+
+# 132. Security Review Before Pilot
+
+Perform at minimum:
+
+```text
+Authentication test
+Authorization test
+CSRF test
+ID tampering test
+Branch tampering test
+File upload test
+Input escaping test
+Session test
+Password test
+Production debug test
+```
+
+---
+
+# 133. Security Review Before SaaS
+
+Before Pharmacy #2:
+
+add dedicated cross-tenant tests.
+
+Test all major models for Organization isolation.
+
+---
+
+# 134. Documentation During Integration
+
+Keep docs updated when architecture genuinely changes.
+
+Relevant files:
+
+```text
+DATABASE_DESIGN.md
+ROLE_PERMISSION_MATRIX.md
+SRS.md
+SAAS_EVOLUTION_PLAN.md
+PILOT_EVALUATION_PLAN.md
+LARAVEL_BACKEND_INTEGRATION_PLAN.md
+```
+
+Do not let code silently diverge from documented ownership rules.
+
+---
+
+# 135. Change Decision Log
+
+For significant backend changes, record:
+
+```text
+Decision
+Reason
+Affected modules
+Migration impact
+Frontend impact
+SaaS impact
+```
+
+This can be a lightweight ADR/decision log.
+
+---
+
+# 136. Recommended Git Strategy
+
+At minimum:
+
+```text
+main
+development/integration branch
+feature branches where useful
+```
+
+Create checkpoints before major workflow integrations.
+
+Avoid one giant uncommitted backend conversion.
+
+---
+
+# 137. Commit Discipline
+
+Prefer clear commits such as:
+
+```text
+feat: integrate medicine categories backend
+feat: add purchase receiving transaction service
+fix: prevent cross-branch FEFO allocation
+test: add duplicate checkout coverage
+```
+
+Avoid meaningless:
+
+```text
+update files
+changes
+final
+final2
+```
+
+---
+
+# 138. Phase Gate Rule
+
+Do not proceed to the next critical dependency when the current one has unresolved critical failures.
+
+Example:
+
+```text
+Receiving broken
+→ do not start POS
+```
+
+This saves rework.
+
+---
+
+# 139. Pilot Readiness Gate
+
+Before launching with the user's father:
+
+```text
+Authentication stable
+Roles stable
+Branches stable
+Inventory stable
+Receiving stable
+Sales stable
+Receipts stable
+Prescriptions stable
+Reports reconcile
+Backups tested
+Printer tested
+Production security configured
+```
+
+---
+
+# 140. Immediate Implementation Roadmap
+
+After this document is approved:
+
+```text
+1. Audit current Laravel project structure.
+2. Confirm database engine/configuration.
+3. Freeze frontend source copy/tag.
+4. Create Organization + Branch foundation.
+5. Integrate Authentication/Authorization.
+6. Convert shared shell to Blade.
+7. Integrate master data modules.
+8. Integrate procurement/inventory.
+9. Integrate Sales/FEFO/Receipts.
+10. Integrate prescriptions.
+11. Integrate Alerts/Dashboard/Reports.
+12. Integrate Users/Profile/Settings.
+13. Run final backend regression.
+14. Prepare pilot.
+```
+
+---
+
+# 141. Recommended First Backend Work Session
+
+The first implementation session should NOT start with Medicines or POS.
+
+Start with:
+
+```text
+PHASE L0 — Laravel Foundation
+        ↓
+PHASE L1 — Organization / Branch
+        ↓
+PHASE L2 — Authentication / Authorization
+        ↓
+PHASE L3 — Shared Blade Shell
+```
+
+Only then begin functional modules.
+
+This ensures every future record is created inside the correct authenticated Organization/Branch context.
+
+---
+
+# 142. Definition of Backend Completion
+
+Backend integration is complete only when:
+
+```text
+all frozen modules use real database data
+all critical workflows are transaction-safe
+all permissions are enforced server-side
+Organization and Branch scope are enforced
+frontend mock business state is removed
+Reports reconcile
+printing works
+tests pass
+production configuration is ready
+pilot setup is complete
+```
+
+---
+
+# 143. Definition of SaaS-Ready Pilot Backend
+
+The pilot backend is considered SaaS-ready when:
+
+```text
+JOCINA is represented as an Organization
+all tenant data belongs to JOCINA
+Branches belong to JOCINA
+Users belong to JOCINA
+all queries can be Organization-scoped
+no feature assumes JOCINA is globally the only possible Organization
+no Platform Admin or subscription implementation is required yet
+```
+
+This is the desired balance between:
+
+```text
+build for today
++
+avoid rewriting tomorrow
+```
+
+---
+
+# 144. Final Architecture Direction
+
+The Laravel implementation should evolve through:
+
+```text
+Frozen Frontend
+        ↓
+SaaS-Ready Single Organization Backend
+        ↓
+JOCINA Pharmacy Pilot
+        ↓
+Pilot Refinement
+        ↓
+True Multi-Tenant Enablement
+        ↓
+Platform Administrator
+        ↓
+Subscriptions
+        ↓
+External Pharmacy Customers
+```
+
+---
+
+# 145. Final Non-Negotiable Checklist
+
+Before approving any backend implementation, verify:
+
+```text
+[ ] UI/UX remains faithful to frozen frontend
+[ ] Organization ownership is preserved
+[ ] Branch scope is preserved
+[ ] Role permissions are server-enforced
+[ ] Medicine remains separate from Batch
+[ ] Current Stock is not free-edit
+[ ] Receiving creates Batch + Movement atomically
+[ ] FEFO is backend-controlled
+[ ] FEFO never crosses Branches
+[ ] Sale checkout is atomic
+[ ] sale_item_batches remains supported
+[ ] Receipt resolves historical Sale Branch
+[ ] Prescription dispensing reuses Sale engine
+[ ] Alerts are derived
+[ ] Reports are read-only
+[ ] User reassignment does not rewrite history
+[ ] Branding is Organization-scoped
+[ ] Branch data is not duplicated into Settings
+[ ] Money uses decimal storage
+[ ] IDs drive relationships
+[ ] test coverage exists
+[ ] frontend mocks are removed progressively
+[ ] subscriptions remain deferred during pilot integration
+```
+
+---
+
+# 146. Final Decision
+
+The recommended Laravel implementation strategy is:
+
+> **Build JOCINA Pharmacy first as a fully functional, real Laravel application, but introduce the Organization ownership boundary from the beginning.**
+
+Do not burden the pilot with unfinished Platform Admin or subscription machinery.
+
+Do not build the backend in a way that assumes only one pharmacy can ever exist.
+
+The backend should be:
+
+```text
+simple enough for the pilot
+structured enough for SaaS
+strict enough for pharmacy inventory
+testable enough for commercial growth
+```
+
+Once JOCINA Pharmacy has proven the real-world workflows, the system can safely evolve into the multi-tenant platform defined in:
+
+```text
+docs/SAAS_EVOLUTION_PLAN.md
+```
+
+and be evaluated operationally using:
+
+```text
+docs/PILOT_EVALUATION_PLAN.md
+```
+
+---
+
+**END OF LARAVEL_BACKEND_INTEGRATION_PLAN.md**

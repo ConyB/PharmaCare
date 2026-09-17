@@ -1,0 +1,38 @@
+.profile-page { min-width: 0; }
+.profile-heading { margin-bottom: 1.4rem; }
+.profile-heading h1 { margin: .25rem 0; font-size: clamp(1.55rem, 2vw, 1.9rem); font-weight: 750; letter-spacing: -.035em; }
+.profile-heading p { margin: 0; color: var(--text-secondary); }
+.profile-hero { display: flex; align-items: center; gap: 1rem; margin-bottom: 1.25rem; padding: 1.35rem 1.5rem; border: 1px solid #d7e9e2; border-radius: var(--radius-lg); background: linear-gradient(115deg, #f4fbf8 0%, #fff 68%); box-shadow: var(--shadow-sm); }
+.profile-avatar { width: 60px; height: 60px; display: grid; flex: 0 0 60px; place-items: center; color: #165e50; border-radius: 50%; background: #d9f1e9; font-size: 1.1rem; font-weight: 750; }
+.profile-hero-copy { min-width: 0; }
+.profile-hero-copy h2 { margin: 0; font-size: 1.1rem; font-weight: 750; }
+.profile-hero-copy p { margin: .23rem 0 0; color: var(--text-secondary); font-size: .86rem; }
+.profile-status { margin-left: auto; }
+.profile-layout { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(285px, .8fr); gap: 1.25rem; align-items: start; }
+.profile-card { padding: 1.4rem; border: 1px solid var(--border-color); border-radius: var(--radius-lg); background: var(--bg-card); box-shadow: var(--shadow-sm); }
+.profile-card-heading { display: flex; align-items: flex-start; gap: .8rem; margin-bottom: 1.35rem; }
+.profile-section-icon { width: 36px; height: 36px; display: grid; flex: 0 0 36px; place-items: center; color: var(--primary); border-radius: var(--radius-md); background: var(--primary-soft); }
+.profile-section-icon svg { width: 18px; height: 18px; }
+.profile-card-heading h2 { margin: .05rem 0 0; font-size: 1rem; font-weight: 750; }
+.profile-card-heading p { margin: .22rem 0 0; color: var(--text-secondary); font-size: .82rem; }
+.profile-form-actions { display: flex; justify-content: flex-end; gap: .6rem; margin-top: 1.35rem; padding-top: 1.15rem; border-top: 1px solid var(--border-color); }
+.profile-form-actions .btn { display: inline-flex; align-items: center; gap: .45rem; }
+.profile-form-actions svg { width: 16px; height: 16px; }
+.profile-readonly-list { display: grid; gap: .2rem; }
+.profile-readonly-field { display: flex; align-items: center; gap: .75rem; padding: .78rem 0; border-bottom: 1px solid #edf0ee; }
+.profile-readonly-field:last-child { border-bottom: 0; }
+.profile-field-icon { width: 30px; height: 30px; display: grid; flex: 0 0 30px; place-items: center; color: var(--text-secondary); border-radius: var(--radius-sm); background: var(--bg-page); }
+.profile-field-icon svg { width: 15px; height: 15px; }
+.profile-readonly-field div { display: grid; min-width: 0; }
+.profile-readonly-field span:not(.profile-field-icon) { color: var(--text-muted); font-size: .73rem; }
+.profile-readonly-field strong { overflow-wrap: anywhere; color: var(--text-primary); font-size: .84rem; font-weight: 650; }
+.profile-access-note { display: flex; align-items: flex-start; gap: .55rem; margin-top: 1rem; padding: .75rem; color: var(--text-secondary); border-radius: var(--radius-md); background: var(--bg-page); font-size: .76rem; line-height: 1.45; }
+.profile-access-note svg { width: 15px; height: 15px; flex: 0 0 15px; margin-top: .05rem; color: var(--primary); }
+.profile-security-card { margin-top: 1.25rem; }
+.profile-password-wrap { position: relative; }
+.profile-password-wrap .form-control { padding-right: 2.75rem; }
+.profile-password-toggle { position: absolute; top: 50%; right: .4rem; width: 34px; height: 34px; display: grid; place-items: center; padding: 0; color: var(--text-secondary); border: 0; border-radius: var(--radius-sm); background: transparent; transform: translateY(-50%); }
+.profile-password-toggle:hover { color: var(--primary); background: var(--primary-soft); }
+.profile-password-toggle svg { width: 17px; height: 17px; }
+@media (max-width: 991.98px) { .profile-layout { grid-template-columns: 1fr; } }
+@media (max-width: 575.98px) { .profile-hero { align-items: flex-start; padding: 1.1rem; } .profile-status { margin-left: 0; } .profile-hero { flex-wrap: wrap; } .profile-hero-copy { flex: 1 1 calc(100% - 76px); } .profile-card { padding: 1.1rem; } .profile-form-actions .btn { width: 100%; justify-content: center; } }

@@ -1,0 +1,16 @@
+{
+  "name": "pharmacare-ui-audit",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Playwright browser audit for the PharmaCare UI template",
+  "scripts": {
+    "test:e2e": "playwright test",
+    "test:e2e:headed": "playwright test --headed",
+    "test:e2e:report": "playwright show-report"
+  },
+  "devDependencies": {
+    "bootstrap": "5.3.8",
+    "lucide": "0.468.0",
+    "playwright": "1.63.0"
+  }
+}

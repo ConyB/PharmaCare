@@ -1,0 +1,10 @@
+/* Read-only stock movement ledger extensions built on the shared stock/table system. */
+.movements-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.movements-table .app-table { min-width: 1180px; }
+.movement-time, .movement-unit { display: block; margin-top: .18rem; color: var(--text-muted); font-size: .74rem; font-weight: 500; }
+.movement-reference { display: block; font-weight: 700; color: var(--primary); }
+.movements-table .badge-status svg, .movement-detail-list .badge-status svg { width: 13px; height: 13px; }
+.movement-detail-list dd .movement-time { display: inline; margin-left: .35rem; }
+.movement-date-control { max-width: 185px; }
+@media (max-width: 1199.98px) { .movements-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 767.98px) { .movements-grid { grid-template-columns: 1fr; }.movements-table .app-table { min-width: 980px; }.movement-date-control { max-width: none; } }

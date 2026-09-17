@@ -1,0 +1,12 @@
+/* Supplier master-data UI uses shared cards, forms, table and category-detail primitives. */
+.suppliers-page { max-width: 1440px; margin: 0 auto; }
+.suppliers-page-header { display: flex; align-items: flex-start; justify-content: space-between; gap: 1.25rem; margin-bottom: 1.25rem; }
+.suppliers-page-header h1 { margin: 0; color: var(--text-primary); font-size: clamp(1.55rem, 2.1vw, 1.95rem); font-weight: 750; letter-spacing: -.035em; }
+.suppliers-page-header p { margin: .38rem 0 0; color: var(--text-secondary); font-size: .88rem; }
+.supplier-summary-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1rem; margin-bottom: 1.25rem; }
+.supplier-summary-grid .stat-card { min-height: 112px; padding: 1rem; }.supplier-summary-grid .stat-value { font-size: 1.42rem; }
+.suppliers-table .app-table { min-width: 1020px; }.supplier-name { display: block; color: var(--text-primary); }.supplier-address, .supplier-email { display: block; max-width: 230px; overflow: hidden; color: var(--text-secondary); font-size: .77rem; text-overflow: ellipsis; white-space: nowrap; }.supplier-phone, .last-updated { color: var(--text-secondary); font-size: .8rem; white-space: nowrap; }
+.supplier-actions { display: inline-flex; justify-content: flex-end; gap: .35rem; }.supplier-actions .btn { min-height: 34px; min-width: 34px; width: 34px; padding: 0; }.supplier-actions .btn svg { width: 15px; height: 15px; }
+.supplier-future-context { margin-top: 1.15rem; padding-top: 1rem; border-top: 1px solid var(--border-color); }.supplier-future-context h3 { margin: 0 0 .4rem; color: var(--text-primary); font-size: .9rem; font-weight: 700; }.supplier-future-context p { margin: 0; color: var(--text-secondary); font-size: .84rem; }
+.supplier-permission-card { max-width: 610px; margin: 10vh auto; }
+@media (max-width: 767.98px) { .suppliers-page-header { display: block; }.suppliers-page-header .btn { width: 100%; margin-top: 1rem; }.supplier-summary-grid { grid-template-columns: 1fr; gap: .75rem; }.supplier-summary-grid .stat-card { min-height: 96px; }.suppliers-table .app-table { min-width: 900px; } }

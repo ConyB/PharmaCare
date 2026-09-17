@@ -1,0 +1,2789 @@
+# INFORMATION_ARCHITECTURE.md
+
+## Pharmacy Management System
+
+**Document Type:** Information Architecture  
+**Project:** Pharmacy Management System  
+**Primary Market:** Uganda  
+**Planned Backend:** PHP / Laravel  
+**Current Development Mode:** UI/UX Template First  
+**Supported MVP Roles:** Administrator, Pharmacist, Cashier  
+**Parent Documents:** `PRODUCT_VISION.md`, `MVP_SCOPE.md`, `ROLE_PERMISSION_MATRIX.md`
+
+---
+
+# 1. Document Purpose
+
+## Branch Context (Phase 13)
+
+`Administration → Branches` is Administrator-only. The global topbar exposes the active branch: Administrators may switch active branches; Pharmacists and Cashiers see their assigned branch as read-only context.
+
+This document defines the structural organization of the Pharmacy Management System.
+
+It translates the approved product vision, MVP scope, and role permissions into a concrete application structure.
+
+It defines:
+
+- sidebar navigation groups;
+- page hierarchy;
+- module relationships;
+- page purposes;
+- role-based page visibility;
+- primary actions;
+- secondary actions;
+- table structures;
+- form structures;
+- filters;
+- search behavior;
+- page relationships;
+- navigation destinations;
+- cross-module links;
+- expected empty states;
+- expected modal/page interactions.
+
+This document is the authoritative source for how users move through the application.
+
+---
+
+# 2. Information Architecture Principles
+
+The application must follow these principles.
+
+## 2.1 Task-Oriented Navigation
+
+Navigation should reflect how pharmacy staff think about their work.
+
+Users should find features under logical operational groups such as:
+
+- Inventory
+- Procurement
+- Sales
+- Pharmacy
+- Alerts
+- Reports
+- Administration
+
+---
+
+## 2.2 Role-Aware Navigation
+
+Each role should see only the modules required for that role.
+
+The sidebar must not display inaccessible modules simply for visual consistency.
+
+---
+
+## 2.3 Predictable Page Structure
+
+Pages that perform similar functions should use similar layouts.
+
+Typical listing pages should follow:
+
+Page Header  
+→ Primary Action  
+→ Search / Filters  
+→ Data Table  
+→ Pagination
+
+---
+
+## 2.4 Minimal Navigation Depth
+
+Important workflows should generally be reachable within two or three interactions from the sidebar.
+
+Avoid deeply nested page structures.
+
+---
+
+## 2.5 Context-Preserving Navigation
+
+When navigating to detail or edit pages:
+
+- the user should understand where they came from;
+- the correct sidebar group should remain active;
+- breadcrumbs or contextual back navigation may be used where appropriate.
+
+---
+
+# 3. Global Navigation Structure
+
+The proposed application navigation is:
+
+```text
+Dashboard
+
+Inventory
+ ├── Medicines
+ ├── Categories
+ ├── Current Stock
+ └── Stock Movements
+
+Procurement
+ ├── Suppliers
+ └── Purchases
+
+Sales
+ ├── Point of Sale
+ ├── Sales History
+ └── Receipts
+
+Pharmacy
+ └── Prescriptions
+
+Customers
+
+Alerts
+ ├── Low Stock
+ └── Expiry Alerts
+
+Reports
+
+Administration
+ └── Users
+
+Profile
+
+System Settings
+```
+
+Medicine batches are intentionally treated as a contextual inventory entity rather than necessarily appearing as a permanent sidebar item.
+
+They should be accessible through:
+
+- medicine details;
+- current stock;
+- purchases;
+- expiry alerts;
+- batch detail links.
+
+---
+
+# 4. Global Page Anatomy
+
+Most pages should follow a shared structure.
+
+## 4.1 Header Area
+
+May contain:
+
+- Page Title
+- Page Description
+- Breadcrumb
+- Primary Action Button
+
+Example:
+
+```text
+Medicines
+Manage medicine catalog and pricing.
+
+[ + Add Medicine ]
+```
+
+---
+
+## 4.2 Search and Filter Area
+
+Should contain only useful filters.
+
+Examples:
+
+- Search
+- Category
+- Status
+- Stock Status
+- Date Range
+- Supplier
+- Cashier
+- Reset Filters
+
+---
+
+## 4.3 Content Area
+
+May include:
+
+- summary cards;
+- data table;
+- charts where justified;
+- forms;
+- detail panels;
+- alerts.
+
+---
+
+## 4.4 Pagination
+
+All long business-data tables should use the shared pagination pattern.
+
+---
+
+# 5. Dashboard Architecture
+
+## Route Concept
+
+`/dashboard`
+
+## Purpose
+
+Provide role-specific operational visibility and quick access to common tasks.
+
+## Administrator Dashboard
+
+### Summary Cards
+
+Possible cards:
+
+- Total Medicines
+- Low Stock
+- Expiring Soon
+- Today's Sales
+- Purchase Summary
+
+### Dashboard Sections
+
+- Recent Sales
+- Recent Purchases
+- Low Stock Alerts
+- Expiry Alerts
+- Top Selling Medicines
+- Quick Actions
+
+### Quick Actions
+
+- Add Medicine
+- Add Supplier
+- Record Purchase
+- Open POS
+- View Reports
+- Manage Users
+
+---
+
+## Pharmacist Dashboard
+
+### Summary Cards
+
+- Medicines
+- Low Stock
+- Expiring Soon
+- Prescriptions
+- Today's Sales
+
+### Sections
+
+- Expiry Alerts
+- Low Stock
+- Recent Prescriptions
+- Recent Sales
+- Quick Actions
+
+### Quick Actions
+
+- Add Medicine
+- Add Prescription
+- View Stock
+- Receive Stock
+- Open POS
+
+---
+
+## Cashier Dashboard
+
+### Summary Cards
+
+- Today's Sales
+- Transactions
+- Receipts
+- Low Stock Awareness
+
+### Sections
+
+- Recent Sales
+- Recent Receipts
+- Quick Actions
+
+### Quick Actions
+
+- New Sale
+- Add Customer
+- Sales History
+- Receipts
+
+---
+
+# 6. Inventory Navigation Group
+
+The Inventory group contains:
+
+- Medicines
+- Categories
+- Current Stock
+- Stock Movements
+
+The Inventory group should remain expanded when a user is inside any of these pages or related sub-pages.
+
+---
+
+# 7. Medicines Page
+
+## Route Concept
+
+`/medicines`
+
+## Purpose
+
+Manage the core medicine catalog.
+
+## Role Visibility
+
+Administrator: Full  
+Pharmacist: Add/Edit/View  
+Cashier: View
+
+## Primary Action
+
+Administrator / Pharmacist:
+
+`+ Add Medicine`
+
+Cashier:
+
+No Create button.
+
+## Search
+
+Search by:
+
+- medicine name;
+- generic name;
+- code/reference if later used.
+
+## Filters
+
+- Category
+- Status
+- Stock Status
+- Reset Filters
+
+## Recommended Table Columns
+
+- Medicine
+- Generic Name
+- Category
+- Dosage Form
+- Strength
+- Unit
+- Selling Price
+- Stock Status
+- Status
+- Actions
+
+## Row Actions
+
+Administrator:
+
+- View
+- Edit
+- View Stock
+- View Batches
+- Deactivate
+- Delete where safe
+
+Pharmacist:
+
+- View
+- Edit
+- View Stock
+- View Batches
+
+Cashier:
+
+- View
+- View Stock
+
+---
+
+# 8. Add Medicine
+
+## Route / Interaction Concept
+
+`/medicines/create`
+
+or reusable modal if the UI system later approves modal-based creation.
+
+## Fields
+
+- Medicine Name
+- Generic Name
+- Category
+- Dosage Form
+- Strength
+- Unit
+- Selling Price
+- Reorder Level
+- Description
+- Status
+
+## Important Exclusions
+
+Do not include:
+
+- batch number;
+- expiry date;
+- purchase cost;
+- received quantity;
+
+because these belong to stock receiving / medicine batch context.
+
+---
+
+# 9. Medicine Details
+
+## Route Concept
+
+`/medicines/{id}`
+
+## Purpose
+
+Provide complete contextual information about a medicine.
+
+## Suggested Sections
+
+### Overview
+
+- Medicine name
+- Generic name
+- Category
+- Dosage form
+- Strength
+- Unit
+- Selling price
+- Reorder level
+- Status
+
+### Stock Summary
+
+- Total Available Quantity
+- Stock Status
+- Batch Count
+- Expiring Quantity
+
+### Batch Table
+
+Columns:
+
+- Batch Number
+- Quantity Remaining
+- Purchase Cost
+- Expiry Date
+- Expiry Status
+
+### Recent Stock Movements
+
+- Reference
+- Movement Type
+- Quantity
+- Date
+- User
+
+## Actions
+
+- Edit Medicine
+- View Full Stock History
+- View Expiry Information
+
+---
+
+# 10. Edit Medicine
+
+## Route Concept
+
+`/medicines/{id}/edit`
+
+or edit modal.
+
+## Requirement
+
+The form must load all current editable values from the selected medicine.
+
+The edit form must not display values belonging to another medicine.
+
+---
+
+# 11. Categories Page
+
+## Route Concept
+
+`/categories`
+
+## Purpose
+
+Organize medicines into manageable business categories.
+
+## Role Visibility
+
+Administrator: Full  
+Pharmacist: View  
+Cashier: View
+
+## Primary Action
+
+Administrator:
+
+`+ Add Category`
+
+## Search
+
+- Category Name
+
+## Filters
+
+- Status
+
+## Table Columns
+
+- Category
+- Description
+- Medicine Count
+- Status
+- Actions
+
+## Actions
+
+Administrator:
+
+- View
+- Edit
+- Activate / Deactivate
+- Delete where safe
+
+Pharmacist / Cashier:
+
+- View
+
+---
+
+# 12. Current Stock Page
+
+## Route Concept
+
+`/stock`
+
+## Purpose
+
+Provide a real-time operational view of current medicine availability.
+
+## Role Visibility
+
+Administrator: Full  
+Pharmacist: View  
+Cashier: View
+
+## Search
+
+- Medicine
+- Generic Name
+
+## Filters
+
+- Category
+- Stock Status
+- Expiry Status
+- Reset Filters
+
+## Summary Cards
+
+Possible cards:
+
+- Total Stock Items
+- In Stock
+- Low Stock
+- Out of Stock
+- Expiring Soon
+
+## Table Columns
+
+- Medicine
+- Category
+- Total Quantity
+- Reorder Level
+- Stock Status
+- Nearest Expiry
+- Expiry Status
+- Actions
+
+## Actions
+
+Administrator:
+
+- View Stock Details
+- View Batches
+- View Movements
+- Adjust Stock where permitted
+
+Pharmacist:
+
+- View Stock Details
+- View Batches
+- View Movements
+
+Cashier:
+
+- View Stock Details
+
+---
+
+# 13. Stock Details Page
+
+## Route Concept
+
+`/stock/{medicineId}`
+
+## Purpose
+
+Show stock for a single medicine broken down by batch.
+
+## Sections
+
+### Medicine Summary
+
+- Medicine
+- Category
+- Selling Price
+- Reorder Level
+- Total Available Stock
+
+### Batch Breakdown
+
+Columns:
+
+- Batch Number
+- Quantity Received
+- Quantity Remaining
+- Purchase Cost
+- Expiry Date
+- Expiry Status
+
+### Movement History
+
+Columns:
+
+- Date
+- Movement Type
+- Reference
+- Quantity In
+- Quantity Out
+- Balance / Context
+- User
+
+---
+
+# 14. Stock Movements Page
+
+## Route Concept
+
+`/stock-movements`
+
+## Purpose
+
+Provide traceability of inventory changes.
+
+## Role Visibility
+
+Administrator: Full  
+Pharmacist: View  
+Cashier: Limited View
+
+## Search
+
+- Medicine
+- Reference
+- Batch
+
+## Filters
+
+- Movement Type
+- Date Range
+- User
+- Reset Filters
+
+## Table Columns
+
+- Date
+- Reference
+- Medicine
+- Batch
+- Movement Type
+- Quantity In
+- Quantity Out
+- User
+- Source
+- Actions
+
+## Actions
+
+Administrator:
+
+- View Details
+- Record Adjustment where permitted
+
+Pharmacist:
+
+- View Details
+
+Cashier:
+
+- View limited relevant movement context
+
+---
+
+# 15. Procurement Navigation Group
+
+Contains:
+
+- Suppliers
+- Purchases
+
+Visible to:
+
+- Administrator
+- Pharmacist
+
+Not visible to:
+
+- Cashier
+
+---
+
+# 16. Suppliers Page
+
+## Route Concept
+
+`/suppliers`
+
+## Purpose
+
+Manage supplier records and provide access to supplier purchase history.
+
+## Role Visibility
+
+Administrator: Full  
+Pharmacist: View  
+Cashier: No Access
+
+## Primary Action
+
+Administrator:
+
+`+ Add Supplier`
+
+## Search
+
+- Supplier Name
+- Contact Person
+- Phone
+
+## Filters
+
+- Status
+
+## Table Columns
+
+- Supplier
+- Contact Person
+- Phone
+- Email
+- Purchase Count
+- Status
+- Actions
+
+## Actions
+
+Administrator:
+
+- View
+- Edit
+- Purchase History
+- Activate / Deactivate
+- Delete where safe
+
+Pharmacist:
+
+- View
+- Purchase History
+
+---
+
+# 17. Supplier Details
+
+## Route Concept
+
+`/suppliers/{id}`
+
+## Sections
+
+### Supplier Information
+
+- Name
+- Contact Person
+- Phone
+- Email
+- Address
+- Status
+- Notes
+
+### Purchase Summary
+
+- Total Purchases
+- Recent Purchases
+- Last Purchase Date
+
+### Purchase History Table
+
+- Purchase Reference
+- Date
+- Amount
+- Status
+- Actions
+
+---
+
+# 18. Purchases Page
+
+## Route Concept
+
+`/purchases`
+
+## Purpose
+
+Manage procurement transactions from suppliers.
+
+## Role Visibility
+
+Administrator: Full  
+Pharmacist: View / Receive  
+Cashier: No Access
+
+## Primary Action
+
+Administrator:
+
+`+ New Purchase`
+
+## Search
+
+- Purchase Reference
+- Supplier
+
+## Filters
+
+- Supplier
+- Status
+- Date Range
+- Reset Filters
+
+## Table Columns
+
+- Purchase Reference
+- Supplier
+- Purchase Date
+- Items
+- Total Amount
+- Status
+- Received By
+- Actions
+
+## Actions
+
+Administrator:
+
+- View
+- Edit Draft
+- Receive Stock
+- Cancel Draft
+
+Pharmacist:
+
+- View
+- Receive Stock where authorized
+
+---
+
+# 19. Create Purchase
+
+## Route Concept
+
+`/purchases/create`
+
+## Sections
+
+### Purchase Header
+
+- Supplier
+- Purchase Date
+- Reference / Invoice Number
+- Notes
+
+### Purchase Items
+
+Each row may contain:
+
+- Medicine
+- Quantity
+- Purchase Unit Cost
+- Batch Number
+- Expiry Date
+- Line Total
+
+## Summary
+
+- Subtotal
+- Other approved amounts if later included
+- Total
+
+## Actions
+
+- Add Item
+- Remove Item
+- Save Draft
+- Save / Continue
+- Cancel
+
+---
+
+# 20. Purchase Details
+
+## Route Concept
+
+`/purchases/{id}`
+
+## Sections
+
+### Purchase Information
+
+- Reference
+- Supplier
+- Purchase Date
+- Status
+- Created By
+- Received By
+- Total
+
+### Purchase Items
+
+- Medicine
+- Quantity
+- Unit Cost
+- Batch Number
+- Expiry Date
+- Line Total
+
+### Receiving Status
+
+- Not Received
+- Partially Received if later supported
+- Received
+
+### Actions
+
+Depending on role and state:
+
+- Edit Draft
+- Receive Stock
+- Cancel Draft
+- Print / View Summary
+
+---
+
+# 21. Stock Receiving Page / Workflow
+
+## Route Concept
+
+`/purchases/{id}/receive`
+
+## Purpose
+
+Confirm the physical stock received against a purchase.
+
+## Fields Per Item
+
+- Medicine
+- Expected Quantity
+- Quantity Received
+- Batch Number
+- Expiry Date
+- Manufacture Date where applicable
+- Purchase Cost
+- Notes
+
+## Actions
+
+- Confirm Receiving
+- Save Draft where supported
+- Cancel
+
+## Result
+
+After confirmation, the conceptual flow is:
+
+Purchase  
+→ Medicine Batch  
+→ Stock Increase  
+→ Stock Movement
+
+---
+
+# 22. Sales Navigation Group
+
+Contains:
+
+- Point of Sale
+- Sales History
+- Receipts
+
+Visible to all three roles.
+
+---
+
+# 23. Point of Sale Page
+
+## Route Concept
+
+`/pos`
+
+## Purpose
+
+Provide the fastest possible interface for completing medicine sales.
+
+## Main Layout
+
+Recommended two-column desktop layout:
+
+### Left / Main Area
+
+- Search Medicine
+- Category Filter
+- Product Results / Medicine Grid or List
+
+### Right / Cart Area
+
+- Selected Items
+- Quantity
+- Unit Price
+- Line Total
+- Remove
+- Customer
+- Payment Method
+- Totals
+- Complete Sale
+
+## Product Result Information
+
+- Medicine Name
+- Strength
+- Dosage Form
+- Selling Price
+- Available Quantity
+- Stock Status
+
+## POS Restrictions
+
+Do not permit normal sale flow for:
+
+- inactive medicine;
+- zero stock;
+- insufficient stock;
+- expired stock.
+
+---
+
+# 24. POS Cart
+
+Each cart item should display:
+
+- Medicine
+- Quantity
+- Unit Price
+- Total
+- Remove action
+
+## Totals
+
+- Subtotal
+- Discount if approved
+- Grand Total
+
+## Customer
+
+Options:
+
+- Walk-In Customer
+- Search Existing Customer
+- Add Customer
+
+## Payment
+
+Potential MVP values:
+
+- Cash
+- Mobile Money
+- Card / Other only if approved
+
+Payment-method configuration will be finalized in later documents if needed.
+
+---
+
+# 25. Sale Success State
+
+After a sale is completed:
+
+Show:
+
+- success toast;
+- sale reference;
+- total amount;
+- receipt action.
+
+Primary actions:
+
+- View Receipt
+- Print Receipt
+- New Sale
+
+---
+
+# 26. Sales History Page
+
+## Route Concept
+
+`/sales`
+
+## Purpose
+
+Provide searchable transaction history.
+
+## Role Visibility
+
+Administrator: All Sales  
+Pharmacist: Relevant / All View  
+Cashier: Own / Relevant Sales
+
+## Search
+
+- Sale Reference
+- Receipt Number
+- Customer
+
+## Filters
+
+- Date Range
+- Cashier
+- Payment Method
+- Status
+- Reset Filters
+
+## Table Columns
+
+- Sale Reference
+- Date / Time
+- Customer
+- Cashier
+- Items
+- Total
+- Payment Method
+- Status
+- Actions
+
+## Actions
+
+- View Sale
+- View Receipt
+- Print Receipt
+
+Administrator may receive controlled cancellation/refund actions if later approved.
+
+---
+
+# 27. Sale Details
+
+## Route Concept
+
+`/sales/{id}`
+
+## Sections
+
+### Sale Summary
+
+- Reference
+- Date
+- Customer
+- Cashier
+- Status
+- Payment Method
+- Total
+
+### Items
+
+- Medicine
+- Batch where relevant
+- Quantity
+- Unit Price
+- Line Total
+
+### Receipt
+
+- Receipt Number
+- Print / Reprint
+
+---
+
+# 28. Receipts Page
+
+## Route Concept
+
+`/receipts`
+
+## Purpose
+
+Provide direct access to generated sales receipts.
+
+## Search
+
+- Receipt Number
+- Sale Reference
+- Customer
+
+## Filters
+
+- Date Range
+- Cashier
+- Reset Filters
+
+## Table Columns
+
+- Receipt Number
+- Sale Reference
+- Date
+- Customer
+- Cashier
+- Total
+- Actions
+
+## Actions
+
+- View
+- Print
+- Reprint
+
+---
+
+# 29. Receipt Detail / Print View
+
+## Route Concept
+
+`/receipts/{id}`
+
+## Receipt Content
+
+- Pharmacy Logo
+- Pharmacy Name
+- Contact Information
+- Receipt Number
+- Sale Reference
+- Date / Time
+- Cashier
+- Customer where available
+- Items
+- Quantity
+- Unit Price
+- Total
+- Payment Method
+- Receipt Footer
+
+The page should support print-friendly styling.
+
+---
+
+# 30. Pharmacy Navigation Group
+
+Contains:
+
+- Prescriptions
+
+Primary operational owner:
+
+- Pharmacist
+
+---
+
+# 31. Prescriptions Page
+
+## Route Concept
+
+`/prescriptions`
+
+## Purpose
+
+Manage practical pharmacy prescription records.
+
+## Role Visibility
+
+Administrator: Full  
+Pharmacist: Full  
+Cashier: Limited
+
+## Primary Action
+
+Administrator / Pharmacist:
+
+`+ Add Prescription`
+
+## Search
+
+- Prescription Reference
+- Customer / Patient
+- Prescriber
+
+## Filters
+
+- Status
+- Date Range
+- Reset Filters
+
+## Table Columns
+
+- Prescription Reference
+- Customer / Patient
+- Prescriber
+- Date
+- Items
+- Status
+- Actions
+
+## Actions
+
+Administrator / Pharmacist:
+
+- View
+- Edit where permitted
+- Process / Update Status
+- Link to Sale
+
+Cashier:
+
+- Limited View
+- Link approved prescription to sale where supported
+
+---
+
+# 32. Add Prescription
+
+## Route Concept
+
+`/prescriptions/create`
+
+## Header Fields
+
+- Customer / Patient
+- Prescriber Name
+- Prescription Date
+- Reference
+- Notes
+
+## Prescription Items
+
+- Medicine
+- Quantity
+- Dosage Instructions
+- Duration
+- Notes
+
+## Actions
+
+- Add Medicine
+- Remove Item
+- Save Prescription
+- Cancel
+
+---
+
+# 33. Prescription Details
+
+## Route Concept
+
+`/prescriptions/{id}`
+
+## Sections
+
+### Prescription Information
+
+- Reference
+- Customer
+- Prescriber
+- Date
+- Status
+
+### Medicine Items
+
+- Medicine
+- Quantity
+- Dosage
+- Duration
+- Notes
+
+### Related Sale
+
+Where applicable:
+
+- Sale Reference
+- Receipt
+- Dispensing Status
+
+---
+
+# 34. Customers Page
+
+## Route Concept
+
+`/customers`
+
+## Purpose
+
+Maintain optional customer records for sales and prescription workflows.
+
+## Role Visibility
+
+Administrator: Full  
+Pharmacist: Full  
+Cashier: Add/Edit/View
+
+## Primary Action
+
+All permitted roles:
+
+`+ Add Customer`
+
+## Search
+
+- Customer Name
+- Phone
+- Email
+
+## Filters
+
+- Status where used
+
+## Table Columns
+
+- Customer
+- Phone
+- Email
+- Total Purchases / Purchase Count
+- Last Purchase
+- Status
+- Actions
+
+## Actions
+
+Administrator:
+
+- View
+- Edit
+- Sales History
+- Prescription History
+- Deactivate
+- Delete where safe
+
+Pharmacist:
+
+- View
+- Edit
+- Sales History
+- Prescription History
+
+Cashier:
+
+- View
+- Edit
+- Sales History where permitted
+
+---
+
+# 35. Customer Details
+
+## Route Concept
+
+`/customers/{id}`
+
+## Sections
+
+### Customer Information
+
+- Name
+- Phone
+- Email
+- Address
+- Notes
+
+### Sales History
+
+- Sale Reference
+- Date
+- Total
+- Receipt
+
+### Prescription History
+
+Where role permits:
+
+- Prescription Reference
+- Date
+- Prescriber
+- Status
+
+---
+
+# 36. Alerts Navigation Group
+
+Contains:
+
+- Low Stock
+- Expiry Alerts
+
+Visible to all roles with varying detail.
+
+---
+
+# 37. Low Stock Page
+
+## Route Concept
+
+`/alerts/low-stock`
+
+## Purpose
+
+Identify medicines at or below reorder threshold.
+
+## Search
+
+- Medicine
+
+## Filters
+
+- Category
+- Severity / Stock Status
+- Reset Filters
+
+## Table Columns
+
+- Medicine
+- Category
+- Current Quantity
+- Reorder Level
+- Shortage
+- Stock Status
+- Actions
+
+## Actions
+
+Administrator:
+
+- View Stock
+- View Medicine
+- Start Purchase / Procurement Follow-up
+
+Pharmacist:
+
+- View Stock
+- View Medicine
+
+Cashier:
+
+- View Stock
+
+---
+
+# 38. Expiry Alerts Page
+
+## Route Concept
+
+`/alerts/expiry`
+
+## Purpose
+
+Identify expiring and expired medicine batches.
+
+## Search
+
+- Medicine
+- Batch Number
+
+## Filters
+
+- Category
+- Expiry Status
+- Expiry Date Range
+- Reset Filters
+
+## Summary Cards
+
+- Expiring Soon
+- Expired
+- Total Affected Quantity
+
+## Table Columns
+
+- Medicine
+- Batch Number
+- Quantity Remaining
+- Expiry Date
+- Days Remaining
+- Expiry Status
+- Actions
+
+## Actions
+
+Administrator:
+
+- View Batch
+- View Medicine
+- View Stock
+- Record Approved Adjustment
+
+Pharmacist:
+
+- View Batch
+- View Medicine
+- View Stock
+
+Cashier:
+
+- View limited expiry information
+
+---
+
+# 39. Reports Page
+
+## Route Concept
+
+`/reports`
+
+## Purpose
+
+Provide a centralized report selection workspace.
+
+## Report Cards / Tabs
+
+- Sales Report
+- Stock Report
+- Low Stock Report
+- Expiry Report
+- Purchase Report
+- Stock Movement Report
+
+Role permissions determine which cards are visible.
+
+---
+
+# 40. Sales Report
+
+## Filters
+
+- Date From
+- Date To
+- Cashier
+- Payment Method
+- Status
+
+## Summary
+
+- Total Transactions
+- Total Sales
+- Average Sale
+- Other approved sales metrics
+
+## Table
+
+- Date
+- Sale Reference
+- Cashier
+- Customer
+- Total
+- Payment Method
+
+---
+
+# 41. Stock Report
+
+## Filters
+
+- Category
+- Stock Status
+
+## Table
+
+- Medicine
+- Category
+- Quantity
+- Reorder Level
+- Stock Status
+- Nearest Expiry
+
+---
+
+# 42. Low Stock Report
+
+## Filters
+
+- Category
+- Stock Status
+
+## Table
+
+- Medicine
+- Current Quantity
+- Reorder Level
+- Shortage
+- Status
+
+---
+
+# 43. Expiry Report
+
+## Filters
+
+- Expiry Status
+- Category
+- Date Range
+
+## Table
+
+- Medicine
+- Batch
+- Quantity
+- Expiry Date
+- Status
+
+---
+
+# 44. Purchase Report
+
+## Filters
+
+- Supplier
+- Date Range
+- Purchase Status
+
+## Table
+
+- Purchase Reference
+- Supplier
+- Date
+- Total
+- Status
+
+---
+
+# 45. Stock Movement Report
+
+## Filters
+
+- Movement Type
+- Medicine
+- Date Range
+- User
+
+## Table
+
+- Date
+- Reference
+- Medicine
+- Batch
+- Movement Type
+- Quantity
+- User
+
+---
+
+# 46. Users Page
+
+## Route Concept
+
+`/users`
+
+## Purpose
+
+Administrator-only user management.
+
+## Role Visibility
+
+Administrator only.
+
+## Primary Action
+
+`+ Add User`
+
+## Search
+
+- Name
+- Email
+- Username
+
+## Filters
+
+- Role
+- Status
+
+## Table Columns
+
+- User
+- Email
+- Phone
+- Role
+- Status
+- Last Login where later supported
+- Actions
+
+## Actions
+
+- View
+- Edit
+- Activate / Deactivate
+- Reset Password UI
+- Delete only where safe
+
+---
+
+# 47. Add User
+
+## Route Concept
+
+`/users/create`
+
+## Fields
+
+- Full Name
+- Email
+- Phone
+- Username where used
+- Role
+- Temporary Password / Password field presentation
+- Status
+- Profile Image optional
+
+---
+
+# 48. User Details
+
+## Route Concept
+
+`/users/{id}`
+
+## Sections
+
+- User Information
+- Role
+- Status
+- Recent Activity where later supported
+- Account Metadata
+
+No advanced audit-log UI is required in MVP unless later approved.
+
+---
+
+# 49. Profile Page
+
+## Route Concept
+
+`/profile`
+
+## Purpose
+
+Allow each user to manage their own profile.
+
+## Sections
+
+### Personal Information
+
+- Name
+- Email
+- Phone
+- Profile Image
+- Role
+- Status
+
+### Password
+
+- Current Password
+- New Password
+- Confirm Password
+
+## Restrictions
+
+User cannot:
+
+- change own role;
+- change own access permissions;
+- activate/deactivate own account.
+
+---
+
+# 50. System Settings Page
+
+## Route Concept
+
+`/settings`
+
+## Role Visibility
+
+Administrator only.
+
+## Sections
+
+### Pharmacy Information
+
+- Pharmacy Name
+- Logo
+- Phone
+- Email
+- Address
+
+### Receipt Settings
+
+- Receipt Header
+- Receipt Footer
+- Business Contact Information
+
+### Inventory Preferences
+
+- Default Low Stock Threshold where applicable
+- Expiry Warning Period
+
+### General
+
+- Currency
+- Date Display Preferences where later approved
+
+## Currency
+
+Default:
+
+`UGX`
+
+---
+
+# 51. Global Search Architecture
+
+The header may include global search only if it is implemented consistently.
+
+If used, global search should target useful entities such as:
+
+- Medicines
+- Customers
+- Sales
+- Receipts
+
+It should not be added purely as decoration.
+
+Module-level search remains mandatory where defined.
+
+---
+
+# 52. Global Filtering Pattern
+
+Search and filters should appear in a consistent location.
+
+Recommended order:
+
+```text
+[ Search... ] [ Filter 1 ] [ Filter 2 ] [ Filter 3 ] [ Reset Filters ]
+```
+
+On smaller screens filters may wrap or collapse into a filter drawer.
+
+---
+
+# 53. Global Action Menu Pattern
+
+Table row actions should use a consistent pattern.
+
+Preferred options:
+
+- direct View button plus compact dropdown;
+
+or:
+
+- a single consistent action menu.
+
+The same page type should not randomly switch between unrelated action designs.
+
+---
+
+# 54. Empty State Architecture
+
+Every major business-data page should support an intentional empty state.
+
+Examples:
+
+## Medicines
+
+“No medicines have been added yet.”
+
+Primary action:
+
+`Add Medicine`
+
+## Suppliers
+
+“No suppliers found.”
+
+Primary action:
+
+`Add Supplier`
+
+## Sales
+
+“No sales match the selected filters.”
+
+Primary action:
+
+`Reset Filters`
+
+Empty states should distinguish between:
+
+- genuinely no data;
+- no search results;
+- no filtered results.
+
+---
+
+# 55. Loading State Architecture
+
+The UI system should define reusable loading patterns.
+
+Examples:
+
+- table skeleton;
+- card skeleton;
+- button loading state;
+- modal save state.
+
+Do not invent unrelated loading patterns in each module.
+
+---
+
+# 56. Error State Architecture
+
+Pages should support:
+
+- inline validation errors;
+- toast errors;
+- empty-result errors where useful;
+- unavailable record messages;
+- permission-denied page state.
+
+Backend-specific errors will be implemented later in Laravel.
+
+---
+
+# 57. Breadcrumb Architecture
+
+Breadcrumbs are recommended for deeper pages.
+
+Example:
+
+```text
+Inventory / Medicines / Panadol 500mg
+```
+
+Possible pages requiring breadcrumbs:
+
+- Medicine Details
+- Stock Details
+- Supplier Details
+- Purchase Details
+- Sale Details
+- Prescription Details
+- Customer Details
+- User Details
+
+---
+
+# 58. Back Navigation Rule
+
+A Back action should return users to the logical parent page.
+
+Examples:
+
+Medicine Details  
+→ Medicines
+
+Purchase Details  
+→ Purchases
+
+Sale Details  
+→ Sales History
+
+Receipt Details  
+→ Receipts or related sale
+
+Avoid browser-history-only behavior where a clear application parent exists.
+
+---
+
+# 59. Cross-Module Navigation Rules
+
+Related records should be linkable where useful.
+
+Examples:
+
+## Medicine → Stock
+
+Medicine Details  
+→ View Stock
+
+## Medicine → Batches
+
+Medicine Details  
+→ View Batches
+
+## Supplier → Purchases
+
+Supplier Details  
+→ Purchase History
+
+## Purchase → Supplier
+
+Purchase Details  
+→ Supplier Details
+
+## Purchase → Batch
+
+Purchase Details  
+→ Received Batch
+
+## Customer → Sales
+
+Customer Details  
+→ Sales History
+
+## Customer → Prescriptions
+
+Customer Details  
+→ Prescription History
+
+## Sale → Receipt
+
+Sale Details  
+→ View Receipt
+
+## Prescription → Sale
+
+Prescription Details  
+→ Related Sale
+
+---
+
+# 60. Sidebar Active-State Rules
+
+The sidebar must correctly reflect current navigation context.
+
+Examples:
+
+If on:
+
+`/medicines/12`
+
+Then:
+
+- Inventory group remains expanded;
+- Medicines remains active.
+
+If on:
+
+`/purchases/10/receive`
+
+Then:
+
+- Procurement remains expanded;
+- Purchases remains active.
+
+If on:
+
+`/sales/22`
+
+Then:
+
+- Sales remains expanded;
+- Sales History remains active.
+
+---
+
+# 61. Role-Based Sidebar Rules
+
+## Administrator
+
+Full approved navigation.
+
+## Pharmacist
+
+Hide:
+
+- Users
+- System Settings
+
+## Cashier
+
+Hide:
+
+- Categories management
+- Stock Movements administration
+- Suppliers
+- Purchases
+- Users
+- System Settings
+- unrestricted Reports
+
+The Information Architecture must not contradict `ROLE_PERMISSION_MATRIX.md`.
+
+---
+
+# 62. Page Action Placement
+
+Primary actions should normally appear at the top-right of the page header.
+
+Examples:
+
+`+ Add Medicine`
+
+`+ Add Supplier`
+
+`+ New Purchase`
+
+`+ Add Prescription`
+
+`+ Add User`
+
+Secondary row actions belong inside the table's Actions column or detail-page context.
+
+---
+
+# 63. Modal Usage Guidance
+
+Use modals for:
+
+- compact Create/Edit workflows;
+- confirmation dialogs;
+- quick record preview;
+- limited secondary actions.
+
+Use dedicated pages for:
+
+- complex purchases;
+- POS;
+- stock receiving;
+- large multi-item forms;
+- detailed reports.
+
+The final modal/page rules will be formalized in `UI_UX_SYSTEM.md`.
+
+---
+
+# 64. Form Grouping Rules
+
+Long forms should be grouped into meaningful sections.
+
+Example Medicine Form:
+
+## Basic Information
+
+- Medicine Name
+- Generic Name
+- Category
+
+## Dosage Information
+
+- Dosage Form
+- Strength
+- Unit
+
+## Commercial Information
+
+- Selling Price
+- Reorder Level
+
+## Additional Information
+
+- Description
+- Status
+
+---
+
+# 65. Table Consistency Rules
+
+Every business table should consistently support:
+
+- readable headings;
+- aligned numeric values;
+- status badges;
+- empty state;
+- pagination;
+- row actions;
+- responsive overflow where required.
+
+Avoid adding unrelated columns simply to fill space.
+
+---
+
+# 66. Status Badge Architecture
+
+Statuses must use standardized terms.
+
+## General
+
+- Active
+- Inactive
+
+## Stock
+
+- In Stock
+- Low Stock
+- Out of Stock
+
+## Expiry
+
+- Safe
+- Expiring Soon
+- Expired
+
+## Purchase
+
+- Draft
+- Received
+- Cancelled
+
+## Sale
+
+- Completed
+- Cancelled
+- Refunded
+
+## Prescription
+
+Suggested:
+
+- Pending
+- Processing
+- Dispensed
+- Cancelled
+
+Final terminology will be reconciled with SRS and Database Design.
+
+---
+
+# 67. Pagination Architecture
+
+Recommended footer pattern:
+
+```text
+Showing 1–10 of 57 records
+
+[ Previous ] [ 1 ] [ 2 ] [ 3 ] [ Next ]
+```
+
+Pagination must be reusable across modules.
+
+---
+
+# 68. Mobile Navigation
+
+On smaller screens:
+
+- sidebar should collapse into an off-canvas or drawer pattern;
+- active navigation state must remain visible;
+- nested groups must remain usable;
+- page content should not be hidden behind navigation.
+
+---
+
+# 69. Responsive Table Strategy
+
+For wide tables:
+
+Preferred options include:
+
+- horizontal scrolling;
+- selectively hidden non-critical columns;
+- responsive detail expansion.
+
+Do not compress tables until the content becomes unreadable.
+
+---
+
+# 70. Information Architecture by Role
+
+## Administrator Primary Journey
+
+Login  
+→ Dashboard  
+→ Inventory / Procurement / Sales / Reports / Administration
+
+Common journeys:
+
+Dashboard  
+→ Low Stock  
+→ Medicine  
+→ Purchase
+
+Dashboard  
+→ Expiry Alert  
+→ Batch  
+→ Stock
+
+Supplier  
+→ Purchase  
+→ Receive Stock
+
+Sale  
+→ Receipt
+
+---
+
+## Pharmacist Primary Journey
+
+Login  
+→ Dashboard  
+→ Medicines / Stock / Prescriptions / Expiry Alerts
+
+Common journeys:
+
+Expiry Alert  
+→ Batch  
+→ Medicine
+
+Prescription  
+→ Medicine  
+→ Sale
+
+Purchase  
+→ Receive Stock
+
+Medicine  
+→ Stock
+
+---
+
+## Cashier Primary Journey
+
+Login  
+→ Dashboard  
+→ POS
+
+Common journeys:
+
+POS  
+→ Customer  
+→ Complete Sale  
+→ Receipt
+
+Sales History  
+→ Sale  
+→ Receipt
+
+Medicine Search  
+→ Stock Availability
+
+---
+
+# 71. UI Route Naming Guidance
+
+Future Laravel routes should follow consistent semantic names.
+
+Examples:
+
+- `dashboard`
+- `medicines.index`
+- `medicines.show`
+- `medicines.create`
+- `medicines.edit`
+- `suppliers.index`
+- `purchases.index`
+- `sales.index`
+- `receipts.show`
+
+This document does not require Laravel route implementation yet.
+
+---
+
+# 72. URL Structure Guidance
+
+Suggested conceptual URLs:
+
+```text
+/dashboard
+
+/medicines
+/medicines/create
+/medicines/{id}
+
+/categories
+
+/stock
+/stock/{medicineId}
+/stock-movements
+
+/suppliers
+/suppliers/{id}
+
+/purchases
+/purchases/create
+/purchases/{id}
+/purchases/{id}/receive
+
+/pos
+
+/sales
+/sales/{id}
+
+/receipts
+/receipts/{id}
+
+/prescriptions
+/prescriptions/create
+/prescriptions/{id}
+
+/customers
+/customers/{id}
+
+/alerts/low-stock
+/alerts/expiry
+
+/reports
+
+/users
+/users/{id}
+
+/profile
+/settings
+```
+
+These are conceptual navigation references, not backend implementation instructions.
+
+---
+
+# 73. Direct URL Access Rule
+
+When Laravel is implemented later:
+
+A user who manually enters a restricted URL must still be denied access according to role permissions.
+
+The UI must not rely solely on hidden menu items.
+
+---
+
+# 74. Data Ownership and Display Consistency
+
+A business entity should have one authoritative representation.
+
+For example:
+
+A medicine name changed in the Medicines module should ultimately be reflected in:
+
+- Stock
+- Sales
+- Prescriptions
+- Reports
+- Batch views
+
+The UI should not create disconnected copies of the same record.
+
+---
+
+# 75. Record Selection Rule
+
+When a user clicks:
+
+- View
+- Edit
+- Print
+- Receive
+- Details
+
+the selected record must remain the same record throughout the workflow.
+
+The application must never default to the first record or stale mock data.
+
+---
+
+# 76. Cross-Module Consistency Audit
+
+Before a module is signed off, verify:
+
+- sidebar grouping is correct;
+- active state is correct;
+- page title is correct;
+- permissions are correct;
+- primary action is correct;
+- filters match module needs;
+- table columns match requirements;
+- view/edit actions open the selected record;
+- related links go to valid destinations;
+- no duplicate page exists for the same function.
+
+---
+
+# 77. Information Architecture Completion Criteria
+
+This document is considered implemented when:
+
+- every MVP module has a defined location;
+- every module has a clear purpose;
+- every page has defined role visibility;
+- all major list pages have defined search/filter expectations;
+- all major entities have detail paths;
+- cross-module relationships are navigable;
+- sidebar grouping is consistent;
+- page hierarchy is understandable;
+- no excluded MVP feature appears in navigation.
+
+---
+
+# 78. Relationship Map
+
+## Inventory
+
+```text
+Medicine
+ ├── Category
+ ├── Batches
+ ├── Current Stock
+ └── Stock Movements
+```
+
+## Procurement
+
+```text
+Supplier
+ └── Purchase
+      └── Purchase Items
+           └── Medicine Batches
+                └── Current Stock
+```
+
+## Sales
+
+```text
+Customer
+ └── Sale
+      ├── Sale Items
+      └── Receipt
+```
+
+## Pharmacy
+
+```text
+Customer
+ └── Prescription
+      └── Prescription Items
+           └── Medicine
+```
+
+## Monitoring
+
+```text
+Current Stock
+ ├── Low Stock Alerts
+ └── Expiry Alerts
+```
+
+---
+
+# 79. Recommended UI/UX Generation Order
+
+Once all architecture documents are complete, UI generation should follow:
+
+1. Application Shell
+2. Sidebar
+3. Header
+4. Footer
+5. Authentication
+6. Dashboard
+7. Categories
+8. Medicines
+9. Medicine Details / Batch Views
+10. Current Stock
+11. Stock Movements
+12. Suppliers
+13. Purchases
+14. Stock Receiving
+15. Customers
+16. Point of Sale
+17. Sales History
+18. Receipts
+19. Prescriptions
+20. Low Stock Alerts
+21. Expiry Alerts
+22. Reports
+23. Users
+24. Profile
+25. System Settings
+26. Cross-Module Audit
+
+---
+
+# 80. Architecture Change Rule
+
+If a page, navigation group, or new module is proposed later:
+
+1. Confirm that it belongs in `MVP_SCOPE.md`.
+2. Confirm role permissions.
+3. Update this document.
+4. Update the SRS if needed.
+5. Update database design if needed.
+6. Update UI rules if needed.
+7. Only then implement it.
+
+---
+
+# 81. Final Information Architecture Summary
+
+The Pharmacy Management System is organized around the actual operational flow of a pharmacy.
+
+The application architecture prioritizes:
+
+- inventory visibility;
+- procurement traceability;
+- efficient sales;
+- prescription handling;
+- customer access;
+- operational alerts;
+- reporting;
+- controlled administration.
+
+Navigation is intentionally shallow, role-aware, and task-oriented.
+
+The architecture avoids unnecessary enterprise complexity while remaining structured enough for later Laravel conversion.
+
+---
+
+# 82. Approval Status
+
+**Status:** Initial Information Architecture — Ready for Review
+
+Once approved, this document becomes the authoritative navigation and page-structure reference for the Pharmacy Management System MVP.
+
+The next architecture document is:
+
+**`SRS.md`**
+
+The Software Requirements Specification will formally define:
+
+- functional requirements;
+- non-functional requirements;
+- business rules;
+- validation expectations;
+- module requirements;
+- role behavior;
+- system constraints;
+- acceptance criteria.

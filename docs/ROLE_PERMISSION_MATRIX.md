@@ -1,0 +1,1770 @@
+# ROLE_PERMISSION_MATRIX.md
+
+## Pharmacy Management System
+
+**Document Type:** Role & Permission Definition  
+**Project:** Pharmacy Management System  
+**Primary Market:** Uganda  
+**Planned Backend:** PHP / Laravel  
+**Current Development Mode:** UI/UX Template First  
+**Supported MVP Roles:** Administrator, Pharmacist, Cashier  
+**Parent Documents:** `PRODUCT_VISION.md`, `MVP_SCOPE.md`
+
+---
+
+# 1. Document Purpose
+
+## Branch Context (Phase 13)
+
+Administrators may manage branches and switch the active operational branch. Pharmacists and Cashiers are restricted to their assigned `branch_id` and receive no branch switcher. Branch management is Administrator-only.
+
+This document defines the approved access rights and action permissions for each supported user role in Version 1 of the Pharmacy Management System.
+
+It serves as the source of truth for:
+
+- sidebar visibility;
+- page access;
+- dashboard visibility;
+- Create buttons;
+- Edit buttons;
+- Delete buttons;
+- View actions;
+- procurement actions;
+- sales actions;
+- prescription actions;
+- report access;
+- user administration;
+- system configuration;
+- future Laravel authorization rules.
+
+The UI/UX, Information Architecture, SRS, Database Design, and later Laravel authorization implementation must remain consistent with this document.
+
+No page, action, button, menu item, report, or workflow should be exposed to a role unless that access is allowed here.
+
+---
+
+# 2. Supported Roles
+
+Version 1 supports exactly three application roles:
+
+1. Administrator
+2. Pharmacist
+3. Cashier
+
+Additional roles must not be introduced without formally updating:
+
+- `MVP_SCOPE.md`
+- this document;
+- `INFORMATION_ARCHITECTURE.md`
+- `SRS.md`
+- `DATABASE_DESIGN.md`
+- `AGENTS.md`
+
+---
+
+# 3. Permission Terminology
+
+The following terms are used throughout this document.
+
+## Full
+
+The role has broad operational control over the module, including approved Create, View, Edit, and other workflow actions.
+
+Delete may still be subject to business restrictions.
+
+## View
+
+The role may inspect records but may not create, edit, delete, or process them unless separately stated.
+
+## Add
+
+The role may create a new record.
+
+## Edit
+
+The role may modify an existing record.
+
+## Delete
+
+The role may delete a record only where deletion is valid and does not violate data integrity.
+
+## Process
+
+The role may execute a business operation such as:
+
+- completing a sale;
+- receiving stock;
+- dispensing a prescription;
+- cancelling a draft transaction.
+
+## Own
+
+The role may access only records belonging to the logged-in user where applicable.
+
+## Relevant
+
+The role may access records needed to perform their job but not necessarily all organization-wide records.
+
+## No Access
+
+The role should not see the module in normal navigation and should not access it directly.
+
+---
+
+# 4. Global Authorization Principles
+
+The following rules apply to all roles.
+
+## 4.1 Least Privilege
+
+Each role should receive only the permissions required to perform its responsibilities.
+
+---
+
+## 4.2 Hidden Does Not Mean Secure
+
+In the later Laravel implementation, hiding a sidebar item is not sufficient security.
+
+Backend authorization must independently enforce access.
+
+---
+
+## 4.3 Action-Level Permissions
+
+Permission should apply not only to pages but also to individual actions.
+
+A user may be allowed to view a page but not:
+
+- add;
+- edit;
+- delete;
+- approve;
+- receive;
+- cancel;
+- export.
+
+---
+
+## 4.4 Data Integrity Overrides Convenience
+
+A role should not receive direct edit access to system-calculated values simply because those values are visible in the UI.
+
+Examples include:
+
+- current stock quantity;
+- stock movement totals;
+- finalized sale totals;
+- received batch quantities after completion.
+
+---
+
+## 4.5 Finalized Transactions Are Protected
+
+Completed business transactions should not be freely editable.
+
+Examples include:
+
+- completed purchases;
+- completed sales;
+- finalized stock receiving;
+- finalized receipts.
+
+Correction workflows should eventually use controlled cancellation, reversal, refund, or adjustment rules rather than arbitrary edits.
+
+---
+
+# 5. Master Role Permission Matrix
+
+| Module / Feature | Administrator | Pharmacist | Cashier |
+|---|---|---|---|
+| Login | Access | Access | Access |
+| Dashboard | Full overview | Relevant operational view | Sales-focused view |
+| Medicine Categories | Full | View | View |
+| Medicines | Full | Add/Edit/View | View |
+| Medicine Batches | Full | View | Limited View |
+| Current Stock | Full | View | View |
+| Stock Movements | Full | View | Limited View |
+| Suppliers | Full | View | No Access |
+| Purchases | Full | View / Receive where authorized | No Access |
+| Stock Receiving | Full | Process / View | No Access |
+| Customers | Full | Full | Add/Edit/View |
+| Prescriptions | Full | Full | Limited View / Link to Sale |
+| Point of Sale | Full | Full | Full |
+| Sales History | Full | Relevant View | Relevant View |
+| Receipts | Full | View | Relevant View |
+| Low Stock Alerts | Full | View | View |
+| Expiry Alerts | Full | Full View | View |
+| Reports | Full | Relevant Reports | Limited Sales Reports |
+| Users | Full | No Access | No Access |
+| Profile | Own | Own | Own |
+| System Settings | Full | No Access | No Access |
+
+This table is the high-level permission model.
+
+The detailed rules below take precedence where clarification is needed.
+
+---
+
+# 6. Authentication Permissions
+
+## Administrator
+
+Allowed to:
+
+- access login;
+- authenticate;
+- logout;
+- access own password-change workflow;
+- access own profile.
+
+## Pharmacist
+
+Allowed to:
+
+- access login;
+- authenticate;
+- logout;
+- access own password-change workflow;
+- access own profile.
+
+## Cashier
+
+Allowed to:
+
+- access login;
+- authenticate;
+- logout;
+- access own password-change workflow;
+- access own profile.
+
+## Not Allowed for Any Role During UI Phase
+
+The UI template must not implement:
+
+- real authentication logic;
+- real password reset email;
+- session persistence;
+- middleware;
+- backend authorization.
+
+These belong to the Laravel phase.
+
+---
+
+# 7. Dashboard Permissions
+
+## Administrator Dashboard
+
+The Administrator may view organization-wide operational summaries, including:
+
+- total medicines;
+- stock status;
+- low-stock count;
+- expiring batch count;
+- expired batch count;
+- daily sales;
+- recent sales;
+- recent purchases;
+- purchase totals where appropriate;
+- top-selling medicines;
+- inventory alerts;
+- quick links to management modules.
+
+### Administrator Quick Actions May Include
+
+- Add Medicine
+- Add Supplier
+- Record Purchase
+- Open POS
+- View Reports
+- Manage Users
+
+---
+
+## Pharmacist Dashboard
+
+The Pharmacist should see pharmacy-operational information relevant to medicine handling.
+
+May include:
+
+- medicines count;
+- current stock;
+- low-stock alerts;
+- expiry alerts;
+- prescriptions requiring attention;
+- recent relevant sales;
+- medicine-related quick actions.
+
+### Pharmacist Quick Actions May Include
+
+- Add Medicine
+- View Stock
+- View Expiry Alerts
+- Add Prescription
+- Open POS
+- View Customers
+
+The Pharmacist should not see administrative user-management or settings widgets.
+
+---
+
+## Cashier Dashboard
+
+The Cashier dashboard should focus on sales operations.
+
+May include:
+
+- today's sales count;
+- today's sales total;
+- recent sales;
+- receipts;
+- quick access to POS;
+- limited low-stock awareness;
+- limited product availability information.
+
+### Cashier Quick Actions May Include
+
+- New Sale
+- View Sales History
+- View Receipts
+- Add Customer
+
+The Cashier should not see:
+
+- supplier data;
+- purchase data;
+- user administration;
+- system configuration;
+- sensitive inventory management controls.
+
+---
+
+# 8. Medicine Categories Permissions
+
+## Administrator
+
+Allowed:
+
+- View
+- Add
+- Edit
+- Activate / Deactivate
+- Delete where safe
+- Search
+- Filter
+
+## Pharmacist
+
+Allowed:
+
+- View
+- Search
+- Filter
+
+Not allowed:
+
+- Add
+- Edit
+- Delete
+
+## Cashier
+
+Allowed:
+
+- View category information where needed for medicine search
+- Search
+- Filter
+
+Not allowed:
+
+- Add
+- Edit
+- Delete
+- Manage category status
+
+---
+
+# 9. Medicines Permissions
+
+## Administrator
+
+Allowed:
+
+- View
+- Add
+- Edit
+- Activate / Deactivate
+- Search
+- Filter
+- View related batches
+- View stock
+- View related movement history
+- Delete where the medicine has no restricted dependent records
+
+Administrator should not directly overwrite current stock quantities through the Medicine Edit form.
+
+---
+
+## Pharmacist
+
+Allowed:
+
+- View
+- Add
+- Edit
+- Search
+- Filter
+- View batches
+- View stock
+- View expiry information
+
+Not normally allowed:
+
+- Delete medicines with operational history
+- Manage system-wide settings
+
+The Pharmacist may update medicine descriptive information such as:
+
+- generic name;
+- category;
+- dosage form;
+- strength;
+- unit;
+- selling price;
+- reorder level;
+- description;
+
+subject to later business rules.
+
+---
+
+## Cashier
+
+Allowed:
+
+- View
+- Search
+- Filter
+- View selling price
+- View availability
+- View medicine status
+
+Not allowed:
+
+- Add
+- Edit
+- Delete
+- Change reorder levels
+- Change pricing
+- Change category
+- Change status
+
+---
+
+# 10. Medicine Batches Permissions
+
+## Administrator
+
+Allowed:
+
+- View all batches
+- Search
+- Filter
+- View batch details
+- View related purchase
+- View remaining quantity
+- View expiry status
+- Review batch history
+
+May correct batch metadata only where business rules safely allow.
+
+---
+
+## Pharmacist
+
+Allowed:
+
+- View batches
+- Search
+- Filter
+- View expiry dates
+- View batch quantities
+- View related medicine
+- View relevant purchase context
+
+Not allowed:
+
+- Arbitrarily change received quantities
+- Delete finalized batches
+
+---
+
+## Cashier
+
+Allowed:
+
+- Limited batch visibility where needed for sale fulfillment or stock availability
+
+May see:
+
+- available status;
+- relevant expiry-safe stock;
+- quantity availability where useful.
+
+Should generally not see:
+
+- purchase cost;
+- supplier-sensitive details;
+- administrative batch controls.
+
+---
+
+# 11. Current Stock Permissions
+
+## Administrator
+
+Allowed:
+
+- View all stock
+- Search
+- Filter
+- Inspect medicine stock breakdown
+- Inspect batch breakdown
+- Access stock movement history
+- Access stock-related reports
+- Initiate approved stock adjustment workflows
+
+Not allowed:
+
+- Directly type arbitrary current stock values into an ordinary medicine edit form.
+
+---
+
+## Pharmacist
+
+Allowed:
+
+- View stock
+- Search
+- Filter
+- Inspect batch availability
+- View low-stock status
+- View expiry status
+
+May initiate approved stock adjustments only if later specifically granted.
+
+---
+
+## Cashier
+
+Allowed:
+
+- View medicine availability
+- Search
+- Filter
+- View basic stock status
+
+Not allowed:
+
+- Adjust stock
+- View purchase costs
+- Perform stock administration
+
+---
+
+# 12. Stock Movements Permissions
+
+## Administrator
+
+Allowed:
+
+- View all stock movements
+- Search
+- Filter
+- View references
+- View responsible user
+- View source transaction
+- Record approved adjustment
+- Record damaged stock
+- Record expired stock adjustment where supported
+- Access reports
+
+---
+
+## Pharmacist
+
+Allowed:
+
+- View stock movements relevant to pharmacy operations
+- Search
+- Filter
+- Inspect sale/purchase-related movement context
+
+May be allowed to record pharmacy-related adjustments such as damaged or expired stock only if this is later explicitly approved.
+
+Default MVP assumption:
+
+**View only**, except actions connected to authorized receiving or dispensing processes.
+
+---
+
+## Cashier
+
+Allowed:
+
+- Limited view of movements created by sales where useful
+
+Not allowed:
+
+- Create stock adjustments
+- Edit movement history
+- Delete movements
+
+---
+
+# 13. Suppliers Permissions
+
+## Administrator
+
+Allowed:
+
+- View
+- Add
+- Edit
+- Activate / Deactivate
+- Search
+- Filter
+- View purchase history
+- Delete where safe
+
+---
+
+## Pharmacist
+
+Allowed:
+
+- View
+- Search
+- View supplier contact information where operationally required
+- View relevant purchase context
+
+Not allowed:
+
+- Add
+- Edit
+- Delete
+- Change supplier status
+
+---
+
+## Cashier
+
+No Access.
+
+The Suppliers module should not appear in Cashier navigation.
+
+---
+
+# 14. Purchases Permissions
+
+## Administrator
+
+Allowed:
+
+- View all purchases
+- Create purchase
+- Edit draft purchase
+- Add purchase items
+- Remove draft items
+- Receive stock
+- Complete purchase
+- Cancel draft purchase
+- Search
+- Filter
+- View supplier
+- View purchase details
+- Access purchase reports
+
+Completed purchases should not be freely editable.
+
+---
+
+## Pharmacist
+
+Allowed:
+
+- View purchases
+- Search
+- Filter
+- View purchase details
+- View medicine items
+- Participate in stock receiving where authorized
+- Confirm medicine/batch receiving details where workflow requires
+
+Not normally allowed:
+
+- Delete purchase records
+- Edit financial purchase totals after completion
+- Manage supplier records
+
+---
+
+## Cashier
+
+No Access.
+
+The Purchases module should not appear in Cashier navigation.
+
+---
+
+# 15. Stock Receiving Permissions
+
+## Administrator
+
+Allowed:
+
+- Open receiving workflow
+- Verify purchase
+- Enter or confirm batch number
+- Enter or confirm expiry date
+- Confirm quantity received
+- Complete receiving
+- View receiving history
+
+---
+
+## Pharmacist
+
+Allowed:
+
+- Open receiving workflow
+- Verify medicines received
+- Enter or confirm batch information
+- Confirm expiry details
+- Confirm quantities
+- Complete stock receiving where authorized
+
+This is one of the Pharmacist's important operational permissions.
+
+---
+
+## Cashier
+
+No Access.
+
+---
+
+# 16. Customers Permissions
+
+## Administrator
+
+Allowed:
+
+- View
+- Add
+- Edit
+- Search
+- Filter
+- View related sales
+- View related prescriptions
+- Deactivate where applicable
+- Delete only where data integrity permits
+
+---
+
+## Pharmacist
+
+Allowed:
+
+- View
+- Add
+- Edit
+- Search
+- Filter
+- View prescription history
+- View relevant sales history
+
+---
+
+## Cashier
+
+Allowed:
+
+- View
+- Add
+- Edit basic contact information
+- Search
+- Select customer during sale
+- View relevant purchase/sales context
+
+Not allowed:
+
+- Delete customers with transaction history
+- Access sensitive medical data beyond approved prescription context
+
+---
+
+# 17. Prescriptions Permissions
+
+## Administrator
+
+Allowed:
+
+- View all prescriptions
+- Add
+- Edit where permitted
+- Search
+- Filter
+- View prescription items
+- View customer/patient reference
+- View status
+- Access related sales/dispensing context
+
+---
+
+## Pharmacist
+
+Allowed:
+
+- Full operational prescription management
+- View
+- Add
+- Edit
+- Search
+- Filter
+- Add prescription items
+- Update prescription processing status
+- Link prescription to medicine
+- Review dosage instructions
+- Mark dispensing progress where applicable
+
+The Pharmacist is the primary operational owner of this module.
+
+---
+
+## Cashier
+
+Allowed:
+
+- Limited view when a prescription is linked to a sale
+- View approved medicine items required for billing
+- Link an existing prescription to a sale where workflow supports it
+
+Not allowed:
+
+- Create clinical prescription details
+- Modify dosage instructions
+- Edit prescriber details
+- Alter prescription status except through approved sales workflow
+
+---
+
+# 18. Point of Sale Permissions
+
+## Administrator
+
+Allowed:
+
+- Open POS
+- Search medicines
+- Add sale items
+- Select customer
+- Adjust quantities
+- Remove items
+- Complete sale
+- Select payment method
+- Generate receipt
+- View completed sale
+
+---
+
+## Pharmacist
+
+Allowed:
+
+- Full POS operation
+- Search medicines
+- Add items
+- Select customer
+- Link prescription where relevant
+- Adjust quantities
+- Remove items
+- Complete sale
+- Generate receipt
+
+---
+
+## Cashier
+
+Allowed:
+
+- Full day-to-day POS operation
+- Search medicines
+- Add items
+- Select customer
+- Create permitted customer record
+- Adjust quantities
+- Remove items
+- Select payment method
+- Complete sale
+- Generate receipt
+
+Cashier is one of the primary POS roles.
+
+---
+
+# 19. POS Restrictions for All Roles
+
+The POS should not allow:
+
+- sale of inactive medicines;
+- sale of unavailable quantities;
+- sale from expired stock without a blocking rule or clear restriction;
+- negative quantities;
+- arbitrary manual stock override;
+- unauthorized alteration of finalized sales.
+
+---
+
+# 20. Sales History Permissions
+
+## Administrator
+
+Allowed:
+
+- View all sales
+- Search
+- Filter by date
+- Filter by cashier
+- Filter by customer
+- Filter by payment method
+- Filter by status
+- View sale details
+- View receipt
+- Access reports
+
+---
+
+## Pharmacist
+
+Allowed:
+
+- View relevant sales
+- Search
+- Filter
+- View sale details
+- View receipt
+- View prescription-linked sales
+
+Depending on final implementation, the Pharmacist may see all sales or only operationally relevant sales.
+
+The default MVP direction is:
+
+**View all sales, but without administrative correction powers.**
+
+---
+
+## Cashier
+
+Allowed:
+
+- View relevant sales history
+- Search
+- Filter
+- View sale details
+- View receipts
+
+The preferred MVP rule is:
+
+- Cashier may view their own sales by default.
+- Broader visibility may be granted later if required.
+
+---
+
+# 21. Sales Cancellation / Refund Permissions
+
+Version 1 should be conservative.
+
+## Administrator
+
+May be allowed to:
+
+- cancel a transaction under controlled rules;
+- review refund information;
+- perform authorized correction workflows.
+
+## Pharmacist
+
+Default:
+
+- View only unless specifically authorized.
+
+## Cashier
+
+Default:
+
+- Cannot independently cancel or refund finalized sales.
+
+Refund and reversal logic should not be casually simulated as normal Edit functionality.
+
+---
+
+# 22. Receipts Permissions
+
+## Administrator
+
+Allowed:
+
+- View all receipts
+- Search
+- Filter
+- Print
+- Reprint
+- Access linked sale
+
+---
+
+## Pharmacist
+
+Allowed:
+
+- View relevant receipts
+- Print
+- Reprint
+- Access linked sale
+
+---
+
+## Cashier
+
+Allowed:
+
+- View receipts linked to permitted sales
+- Print
+- Reprint
+
+Cashier should not alter finalized receipt contents independently.
+
+---
+
+# 23. Low Stock Alerts Permissions
+
+## Administrator
+
+Allowed:
+
+- View all low-stock alerts
+- Search
+- Filter
+- Navigate to medicine
+- Navigate to stock
+- Access reports
+- Initiate procurement-related follow-up
+
+---
+
+## Pharmacist
+
+Allowed:
+
+- View
+- Search
+- Filter
+- Navigate to medicine
+- Navigate to stock
+
+---
+
+## Cashier
+
+Allowed:
+
+- View basic low-stock awareness
+- Search where useful
+
+The Cashier should not receive procurement controls.
+
+---
+
+# 24. Expiry Alerts Permissions
+
+## Administrator
+
+Allowed:
+
+- View all expiry alerts
+- Search
+- Filter
+- View batch
+- View medicine
+- View remaining quantity
+- Access reports
+- Initiate appropriate stock actions
+
+---
+
+## Pharmacist
+
+Allowed:
+
+- Full operational visibility
+- Search
+- Filter
+- View batch
+- View medicine
+- Review expiring stock
+- Review expired stock
+
+The Pharmacist should have strong visibility because expiry awareness is central to medicine handling.
+
+---
+
+## Cashier
+
+Allowed:
+
+- View basic expiry-safe / expired status where relevant
+- See warnings necessary to avoid selling expired stock
+
+Not allowed:
+
+- Manage expiry records
+- Adjust expired stock
+
+---
+
+# 25. Reports Permissions
+
+## Administrator
+
+Allowed access to all MVP reports:
+
+- Sales Report
+- Stock Report
+- Low Stock Report
+- Expiry Report
+- Purchase Report
+- Stock Movement Report
+
+May:
+
+- filter;
+- select date ranges;
+- print;
+- use export UI where available.
+
+---
+
+## Pharmacist
+
+Allowed access to relevant operational reports:
+
+- Stock Report
+- Low Stock Report
+- Expiry Report
+- Sales Report where required
+- Stock Movement Report where required
+
+Default excluded report:
+
+- sensitive procurement financial analysis beyond operational need.
+
+---
+
+## Cashier
+
+Allowed access to limited sales-focused reporting.
+
+Suggested access:
+
+- own sales summary;
+- own sales history;
+- receipt-related reporting.
+
+Cashier should not access:
+
+- supplier purchasing reports;
+- purchase costs;
+- organization-wide stock valuation;
+- user activity administration.
+
+---
+
+# 26. Users Module Permissions
+
+## Administrator
+
+Allowed:
+
+- View users
+- Add user
+- Edit user
+- Assign supported role
+- Activate / Deactivate user
+- Search
+- Filter by role
+- Filter by status
+- Initiate password reset workflow presentation
+- View user details
+
+Administrator should not casually delete users with transaction history.
+
+Deactivation is preferred where historical accountability must be preserved.
+
+---
+
+## Pharmacist
+
+No Access.
+
+---
+
+## Cashier
+
+No Access.
+
+The Users module should not appear in Pharmacist or Cashier navigation.
+
+---
+
+# 27. Profile Permissions
+
+All roles may manage their own profile.
+
+## Administrator
+
+Allowed:
+
+- View own profile
+- Edit own permitted personal information
+- Update profile image
+- Change password UI
+
+## Pharmacist
+
+Allowed:
+
+- View own profile
+- Edit own permitted personal information
+- Update profile image
+- Change password UI
+
+## Cashier
+
+Allowed:
+
+- View own profile
+- Edit own permitted personal information
+- Update profile image
+- Change password UI
+
+A user must not use the Profile page to:
+
+- change their own role;
+- activate themselves;
+- grant themselves permissions.
+
+---
+
+# 28. System Settings Permissions
+
+## Administrator
+
+Allowed:
+
+- View settings
+- Edit pharmacy name
+- Edit contact details
+- Edit logo
+- Edit address
+- Edit receipt header/footer
+- Configure currency presentation
+- Configure allowed general preferences
+- Configure low-stock defaults where supported
+- Configure expiry warning threshold where supported
+
+---
+
+## Pharmacist
+
+No Access.
+
+---
+
+## Cashier
+
+No Access.
+
+System Settings should not appear in Pharmacist or Cashier navigation.
+
+---
+
+# 29. Sidebar Visibility Matrix
+
+## Administrator Sidebar
+
+Should include:
+
+- Dashboard
+- Inventory
+  - Medicines
+  - Categories
+  - Current Stock
+  - Stock Movements
+- Procurement
+  - Suppliers
+  - Purchases
+- Sales
+  - Point of Sale
+  - Sales History
+  - Receipts
+- Pharmacy
+  - Prescriptions
+- Customers
+- Alerts
+  - Low Stock
+  - Expiry Alerts
+- Reports
+- Administration
+  - Users
+- Profile
+- System Settings
+
+---
+
+## Pharmacist Sidebar
+
+Should include:
+
+- Dashboard
+- Inventory
+  - Medicines
+  - Categories
+  - Current Stock
+  - Stock Movements
+- Procurement
+  - Suppliers
+  - Purchases
+- Sales
+  - Point of Sale
+  - Sales History
+  - Receipts
+- Pharmacy
+  - Prescriptions
+- Customers
+- Alerts
+  - Low Stock
+  - Expiry Alerts
+- Reports
+- Profile
+
+Should not include:
+
+- Users
+- System Settings
+
+---
+
+## Cashier Sidebar
+
+Should include:
+
+- Dashboard
+- Sales
+  - Point of Sale
+  - Sales History
+  - Receipts
+- Customers
+- Inventory
+  - Medicines
+  - Current Stock
+- Alerts
+  - Low Stock
+  - Expiry Alerts
+- Profile
+
+Should not include:
+
+- Categories management
+- Suppliers
+- Purchases
+- Stock Movements administration
+- Users
+- System Settings
+- full procurement reporting
+
+---
+
+# 30. Action Button Visibility Rules
+
+UI buttons must reflect role permissions.
+
+Examples:
+
+## Administrator
+
+May see:
+
+- Add Medicine
+- Edit Medicine
+- Add Supplier
+- Record Purchase
+- Receive Stock
+- Add Customer
+- Add Prescription
+- New Sale
+- Add User
+- Edit Settings
+
+---
+
+## Pharmacist
+
+May see:
+
+- Add Medicine
+- Edit Medicine
+- Add Customer
+- Add Prescription
+- Receive Stock where permitted
+- New Sale
+
+Should not see:
+
+- Add User
+- Edit System Settings
+- Delete Supplier
+
+---
+
+## Cashier
+
+May see:
+
+- New Sale
+- Add Customer
+- Edit Customer
+- View Medicine
+- Print Receipt
+
+Should not see:
+
+- Add Medicine
+- Edit Medicine
+- Add Supplier
+- Receive Stock
+- Manage Users
+- Edit System Settings
+
+---
+
+# 31. Delete Permission Philosophy
+
+Delete actions should be minimized where records contribute to operational history.
+
+Preferred pattern:
+
+## Safe to Delete
+
+Records with no dependent historical transactions may sometimes be deleted.
+
+## Prefer Deactivation
+
+Use deactivation for:
+
+- users;
+- medicines;
+- suppliers;
+- customers where appropriate.
+
+## Do Not Delete Freely
+
+Avoid unrestricted deletion of:
+
+- completed purchases;
+- completed sales;
+- receipts;
+- stock movements;
+- received batches;
+- historical prescriptions.
+
+These should remain available for accountability.
+
+---
+
+# 32. Sensitive Data Visibility
+
+The system should restrict sensitive data by role.
+
+Examples:
+
+## Purchase Cost
+
+Administrator:
+- Allowed
+
+Pharmacist:
+- Allowed where needed for receiving/stock work
+
+Cashier:
+- Hidden by default
+
+## Supplier Details
+
+Administrator:
+- Full
+
+Pharmacist:
+- Operational View
+
+Cashier:
+- No Access
+
+## User Administration
+
+Administrator:
+- Full
+
+Pharmacist:
+- No Access
+
+Cashier:
+- No Access
+
+---
+
+# 33. Data Scope Principles
+
+Role access may also depend on which records a role should see.
+
+## Administrator
+
+Default:
+
+- organization-wide records.
+
+## Pharmacist
+
+Default:
+
+- organization-wide pharmacy operational records where required.
+
+## Cashier
+
+Default:
+
+- own sales and relevant customer/stock information.
+
+This distinction should later be reflected in Laravel queries and policies.
+
+---
+
+# 34. Dashboard Metric Visibility Matrix
+
+| Metric | Administrator | Pharmacist | Cashier |
+|---|---|---|---|
+| Total Medicines | Yes | Yes | Optional |
+| Current Stock Summary | Yes | Yes | Limited |
+| Low Stock Count | Yes | Yes | Yes |
+| Expiring Soon Count | Yes | Yes | Limited |
+| Expired Batch Count | Yes | Yes | Limited |
+| Today's Sales | Yes | Relevant | Yes |
+| Purchase Totals | Yes | Limited | No |
+| Recent Purchases | Yes | View | No |
+| Recent Sales | Yes | Yes | Own / Relevant |
+| User Count | Yes | No | No |
+| Supplier Count | Yes | Optional | No |
+| Prescription Activity | Yes | Yes | Limited |
+
+---
+
+# 35. Report Visibility Matrix
+
+| Report | Administrator | Pharmacist | Cashier |
+|---|---|---|---|
+| Sales Report | Full | View | Own / Limited |
+| Stock Report | Full | View | Limited |
+| Low Stock Report | Full | View | Limited |
+| Expiry Report | Full | View | Limited |
+| Purchase Report | Full | View where relevant | No |
+| Stock Movement Report | Full | View | No / Limited |
+
+---
+
+# 36. CRUD Summary Matrix
+
+| Module | Admin | Pharmacist | Cashier |
+|---|---|---|---|
+| Categories | CRUD | R | R |
+| Medicines | CRUD* | CRU | R |
+| Batches | R / Controlled U | R | Limited R |
+| Stock | R / Adjust | R | R |
+| Stock Movements | CR | R | Limited R |
+| Suppliers | CRUD* | R | None |
+| Purchases | CRUD / Process | R / Process | None |
+| Customers | CRUD* | CRU | CRU |
+| Prescriptions | CRUD* | CRUD* | Limited R |
+| Sales | CR / Controlled Cancel | CR | CR |
+| Receipts | R / Print | R / Print | R / Print |
+| Users | CRUD* | None | None |
+| Settings | RU | None | None |
+| Profile | Own RU | Own RU | Own RU |
+
+Legend:
+
+- C = Create
+- R = Read/View
+- U = Update
+- D = Delete
+- `*` = Delete subject to historical/data-integrity rules
+
+---
+
+# 37. UI Permission Simulation Rules
+
+During the UI/UX phase:
+
+- role-based pages may be demonstrated through separate role states or sample role switching;
+- buttons should visibly respect the intended role;
+- restricted actions should not appear in the wrong role's interface;
+- disabled controls should not be used as a substitute for proper access design unless there is a UX reason to show them;
+- role behavior should be consistent across all pages.
+
+---
+
+# 38. Laravel Authorization Direction
+
+During backend implementation, this matrix should be translated into real authorization controls.
+
+Possible Laravel mechanisms include:
+
+- middleware;
+- policies;
+- gates;
+- role checks;
+- model-level authorization;
+- controller-level authorization;
+- query scoping.
+
+The exact Laravel architecture will be decided later.
+
+This document defines **what** is allowed, not the final code-level mechanism.
+
+---
+
+# 39. Permission Testing Requirements
+
+Each module should eventually be tested against all three roles.
+
+For each role verify:
+
+1. Is the sidebar item visible?
+2. Can the page be opened directly?
+3. Are permitted buttons visible?
+4. Are forbidden buttons hidden?
+5. Are read-only fields protected?
+6. Can restricted actions be triggered manually?
+7. Does record visibility match scope?
+8. Do dashboards expose only allowed information?
+9. Do reports respect role restrictions?
+
+---
+
+# 40. Permission Conflict Rule
+
+If a UI page, future requirement, or implementation contradicts this document:
+
+1. Stop and identify the conflict.
+2. Compare with `PRODUCT_VISION.md`.
+3. Compare with `MVP_SCOPE.md`.
+4. Update the documentation if the business decision has changed.
+5. Do not silently invent new access rules.
+
+---
+
+# 41. Role Expansion Rule
+
+If a future version introduces roles such as:
+
+- Branch Manager
+- Storekeeper
+- Procurement Officer
+- Accountant
+- Super Administrator
+
+they must be handled as a formal future scope change.
+
+They are not part of the current MVP.
+
+---
+
+# 42. Final Role Definitions
+
+## Administrator
+
+The Administrator owns system oversight and configuration.
+
+Primary domains:
+
+- inventory;
+- procurement;
+- sales oversight;
+- reporting;
+- users;
+- settings.
+
+---
+
+## Pharmacist
+
+The Pharmacist owns medicine-centric operational workflows.
+
+Primary domains:
+
+- medicines;
+- inventory visibility;
+- prescriptions;
+- expiry management;
+- stock receiving;
+- customers;
+- sales support.
+
+---
+
+## Cashier
+
+The Cashier owns front-counter transaction workflows.
+
+Primary domains:
+
+- POS;
+- customer selection;
+- sales;
+- receipts;
+- limited product and stock visibility.
+
+---
+
+# 43. Approval Status
+
+**Status:** Initial Role Permission Matrix — Ready for Review
+
+Once approved, this document becomes the authoritative access-control reference for the Pharmacy Management System MVP.
+
+The next architecture document is:
+
+**`INFORMATION_ARCHITECTURE.md`**
+
+That document will define:
+
+- sidebar hierarchy;
+- module grouping;
+- page hierarchy;
+- routes / page destinations conceptually;
+- page purposes;
+- page-level actions;
+- table structure;
+- forms;
+- filters;
+- navigation relationships;
+- role-based page visibility.

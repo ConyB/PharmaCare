@@ -1,0 +1,12 @@
+.users-page { min-width: 0; }
+.users-header { display: flex; align-items: flex-start; justify-content: space-between; gap: 1rem; margin-bottom: 1.35rem; }
+.users-header h1 { margin: .35rem 0 .25rem; font-size: clamp(1.55rem, 2vw, 1.9rem); font-weight: 750; letter-spacing: -.035em; }
+.users-header p { margin: 0; color: var(--text-secondary); }
+.user-filters .search-control { flex: 1 1 280px; }
+.users-table { padding: 0; overflow: hidden; }
+.users-table .app-table { min-width: 850px; }
+.users-table td small { display: block; margin-top: .22rem; color: var(--text-muted); }
+.user-actions { display: inline-flex; gap: .35rem; }
+.user-actions .btn { width: 34px; height: 34px; display: inline-grid; place-items: center; padding: 0; }
+.user-actions svg { width: 15px; height: 15px; }
+@media (max-width: 767.98px) { .users-header { display: grid; } .users-header .btn { width: 100%; } }
