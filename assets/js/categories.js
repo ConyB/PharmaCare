@@ -67,7 +67,7 @@ window.PharmaCareCategories = (() => {
   function render(state) {
     if (!['ADMIN', 'PHARMACIST'].includes(state.currentRole)) return `<section class="category-permission-card"><article class="app-card">${emptyMarkup('shield-alert', 'Categories unavailable.', 'Your role does not have access to the standalone Categories module.')}</article></section>`;
     const records = filteredCategories(state);
-    return `<section class="categories-page"><!-- Categories Page Header --><header class="categories-page-header"><div><nav class="breadcrumbs" aria-label="Breadcrumb"><span>Inventory</span><i data-lucide="chevron-right" aria-hidden="true"></i><span aria-current="page">Categories</span></nav><h1>Medicine Categories</h1><p>Organize medicines into manageable categories.</p></div>${isAdministrator(state) ? '<button class="btn btn-primary" type="button" data-category-action="add"><i data-lucide="plus" aria-hidden="true"></i>Add Category</button>' : ''}</header><!-- Category Summary --><div>${summaryCards(state)}</div><!-- Categories Filters -->${filters()}<!-- Categories Table -->${table(state, records)}</section>`;
+    return `<section class="categories-page"><!-- Categories Page Header --><header class="categories-page-header"><div><nav class="breadcrumbs" aria-label="Breadcrumb"><span>Inventory</span><i data-lucide="chevron-right" aria-hidden="true"></i><span aria-current="page">Categories</span></nav><h1>Medicine Categories</h1><p>Organize medicines into manageable categories.</p></div>${isAdministrator(state) ? '<div class="csv-header-actions"><button class="btn btn-outline-primary" type="button" data-category-import="open"><i data-lucide="upload" aria-hidden="true"></i>Import CSV</button><button class="btn btn-outline-primary" type="button" data-category-import="download"><i data-lucide="download" aria-hidden="true"></i>Download Template</button><button class="btn btn-primary" type="button" data-category-action="add"><i data-lucide="plus" aria-hidden="true"></i>Add Category</button></div>' : ''}</header><!-- Category Summary --><div>${summaryCards(state)}</div><!-- Categories Filters -->${filters()}<!-- Categories Table -->${table(state, records)}</section>`;
   }
 
   function setFieldError(form, fieldName, message = '') {
@@ -133,7 +133,27 @@ window.PharmaCareCategories = (() => {
 
   function rerender(state) { const content = document.getElementById('pageContent'); if (!content) return; content.innerHTML = render(state); window.PharmaCareComponents.refreshIcons(content); bind(state); }
 
+  // CSV import repeats saveForm's category validation so manual Add stays unchanged.
+  function importConfig(state) {
+    return {
+      slug: 'categories', title: 'Categories', columns: [{ name: 'name', required: true }, { name: 'description' }, { name: 'status' }],
+      preview: ['name', 'status'], help: 'Status: Active or Inactive. Blank status becomes Active.',
+      allowed: () => isAdministrator(state),
+      validate(row, accepted) {
+        const name = row.name.replace(/\s+/g, ' '), description = row.description;
+        const selectedStatus = row.status || 'Active';
+        const duplicate = [...state.mockCategories, ...accepted].some(item => item.name.toLocaleLowerCase() === name.toLocaleLowerCase());
+        const error = !name ? 'Category name is required.' : name.length > 120 ? 'Category name must not exceed 120 characters.' : duplicate ? 'A category with this name already exists.' : description.length > 500 ? 'Description must not exceed 500 characters.' : !['Active', 'Inactive'].some(value => value.toLowerCase() === selectedStatus.toLowerCase()) ? 'Choose a valid status.' : '';
+        return { value: { name, description, status: selectedStatus.toLowerCase() === 'inactive' ? 'Inactive' : 'Active' }, error };
+      },
+      save(value) { const timestamp = new Date().toISOString(); state.mockCategories.push({ id: Math.max(0, ...state.mockCategories.map(item => item.id)) + 1, ...value, createdAt: timestamp, updatedAt: timestamp }); },
+      afterImport() { query = ''; status = 'all'; page = 1; window.PharmaCareApp.refreshPage(); }
+    };
+  }
+
   function bind(state) {
+    document.querySelector('[data-category-import="open"]')?.addEventListener('click', () => { if (isAdministrator(state)) window.PharmaCareCsvImport.open(importConfig(state)); });
+    document.querySelector('[data-category-import="download"]')?.addEventListener('click', () => { if (isAdministrator(state)) window.PharmaCareCsvImport.download(importConfig(state)); });
     const search = document.getElementById('categorySearch'); if (search) search.addEventListener('input', () => { query = search.value; resetToFirstPage(); rerender(state); const nextSearch = document.getElementById('categorySearch'); if (nextSearch) { nextSearch.focus(); nextSearch.setSelectionRange(nextSearch.value.length, nextSearch.value.length); } });
     document.getElementById('categoryStatusFilter')?.addEventListener('change', event => { status = event.target.value; resetToFirstPage(); rerender(state); });
     document.querySelectorAll('#resetCategoryFilters').forEach(button => button.addEventListener('click', () => { query = ''; status = 'all'; resetToFirstPage(); rerender(state); }));

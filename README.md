@@ -121,6 +121,8 @@ Administrative modules remain restricted.
 
 ## Main Modules
 
+Medicine Categories, Medicines, Suppliers, and Customers support role-aware CSV import with downloadable headers-only templates.
+
 The current MVP includes:
 
 ```text

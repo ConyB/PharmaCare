@@ -2251,6 +2251,10 @@ UI Guess
 
 # 140. Approval Status
 
+## CSV import rule
+
+Only Medicine Categories, Medicines, Suppliers, and Customers may offer CSV import and headers-only template download in this UI phase. Show controls only to roles with Add permission; validate each row like the manual Add form, preview errors, and add only valid rows to shared mock state before success feedback. Never import batches, stock, or transactions through this workflow.
+
 **Status:** Initial AGENTS Instructions — Ready for Use
 
 With this file approved, the documentation architecture for the Pharmacy Management System is complete.

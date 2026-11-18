@@ -2052,6 +2052,8 @@ Every data table should support applicable parts of:
 
 # 112. Global Modal Contract
 
+The four approved master-data lists (Medicine Categories, Medicines, Suppliers, Customers) place Import CSV and Download Template beside the existing Add action for roles with Add permission. The Import CSV workflow uses the shared #appModal as a large modal with a capped, scrollable preview table, clear per-row validation and totals, and a specific disabled-until-valid confirm button. This is a reasoned exception to the compact-modal rule: the bounded preview stays in context without adding a page or changing navigation. Existing buttons, badges, tables, loading state, and top-right toasts are reused.
+
 Every modal should support:
 
 - focus management;

@@ -45,6 +45,10 @@
 
 .table-card { overflow: hidden; padding: 0; }
 .table-responsive { margin: 0; }
+.csv-import-preview { max-height: 320px; overflow: auto; }
+.csv-header-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: .5rem; }
+.categories-page-header:has(.csv-header-actions), .medicine-page-header:has(.csv-header-actions), .suppliers-page-header:has(.csv-header-actions), .customers-page-header:has(.csv-header-actions) { flex-wrap: wrap; }
+@media (max-width: 767.98px) { .csv-header-actions { width: 100%; margin-top: 1rem; } .categories-page-header .csv-header-actions .btn, .medicine-page-header .csv-header-actions .btn, .suppliers-page-header .csv-header-actions .btn, .customers-page-header .csv-header-actions .btn { width: 100%; margin-top: 0; } }
 .app-table { min-width: 700px; margin: 0; }
 .app-table thead th { padding: .82rem 1rem; color: #53615c; border-bottom-width: 1px; border-color: var(--border-color); background: #f8faf9; font-size: .73rem; font-weight: 700; letter-spacing: .015em; white-space: nowrap; }
 .app-table tbody td { padding: .86rem 1rem; border-color: var(--border-color); vertical-align: middle; }
