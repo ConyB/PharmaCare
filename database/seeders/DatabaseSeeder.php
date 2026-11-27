@@ -10,12 +10,16 @@ class DatabaseSeeder extends Seeder
     use WithoutModelEvents;
 
     /**
-     * Seed the application's database. Roles are added in L2.
+     * The roles are seeded everywhere. The organization, main branch and test
+     * users are local and testing only.
      */
     public function run(): void
     {
+        $this->call(RoleSeeder::class);
+
         if (app()->environment(['local', 'testing'])) {
             $this->call(LocalSetupSeeder::class);
+            $this->call(LocalUserSeeder::class);
         }
     }
 }
