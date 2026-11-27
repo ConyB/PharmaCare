@@ -2,44 +2,64 @@
 
 namespace Database\Factories;
 
+use App\Enums\RecordStatus;
+use App\Enums\RoleCode;
+use App\Models\Branch;
+use App\Models\Organization;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Factories\Factory;
 use Illuminate\Support\Facades\Hash;
-use Illuminate\Support\Str;
 
 /**
+ * Creates a Cashier in a fresh organization and branch unless told otherwise.
+ * The default password is "password".
+ *
  * @extends Factory<User>
  */
 class UserFactory extends Factory
 {
-    /**
-     * The current password being used by the factory.
-     */
     protected static ?string $password;
 
     /**
-     * Define the model's default state.
-     *
      * @return array<string, mixed>
      */
     public function definition(): array
     {
         return [
+            'organization_id' => Organization::factory(),
+            'branch_id' => fn (array $attributes) => Branch::factory()->main()->create(['organization_id' => $attributes['organization_id']])->id,
+            'role_id' => fn () => RoleFactory::findOrCreate(RoleCode::Cashier)->id,
             'name' => fake()->name(),
             'email' => fake()->unique()->safeEmail(),
-            'email_verified_at' => now(),
+            'phone' => null,
+            'username' => fake()->unique()->userName(),
             'password' => static::$password ??= Hash::make('password'),
-            'remember_token' => Str::random(10),
+            'status' => RecordStatus::Active,
         ];
     }
 
-    /**
-     * Indicate that the model's email address should be unverified.
-     */
-    public function unverified(): static
+    public function admin(): static
     {
-        return $this->state(fn (array $attributes) => [
-            'email_verified_at' => null,
-        ]);
+        return $this->state(['role_id' => RoleFactory::findOrCreate(RoleCode::Admin)->id]);
+    }
+
+    public function pharmacist(): static
+    {
+        return $this->state(['role_id' => RoleFactory::findOrCreate(RoleCode::Pharmacist)->id]);
+    }
+
+    public function cashier(): static
+    {
+        return $this->state(['role_id' => RoleFactory::findOrCreate(RoleCode::Cashier)->id]);
+    }
+
+    public function inactive(): static
+    {
+        return $this->state(['status' => RecordStatus::Inactive]);
+    }
+
+    public function withoutBranch(): static
+    {
+        return $this->state(['branch_id' => null]);
     }
 }
