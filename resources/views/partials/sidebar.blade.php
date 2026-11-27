@@ -15,7 +15,6 @@
         @endif
         @foreach ($group as $item)
           @if (isset($item['children']))
-            @php($groupActive = collect($item['children'])->contains(fn ($child) => $child['route'] && request()->routeIs($child['route'])))
             <div class="nav-group">
               <button type="button" class="nav-group-toggle" data-group="{{ $item['id'] }}" aria-expanded="true" title="{{ $item['label'] }}">
                 <i data-lucide="{{ $item['icon'] }}" aria-hidden="true"></i><span class="nav-link-label">{{ $item['label'] }}</span><i data-lucide="chevron-down" class="nav-chevron" aria-hidden="true"></i>

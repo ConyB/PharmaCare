@@ -3,6 +3,7 @@
 namespace App\Support;
 
 use App\Enums\RoleCode;
+use Illuminate\Support\Str;
 
 /**
  * The sidebar, defined once (ROLE_PERMISSION_MATRIX.md section 29). Each item
@@ -54,6 +55,15 @@ class Navigation
             ['id' => 'profile', 'label' => 'Profile', 'icon' => 'circle-user-round', 'section' => 'Account', 'route' => null, 'roles' => $all],
             ['id' => 'settings', 'label' => 'System Settings', 'icon' => 'settings', 'route' => null, 'roles' => $admin],
         ];
+    }
+
+    /**
+     * Whether a sidebar item's route is the current page or a nested page of the same module:
+     * `categories.index` is also active on `categories.show`, `categories.edit` and so on.
+     */
+    public static function isActive(string $route): bool
+    {
+        return request()->routeIs($route, str_contains($route, '.') ? Str::before($route, '.').'.*' : $route.'.*');
     }
 
     /**
