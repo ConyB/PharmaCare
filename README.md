@@ -35,8 +35,10 @@ A branch-aware Pharmacy Management System for Uganda, built with Laravel and a B
 composer install
 cp .env.example .env
 php artisan key:generate
-# configure the database connection in .env, then:
+# In .env set DB_USERNAME and DB_PASSWORD (and DB_PORT=3307 for the local MySQL 8.4 server).
+# Create two empty MySQL 8.4 databases: pharmacare (development) and pharmacare_test (tests).
 php artisan migrate
+php artisan db:seed              # local/testing only: JOCINA Pharmacy, Main Branch, settings row
 npm install
 npm run build
 ```
@@ -46,7 +48,7 @@ For local development, run `composer run dev`.
 ## Testing
 
 ```bash
-php artisan test --compact       # Pest feature and unit tests
+php artisan test --compact       # Pest tests; they run on pharmacare_test and refuse any other database
 npx playwright test              # browser tests in tests/e2e-laravel
 ```
 
