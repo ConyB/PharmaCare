@@ -55,6 +55,8 @@ php artisan test --compact       # Pest tests; they run on pharmacare_test and r
 npx playwright test              # browser tests in tests/e2e-laravel
 ```
 
+The signed-in browser specs read passwords from environment variables (`E2E_ADMIN_PASSWORD`, `E2E_PHARMACIST_PASSWORD`, `E2E_CASHIER_PASSWORD`; optional `E2E_*_IDENTITY`) and are skipped when they are not set. In local development the developer-only component preview is at `/_preview/components` (Administrator only; it never saves anything).
+
 The old prototype specs in `tests/e2e` cannot run, because the prototype pages moved to `resources/prototype/`.
 
 ## Documentation
