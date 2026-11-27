@@ -1,0 +1,5 @@
+@extends('errors.layout')
+@section('code', '500')
+@section('icon', 'server-crash')
+@section('heading', 'Something went wrong')
+@section('message', 'An unexpected error occurred. Please try again, and contact an administrator if it continues.')
