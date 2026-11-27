@@ -1,5 +1,8 @@
 <?php
 
+use App\Models\Branch;
+use App\Models\Organization;
+use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -44,7 +47,29 @@ expect()->extend('toBeOne', function () {
 |
 */
 
-function something()
+/**
+ * A fresh organization with its main branch.
+ *
+ * @return array{0: Organization, 1: Branch}
+ */
+function organizationWithMainBranch(string $branchName = 'Main Branch'): array
 {
-    // ..
+    $organization = Organization::factory()->create();
+    $branch = Branch::factory()->main()->create(['organization_id' => $organization->id, 'name' => $branchName]);
+
+    return [$organization, $branch];
+}
+
+/**
+ * A user of the given role ('admin', 'pharmacist' or 'cashier') in an organization and branch.
+ *
+ * @param  array<string, mixed>  $attributes
+ */
+function userWithRole(string $role, Organization $organization, ?Branch $branch, array $attributes = []): User
+{
+    return User::factory()->{$role}()->create([
+        'organization_id' => $organization->id,
+        'branch_id' => $branch?->id,
+        ...$attributes,
+    ]);
 }
