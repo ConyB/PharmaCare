@@ -36,20 +36,11 @@ Practical build roadmap for the JOCINA Pharmacy Management System, from first co
 
 **Still open (details in the Integration Plan, "Open items from L0"):**
 
-- ~~Before L1: remove Breeze, Tailwind and Alpine~~ — done on `chore/remove-breeze`.
+- ~~Before L1: remove Breeze, Tailwind and Alpine~~ — done and merged.
 - `npm audit` review (still open after the removal; do not run `npm audit fix` without approval), and the old prototype Playwright specs that cannot run.
 - Before L3: Cashier access to Reports and to prescriptions (prototype and documents differ).
 - Before L11: no screen or phase exists for stock adjustments and write-offs.
 - Before L12: no screen or phase exists for sale and draft purchase cancellation.
-
----|---|---|
-| Database engine | MySQL/MariaDB or PostgreSQL for development **and** tests. Do not use SQLite for FEFO or concurrency tests: it ignores `lockForUpdate()`, so those tests would pass without proving anything | [ ] |
-| Repo layout | Where the Laravel app lives relative to the old static prototype (`index.html`, `assets/`). Record the answer in `CLAUDE.md` | [ ] |
-| Asset strategy | How the existing CSS/JS/Lucide assets map to Laravel `public/` or Vite build paths, without duplicate copies | [ ] |
-| Mail driver | `log` for development (needed by forgot-password) | [ ] |
-| Timezone | `Africa/Kampala` in application config | [ ] |
-| Scoping mechanism | How organization/branch filters are applied (global scopes vs explicit scoped queries). Pick one, log it, use it everywhere | [ ] |
-| Batch uniqueness | Still unconfirmed against real supplier data. Do not enforce a strict composite constraint without approval | [ ] |
 
 ---
 
@@ -96,7 +87,7 @@ The prototype has very few HTML files; most of the UI is rendered by JavaScript 
 
 ### Task before L1 — Remove Breeze, Tailwind and Alpine
 A separate approved task, not a phase. Remove the Breeze starter code, its tests, Tailwind and Alpine. They depend on the default users table that L1 removes, so this is finished first. No other framework is added.
-- [x] Breeze, Tailwind and Alpine removed
+- [x] Breeze, Tailwind and Alpine removed (merged)
 
 ### L1 — Organization and branch foundation
 **Goal:** the organization tables, the MySQL 8.4 switch and the clean seed that later phases build on.
@@ -108,7 +99,7 @@ A separate approved task, not a phase. Remove the Breeze starter code, its tests
 - Scoping foundation: explicit query scopes such as `forOrganization()` (see section 2)
 
 **Done when:** clean migrate on `pharmacare_test` succeeds, foreign keys verified, the seeded organization, settings row and Main Branch inspected (and nothing else seeded), the seeder refuses production, tests pass.
-- [ ] L1 complete
+- [x] L1 complete
 
 ### L2 — Authentication and authorization
 **Goal:** each role logs in and lands on the right place.

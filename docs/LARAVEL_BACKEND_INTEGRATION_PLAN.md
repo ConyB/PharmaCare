@@ -765,7 +765,7 @@ Found while completing L0. Decided items carry their answer; open items name the
 
 **Open**
 
-- **Done (branch `chore/remove-breeze`, awaiting merge):** Breeze, Tailwind and Alpine removed, with the Breeze tests and `tailwind.config.js` / `postcss.config.js`. Vite stays. `resources/views/admin/` (five empty files, not Breeze) is untouched and **still open**: decide in L3 whether to reuse or delete it.
+- **Done and merged:** Breeze, Tailwind and Alpine removed, with the Breeze tests and `tailwind.config.js` / `postcss.config.js`. Vite stays. `resources/views/admin/` (five empty files, not Breeze) is untouched and **still open**: decide in L3 whether to reuse or delete it.
 - `npm audit` reported vulnerabilities. Review them; do not run `npm audit fix` without approval. Not tied to a phase. **Still open after the Breeze removal.**
 - The old prototype Playwright specs in `tests/e2e` cannot run because the prototype HTML files moved to `resources/prototype/`. Not tied to a phase.
 - Cashier access to Reports and to prescriptions: the prototype and the documents differ. Decide **before L3** (it changes the sidebar).
@@ -3093,6 +3093,20 @@ Migration:  None. Form Request rules are stricter than the columns (code VARCHAR
 Decision:   Seed only what AGENTS.md section 48 allows. The fictional second branch is removed
             from every description of seeded or initial data.
 Affected:   L1, L2, section 70, README, ROADMAP, SAAS_EVOLUTION_PLAN, PILOT_EVALUATION_PLAN.
+Migration:  None.   Frontend: None.   SaaS: None.
+```
+
+**D7 — L1 seed values and status representation (approved)**
+
+```text
+Decision:   Organization slug jocina-pharmacy; main branch code MAIN; system_settings
+            expiry_warning_days 30 (currency UGX). Active/Inactive is stored as
+            VARCHAR(20) and cast to the string-backed enum App\Enums\RecordStatus.
+            The local setup seeder finds the main branch by organization and
+            is_main = true (not by code), so an edited code or name never causes a
+            second branch.
+Reason:     The documents named the organization, branch name and currency but not these values.
+Affected:   L1 seeder and factories; later phases reuse RecordStatus.
 Migration:  None.   Frontend: None.   SaaS: None.
 ```
 
