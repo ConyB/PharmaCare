@@ -15,7 +15,7 @@
 | Location | Files |
 |---|---|
 | `resources/prototype/` | `index.html`, `login.html`, `forgot-password.html` |
-| `public/assets/js/` (21 files) | `app.js`, `components.js`, `mock-data.js`, `auth.js`, `dashboard.js`, `branches.js`, `categories.js`, `medicines.js`, `batch-details.js`, `stock.js`, `stock-movements.js`, `alerts.js`, `suppliers.js`, `purchases.js`, `customers.js`, `prescriptions.js`, `sales.js`, `reports.js`, `users.js`, `profile.js`, `settings.js` |
+| `public/assets/js/` (22 files) | `app.js`, `components.js`, `mock-data.js`, `csv-import.js`, `auth.js`, `dashboard.js`, `branches.js`, `categories.js`, `medicines.js`, `batch-details.js`, `stock.js`, `stock-movements.js`, `alerts.js`, `suppliers.js`, `purchases.js`, `customers.js`, `prescriptions.js`, `sales.js`, `reports.js`, `users.js`, `profile.js`, `settings.js` |
 | `public/assets/css/` | `app.css` (first 80 lines read in full; the rest was inspected by grep), `components.css` (first 40 lines read; the rest inspected by grep), `responsive.css` (first 30 lines, each line truncated to 300 characters), `auth.css` (first 8 lines, each truncated to 200 characters), plus grep inspection of every other CSS file. The 15 module CSS files were not read line by line. |
 | `public/assets/vendor/` | `bootstrap.min.css`, `bootstrap.bundle.min.js`, `lucide.min.js`. Only the version banner of each was inspected. |
 | `public/assets/images/` | `JOCINA_logo.png`, `auth-pharmacy-panel.png`. Directory entries and sizes only. The images were not viewed. |
@@ -33,7 +33,7 @@ Searching the repository for prototype markers (`PharmaCareState`, `mockMedicine
 Other observations about the working tree (not prototype files):
 - `resources/views/` already contains Laravel starter views: Breeze-style `auth/*`, `layouts/app.blade.php`, `layouts/guest.blade.php`, `layouts/navigation.blade.php`, `components/*`, `profile/*`, `dashboard.blade.php`, `welcome.blade.php`, and an `admin/` folder (`admin_master`, `body/header`, `body/sidebar`, `body/footer`, `index`). **I did not open these files.** Their origin is unknown to me.
 - `resources/css/app.css`, `resources/js/app.js`, `tailwind.config.js` and `postcss.config.js` exist, and `public/build/` holds a Vite build. I did not open them.
-- `tests/` contains only `Feature/`, `Unit/`, `Pest.php` and `TestCase.php`. **`tests/e2e`, `playwright.config.cjs` and `.github/` described in CLAUDE.md are not present in the working tree.** `package.json` and `composer.json` were not opened.
+- **Update (after Phase L0):** `tests/e2e` (the prototype Playwright specs, including `csv-import.spec.cjs`), `tests/e2e-laravel`, `playwright.config.cjs`, `playwright.prototype.config.cjs` and `.github/workflows/` are now present in the working tree. The old prototype specs in `tests/e2e` cannot run, because the prototype HTML files moved to `resources/prototype/`. The original statement, made when the inventory was written, was that these paths were absent. `tests/` also holds `Feature/`, `Unit/`, `Pest.php` and `TestCase.php`. `package.json` and `composer.json` were not opened.
 - The three HTML files reference `assets/…` (relative). The files live at `resources/prototype/` while the assets live at `public/assets/`, so those relative paths do not resolve from where the HTML now sits.
 - Application source files for modules, controllers and models were not inspected. `app/`, `routes/` and `database/` were listed by file name only.
 
@@ -90,6 +90,8 @@ Hash route ids are internal (`activeId`) and are not the same as the INFORMATION
 | Profile (also Change Password) | `#profile` | `profile.js` | page, two forms, password section anchor | `/profile` | `profile/edit.blade.php` |
 | System Settings | `#settings` | `settings.js` | page, four separate forms | `/settings` | `settings/index.blade.php` |
 
+**CSV import controls.** The index pages of Categories, Medicines, Suppliers and Customers (and only those four) show "Import CSV" and "Download Template" buttons beside the Add button, inside a `.csv-header-actions` wrapper. Visibility follows each module's Add permission in the prototype: Categories and Suppliers, `ADMIN`; Medicines, `ADMIN` and `PHARMACIST`; Customers, all three roles. The import opens the shared `#appModal` as `modal-lg` (see Section 2). `csv-import.js` is loaded by `index.html`.
+
 ### 1.3 Administration → Branches (`branches.js`)
 
 Administrator-only. Everything below is what exists in the prototype.
@@ -132,8 +134,9 @@ Sidebar entries are defined once in a `navigation` array with `roles` per item. 
 | Icons | Lucide, `data-lucide="…"` attributes; `components.js` `refreshIcons()` calls `lucide.createIcons()` | Must be re-run after every dynamic render. |
 | HTML escaping | `esc` / `escapeHtml` re-declared in almost every module | Same function body repeated. |
 | Date formatting | `Intl.DateTimeFormat('en-UG', …)` in most modules; `dashboard.js` uses `en-GB` and `en-US`; money uses `toLocaleString('en-US')` with a literal "UGX " prefix, and `reports.js` uses `Intl.NumberFormat('en-UG', {style:'currency', currency:'UGX'})` | Money formatting is not uniform across modules. |
+| CSV import | `csv-import.js` → `window.PharmaCareCsvImport` (`download()`, `open()`); styles `.csv-header-actions` and `.csv-import-preview` in `components.css` | Shared by categories, medicines, suppliers and customers. Each module passes a config (columns, preview columns, help text, `allowed()`, `validate()`, `save()`, `afterImport()`). Parsing, validation and preview run in the browser; nothing is uploaded. The template is a headers-only CSV built as a Blob. |
 | Global state | `mock-data.js` → `window.PharmaCareState` | Holds every collection and every derived-value helper. |
-| Module globals | `window.PharmaCare{Alerts,App,BatchDetails,Branches,Categories,Components,Customers,Dashboard,Medicines,Prescriptions,Profile,Purchases,Reports,Sales,Settings,StockMovements,Stock,Suppliers,Users}` | 19 module/component globals plus `PharmaCareState` (20 in total). `auth.js` defines no global. |
+| Module globals | `window.PharmaCare{Alerts,App,BatchDetails,Branches,Categories,Components,CsvImport,Customers,Dashboard,Medicines,Prescriptions,Profile,Purchases,Reports,Sales,Settings,StockMovements,Stock,Suppliers,Users}` | 20 module/component globals (now including `PharmaCareCsvImport`) plus `PharmaCareState` (21 in total). `auth.js` defines no global. |
 | Branch-scope helper | `PharmaCareState.inBranch()`, `isRecordInActiveBranch()`, `isActiveBranchAuthorized()` | Used across modules for branch filtering. |
 
 ### 2.1 Page sizes
@@ -221,6 +224,7 @@ Role code comes from `state.currentRole` (set in `mock-data.js` from `sessionSto
 | `categories.js` | Page for `ADMIN` and `PHARMACIST`; Add, Edit and Activate/Deactivate for `ADMIN` only |
 | `suppliers.js` | Page for `ADMIN` and `PHARMACIST`; Add, Edit and toggle for `ADMIN` only |
 | `medicines.js` | `manager` (ADMIN, PHARMACIST) can add and edit; `ADMIN` only can toggle status; the status field in the form is read-only for non-admins |
+| `categories.js`, `suppliers.js`, `medicines.js`, `customers.js` (CSV import) | The Import CSV and Download Template buttons use the same check as Add: categories and suppliers `ADMIN`; medicines `manager` (`ADMIN`, `PHARMACIST`); customers `canManage` (all three roles). `medicines.js` sets imported status only for `ADMIN`; `PHARMACIST` imports are always Active. `customers.js` drops imported notes for `CASHIER`. |
 | `customers.js` | `canManage` is true for all three roles (add and edit); `canLifecycle` (toggle status) is `ADMIN` only; Cashier does not see the Notes field and cannot see prescription history; sale visibility is restricted for Cashier (own sales only) |
 | `stock.js`, `batch-details.js` | Cashier does not see Quantity Received, Received Date or Purchase Cost; batch modal also hides Manufacture Date, Supplier and Purchase Reference for Cashier |
 | `stock-movements.js` | Page itself is guarded only by the sidebar and `activatePage`; the detail modal shows "Reference Type" to `ADMIN` only |
@@ -417,6 +421,7 @@ Each item is a question. I did not guess an answer.
 8. **Receiving rule for expiry today.** `purchases.js` rejects a batch whose expiry is today ("Every batch needs a future expiry date."). CLAUDE.md states a batch expiring today is still saleable that day. Should receiving accept an expiry date of today?
 9. **Batch number uniqueness.** `purchases.js` rejects a batch number that already exists anywhere in the (mock) batch list, across all medicines and branches. CLAUDE.md says strict batch uniqueness is not confirmed against real supplier data and must not be enforced without approval. Which rule should the Form Request apply?
 10. **Medicine duplicate rule.** `medicines.js` rejects a medicine with the same name, strength and dosage form (case-insensitive). I found no matching unique constraint in the DB design excerpts I read. Is this uniqueness approved?
+    **Answered:** a duplicate is the same name, strength and dosage form (case-insensitive) within the organization, for both the Add/Edit Form Request and CSV import. It is validation only; no unique index is added (Integration Plan, Phase L5).
 11. **Medicine fields required in JS but nullable in the DB.** The JS requires dosage form, strength and category; the DB makes dosage form and strength nullable. Which wins?
 12. **Required in JS but nullable in the DB (branches).** Branch address is required in the JS form, but `branches.address` is nullable. Should the Form Request follow the JS or the DB?
 13. **Length differences between JS and DB.** Branch email `maxlength` is 180 in the form but the column is VARCHAR(150). Branch code is limited to 20 in the form but VARCHAR(50) in the DB. Which limit is authoritative?
@@ -440,6 +445,7 @@ Each item is a question. I did not guess an answer.
 31. **Password rules.** The prototype's only password rule is a minimum of 8 characters (users form, profile change). No complexity rule. The demo password text on the login page is not a rule. Are there further rules for production?
 32. **Login throttling and error text.** The prototype has no throttle message. Only the text "The email or password you entered is incorrect." exists.
 33. **Playwright suite.** CLAUDE.md says `tests/e2e` and `playwright.config.cjs` exist, but they are not in the working tree. Where are they?
+    **Answered:** they are present now: `tests/e2e`, `tests/e2e-laravel`, `playwright.config.cjs`, `playwright.prototype.config.cjs` and `.github/workflows/`. The old prototype specs in `tests/e2e` cannot run because the prototype HTML files moved to `resources/prototype/` (see "Open items from L0" in the Integration Plan).
 34. **Starter views in `resources/views`.** The working tree already has Breeze-style views, `layouts/app.blade.php` and an `admin/` folder. Should those be replaced by the Blade conversion of this prototype, and do they count as the "generic Laravel starter UI" CLAUDE.md forbids? (I did not open them.)
 35. **`Inter` font.** `app.css` names `Inter` first but no font is loaded; the browser falls back to system fonts. Is that intended?
 36. **Asset paths.** Where should `assets/` end up (the integration plan §18 says "appropriate Laravel public/build locations")? It is currently under `public/assets`, while the HTML in `resources/prototype/` still uses relative `assets/…` URLs.
@@ -693,9 +699,26 @@ No discount field exists in the POS markup (verified in `sales.js` `pos()` and `
 
 ---
 
+### 10.18 CSV import (`csv-import.js` with the four module configs)
+
+Limits and parsing (client-side in the prototype): `.csv` file, 2 MB, 1,000 data rows. Accepts a BOM, CRLF or LF, quoted commas and newlines, and blank lines. Headers are trimmed and lower-cased.
+
+| Module | Columns (required marked \*) | Preview columns |
+|---|---|---|
+| Categories | name\*, description, status | name, status |
+| Medicines | name\*, generic_name, category_name\*, dosage_form\*, strength\*, unit\*, selling_price\*, reorder_level\*, description, status | name, category_name, strength |
+| Suppliers | name\*, contact_person, phone, email, address, notes, status | name, contact_person, phone |
+| Customers | name\*, phone, email, address, notes | name, phone, email |
+
+Modal: title "Import {Module} CSV", help text, "Required: … Optional: …" line, a file input, then a preview table (Row, preview columns, Status badge Valid or Error, Reason) with the summary "N total · N valid · N invalid". Buttons: Cancel and "Import {Module}" (disabled until at least one row is valid). The preview area has `aria-live="polite"`.
+
+File-level messages: "Choose a .csv file." / "CSV file must be 2 MB or smaller." / "The CSV file is empty." / "CSV column headers must be unique." / "Missing required column(s): …" / "Unsupported column(s): …" / "CSV files may contain at most 1,000 data rows." / "A quoted CSV value is not closed." / "Unexpected quote in a CSV value." / "Invalid text after a quoted CSV value." Row-level: "This row has more values than column headers." plus each module's own field messages from Sections 10.4 to 10.7 (for example "Choose an active medicine category."). Blank status becomes Active for categories and suppliers.
+
+Success toast: "{n} {module} imported; {m} invalid row(s) skipped." Failure text in the modal: "Import failed: …". Duplicates are checked against existing records and earlier valid rows in the same file. Medicine duplicates use name, strength and dosage form.
+
 ## 11. Summary counts (for reference)
 
-- HTML files: 3. JS files: 21 (20 files defining a `window.PharmaCare…` global, including `PharmaCareState`, plus `auth.js`). CSS files: 20 in `public/assets/css/` (`app`, `components`, `responsive`, `auth`, and 16 module files). Vendor files: 3. Image files: 2.
+- HTML files: 3. JS files: 22 (21 files defining a `window.PharmaCare…` global, including `PharmaCareState`, plus `auth.js`). CSS files: 20 in `public/assets/css/` (`app`, `components`, `responsive`, `auth`, and 16 module files). Vendor files: 3. Image files: 2.
 - Mock collections: 17 arrays plus one settings object.
 - `sessionStorage` keys: 5. `localStorage` keys: 0.
 - `@media print` blocks: 3 (`sales.css`, `settings.css`, `reports.css`).

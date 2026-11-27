@@ -1736,6 +1736,48 @@ Do not trust the client-provided filename or content type.
 
 Preserve the existing UI behavior for image previews and fallback images.
 
+## CSV Import Contract
+
+1. Only Medicine Categories, Medicines, Suppliers and Customers offer CSV import
+   and a headers-only template download. Never import batches, stock, purchases,
+   sales, prescriptions, users or branches.
+2. Both controls follow the module's Add permission in ROLE_PERMISSION_MATRIX.md,
+   enforced server-side.
+3. Columns (required columns marked):
+   - categories: name (required), description, status
+   - medicines: name, generic_name, category_name, dosage_form, strength, unit,
+     selling_price, reorder_level, description, status. Required: name,
+     category_name, dosage_form, strength, unit, selling_price, reorder_level
+   - suppliers: name (required), contact_person, phone, email, address, notes, status
+   - customers: name (required), phone, email, address, notes
+4. Files are UTF-8 CSV, at most 2 MB and 1,000 data rows. Accept a BOM, CRLF or LF,
+   quoted commas and newlines, blank lines, and trimmed case-insensitive headers.
+   Reject missing required columns, unsupported or duplicate headers and malformed
+   files with a clear message.
+5. Server validation is authoritative. Each row follows the same rules as the
+   manual Add form, including duplicates against the organization's records and
+   within the file. Import only creates records; it never edits existing ones.
+6. category_name must resolve to an Active category in the user's organization.
+   Never create a category during a medicine import.
+7. Pharmacist medicine imports are always Active. Imported customers are Active.
+   Cashier customer imports do not set notes.
+8. organization_id comes from the authenticated user. These four record types are
+   shared across branches.
+9. Flow, with no fetch/JSON: upload (POST), redirect, reopen the import modal with
+   a preview (row number, key fields, valid or error, reason, totals), then confirm
+   (POST). The upload form submits automatically when a file is chosen, using a few
+   lines of plain JavaScript, so no extra upload button is needed. Confirm
+   re-validates every row on the server and never trusts preview data sent back by
+   the browser.
+10. Valid rows are saved in one database transaction; invalid rows are skipped and
+    reported. The success toast appears only after the commit.
+11. The uploaded file is stored in private storage, never under public/, and the
+    session records it together with the user, organization and module. Confirm
+    accepts only that recorded file. The file expires after 60 minutes. It is
+    deleted after confirm or when the user uploads a replacement, and expired CSV
+    files are deleted whenever a new one is uploaded. No scheduler, no new table
+    and no new package without approval. Preview text is escaped.
+
 ---
 
 # 68. Testing Rule
@@ -2287,6 +2329,8 @@ The following are considered frozen for the current Laravel integration unless p
 33. The application timezone is `Africa/Kampala`.
 34. The application starts clean: the prototype's mock data is never imported, and only the seeding allowed by §48 is permitted.
 35. Feedback and validation follow the §57 contract: Form Requests are authoritative, forms POST then redirect, and toasts are triggered from a `toast` session flash through the existing `showToast()`.
+36. CSV import is limited to the four shared master-data modules and follows the
+    CSV Import Contract in section 67.
 
 ---
 

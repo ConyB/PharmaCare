@@ -116,6 +116,7 @@ Follow `INFORMATION_ARCHITECTURE.md`; keep readable routes such as `/dashboard`,
 - Forms: CSRF, method spoofing, visible validation errors, old input retained, no server-controlled ownership fields as trusted inputs.
 - Replace mock/localStorage logic gradually. Don't remove working UI behaviour before its Laravel replacement works. Never import the prototype's mock data while doing so.
 - Validate uploads (logo, profile image) for type, size, extension and storage path. Never trust client filenames or MIME types.
+- CSV import (categories, medicines, suppliers, customers only) follows the CSV Import Contract in AGENTS.md section 67.
 
 ## Explicitly deferred (do not build)
 
