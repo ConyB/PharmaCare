@@ -3118,6 +3118,40 @@ Reason:     The Breeze code and tests depend on the default users table that L1 
 Affected:   L1, L2.   Migration: None.   Frontend: None.   SaaS: None.
 ```
 
+**D8 — L2 authentication, authorization and shell decisions (approved)**
+
+```text
+Decision:   1. Test users admin/pharmacist/cashier@jocina.test (usernames admin, pharmacist,
+               cashier); passwords from SEED_ADMIN_PASSWORD, SEED_PHARMACIST_PASSWORD,
+               SEED_CASHIER_PASSWORD via config/seed.php, generated and printed once if empty.
+            2. Remember me works with Laravel's remember token, limited to 7 days.
+            3. Login: 5 failed attempts per minute per identity + IP. POST /forgot-password
+               is rate limited too.
+            4. Login is refused (generic message) if the user, role or organization is
+               inactive, or a Pharmacist/Cashier has no branch or an inactive branch. Mid-session
+               the same users are logged out on the next request. An Administrator is NOT
+               logged out for an inactive branch: they fall back to the active main branch.
+            5. An Administrator starts on their assigned active branch, else the main branch.
+            6. Forgot password says reset by email is not available and to ask the
+               administrator; nothing is sent or stored.
+            7. Sidebar items without a page are keyboard-accessible, styled as in the
+               prototype, and show the toast "<Name> is not available yet."
+            8. Empty dashboard values show "—" with the prototype's empty states.
+            9. Guest pages use system_settings name/logo only when exactly one organization
+               exists; otherwise the prototype default brand. Error pages need no database,
+               session or user.
+            10. Cashier sidebar follows ROLE_PERMISSION_MATRIX §29: no Reports, no
+               Prescriptions (resolves the open item "Cashier access to Reports and
+               prescriptions").
+            The shared shell (layout, sidebar, topbar, footer, toast) is started in L2; L3
+            extends it. The /users 403 test uses a test-only route in L2 and must be
+            repeated on the real route in L8.
+Reason:     The documents left these open.
+Affected:   L2, L3, L8.   Migration: roles, users.   Frontend: Discount-free; shell and auth
+            pages converted to Blade.   SaaS: guest branding rule avoids showing one tenant's
+            brand when several exist.
+```
+
 ---
 
 # 136. Recommended Git Strategy
