@@ -32,7 +32,7 @@ window.PharmaCareCustomers = (() => {
   }
 
   function pageHeader(state) {
-    return `<header class="customers-page-header"><div><nav class="breadcrumbs" aria-label="Breadcrumb"><span>Customers</span></nav><h1>Customers</h1><p>Maintain optional customer records for sales and prescription workflows.</p></div>${canManage(state) ? '<button class="btn btn-primary" type="button" data-customer-action="add"><i data-lucide="user-plus" aria-hidden="true"></i>Add Customer</button>' : ''}</header>`;
+    return `<header class="customers-page-header"><div><nav class="breadcrumbs" aria-label="Breadcrumb"><span>Customers</span></nav><h1>Customers</h1><p>Maintain optional customer records for sales and prescription workflows.</p></div>${canManage(state) ? '<div class="csv-header-actions"><button class="btn btn-outline-primary" type="button" data-customer-import="open"><i data-lucide="upload" aria-hidden="true"></i>Import CSV</button><button class="btn btn-outline-primary" type="button" data-customer-import="download"><i data-lucide="download" aria-hidden="true"></i>Download Template</button><button class="btn btn-primary" type="button" data-customer-action="add"><i data-lucide="user-plus" aria-hidden="true"></i>Add Customer</button></div>' : ''}</header>`;
   }
 
   function filterBar() {
@@ -163,6 +163,23 @@ window.PharmaCareCustomers = (() => {
     }});
   }
 
+  // CSV import repeats save's field validation. Cashier notes stay hidden as in the manual form.
+  function importConfig(state) {
+    return {
+      slug: 'customers', title: 'Customers',
+      columns: [{ name: 'name', required: true }, { name: 'phone' }, { name: 'email' }, { name: 'address' }, { name: 'notes' }],
+      preview: ['name', 'phone', 'email'], help: 'New customers are Active. Phone and email are optional.',
+      allowed: () => canManage(state),
+      validate(row) {
+        const value = { name: row.name.replace(/\s+/g, ' '), phone: row.phone, email: row.email, address: row.address, notes: state.currentRole === 'CASHIER' ? '' : row.notes };
+        const error = !value.name ? 'Customer name is required.' : value.name.length > 150 ? 'Customer name must not exceed 150 characters.' : value.phone && (!/^[0-9+()\-\s]+$/.test(value.phone) || value.phone.replace(/\D/g, '').length < 7) ? 'Enter a valid phone number with at least 7 digits.' : value.phone.length > 30 ? 'Phone must not exceed 30 characters.' : value.email && (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value.email) || value.email.length > 150) ? 'Enter a valid email address of up to 150 characters.' : value.address.length > 1000 ? 'Address must not exceed 1000 characters.' : value.notes.length > 1000 ? 'Notes must not exceed 1000 characters.' : '';
+        return { value, error };
+      },
+      save(value) { const timestamp = new Date().toISOString(); state.mockCustomers.push({ id: Math.max(0, ...state.mockCustomers.map(item => Number(item.id) || 0)) + 1, ...value, status: 'Active', createdAt: timestamp, updatedAt: timestamp }); },
+      afterImport() { Object.assign(filters, { query: '', status: 'all', page: 1 }); window.PharmaCareApp.refreshPage(); }
+    };
+  }
+
   function bind(state, route = 'index') {
     const root = document.getElementById('pageContent');
     root.querySelectorAll('[data-customer-nav]').forEach(button => button.addEventListener('click', () => window.PharmaCareApp.navigateCustomer(button.dataset.customerNav, button.dataset.customerId)));
@@ -170,6 +187,8 @@ window.PharmaCareCustomers = (() => {
     root.querySelectorAll('[data-customer-receipt]').forEach(button => button.addEventListener('click', () => window.PharmaCareApp.navigateSales('receipt', button.dataset.customerReceipt)));
     if (route === 'create' || route === 'edit') { root.querySelector('#customerForm')?.addEventListener('submit', event => { event.preventDefault(); save(state, event.currentTarget); }); return; }
     if (route === 'details') return;
+    root.querySelector('[data-customer-import="open"]')?.addEventListener('click', () => { if (canManage(state)) window.PharmaCareCsvImport.open(importConfig(state)); });
+    root.querySelector('[data-customer-import="download"]')?.addEventListener('click', () => { if (canManage(state)) window.PharmaCareCsvImport.download(importConfig(state)); });
     root.querySelector('#customerSearch')?.addEventListener('input', event => { filters.query = event.target.value; filters.page = 1; window.PharmaCareApp.refreshPage(); const input = document.getElementById('customerSearch'); input?.focus(); input?.setSelectionRange(input.value.length, input.value.length); });
     root.querySelector('#customerStatusFilter')?.addEventListener('change', event => { filters.status = event.target.value; filters.page = 1; window.PharmaCareApp.refreshPage(); });
     root.querySelectorAll('[data-customer-page]').forEach(button => button.addEventListener('click', () => { filters.page = Number(button.dataset.customerPage); window.PharmaCareApp.refreshPage(); }));

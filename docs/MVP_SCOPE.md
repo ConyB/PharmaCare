@@ -256,6 +256,8 @@ Detailed visibility will be defined in `ROLE_PERMISSION_MATRIX.md`.
 
 # 9. Medicine Categories Module
 
+The included category workflow also supports CSV bulk import with a downloadable, headers-only template.
+
 ## Included
 
 - category listing;
@@ -283,6 +285,8 @@ Detailed visibility will be defined in `ROLE_PERMISSION_MATRIX.md`.
 ---
 
 # 10. Medicines Module
+
+The included medicine catalog workflow also supports CSV bulk import with a downloadable, headers-only template.
 
 ## Included
 
@@ -423,6 +427,8 @@ The exact editable movement types may be restricted during implementation.
 
 # 14. Suppliers Module
 
+The included supplier workflow also supports CSV bulk import with a downloadable, headers-only template.
+
 ## Included
 
 - supplier listing;
@@ -528,6 +534,10 @@ Receiving must not be represented as a disconnected visual action with no relati
 ---
 
 # 17. Customers Module
+
+The included customer workflow also supports CSV bulk import with a downloadable, headers-only template.
+
+CSV import is limited to these four shared master-data modules. It does not include medicine batches, stock, purchases, sales, prescriptions, users, or branches.
 
 ## Included
 

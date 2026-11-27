@@ -2334,6 +2334,8 @@ Not every database migration can be safely reversed after production data transf
 
 # 100. Pilot Data Migration
 
+The approved frontend CSV contract covers only categories (`name,description,status`), medicines (`name,generic_name,category_name,dosage_form,strength,unit,selling_price,reorder_level,description,status`), suppliers (`name,contact_person,phone,email,address,notes,status`), and customers (`name,phone,email,address,notes`). Future server import must retain these column names. Resolve `category_name` to `medicine_category_id` within the organization; reject unknown or inactive categories. Server validation is authoritative and must enforce module permissions, field rules, duplicates, limits, and secure upload handling. Execute each import in one database transaction. Enforce Organization isolation while keeping these four master-data types shared across branches. Stock and batch import is deferred; if later approved, it must go through an approved stock operation.
+
 If existing pharmacy records need importing, create deliberate import routines.
 
 Do not paste large uncontrolled datasets directly into production tables.

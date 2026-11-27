@@ -7,6 +7,27 @@ window.PharmaCareComponents = (() => {
     info: { title: 'Information', icon: 'info' }
   };
 
+  // Bootstrap ignores hide() during its show transition; close once the modal is ready.
+  const appModalElement = document.getElementById('appModal');
+  if (appModalElement && window.bootstrap?.Modal) {
+    const appModal = window.bootstrap.Modal.getOrCreateInstance(appModalElement);
+    const hideAppModal = appModal.hide.bind(appModal);
+    let closeAfterShow = false;
+    appModal.hide = () => {
+      if (appModal._isShown && appModal._isTransitioning) {
+        if (!closeAfterShow) {
+          closeAfterShow = true;
+          appModalElement.addEventListener('shown.bs.modal', () => {
+            closeAfterShow = false;
+            hideAppModal();
+          }, { once: true });
+        }
+        return;
+      }
+      hideAppModal();
+    };
+  }
+
   function refreshIcons(scope = document) {
     if (window.lucide) window.lucide.createIcons({ attrs: { 'stroke-width': 1.9 }, root: scope });
   }

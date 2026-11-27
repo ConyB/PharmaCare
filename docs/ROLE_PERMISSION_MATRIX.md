@@ -341,6 +341,8 @@ The Cashier should not see:
 
 # 8. Medicine Categories Permissions
 
+CSV import and template download follow Add permission: Administrator only.
+
 ## Administrator
 
 Allowed:
@@ -385,6 +387,8 @@ Not allowed:
 ---
 
 # 9. Medicines Permissions
+
+CSV import and template download follow Add permission: Administrator and Pharmacist. Only Administrator may set imported medicine status; Pharmacist imports create Active medicines.
 
 ## Administrator
 
@@ -624,6 +628,8 @@ Not allowed:
 
 # 13. Suppliers Permissions
 
+CSV import and template download follow Add permission: Administrator only.
+
 ## Administrator
 
 Allowed:
@@ -755,6 +761,8 @@ No Access.
 ---
 
 # 16. Customers Permissions
+
+CSV import and template download follow Add permission: Administrator, Pharmacist, and Cashier. Cashier imports do not set customer notes, matching the Cashier add form.
 
 ## Administrator
 
