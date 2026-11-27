@@ -36,8 +36,8 @@ Practical build roadmap for the JOCINA Pharmacy Management System, from first co
 
 **Still open (details in the Integration Plan, "Open items from L0"):**
 
-- Before L1, as its own task: remove Breeze, Tailwind and Alpine (the Breeze code and tests depend on the default users table that L1 removes).
-- `npm audit` review, and the old prototype Playwright specs that cannot run.
+- ~~Before L1: remove Breeze, Tailwind and Alpine~~ — done on `chore/remove-breeze`.
+- `npm audit` review (still open after the removal; do not run `npm audit fix` without approval), and the old prototype Playwright specs that cannot run.
 - Before L3: Cashier access to Reports and to prescriptions (prototype and documents differ).
 - Before L11: no screen or phase exists for stock adjustments and write-offs.
 - Before L12: no screen or phase exists for sale and draft purchase cancellation.
@@ -96,7 +96,7 @@ The prototype has very few HTML files; most of the UI is rendered by JavaScript 
 
 ### Task before L1 — Remove Breeze, Tailwind and Alpine
 A separate approved task, not a phase. Remove the Breeze starter code, its tests, Tailwind and Alpine. They depend on the default users table that L1 removes, so this is finished first. No other framework is added.
-- [ ] Breeze, Tailwind and Alpine removed
+- [x] Breeze, Tailwind and Alpine removed
 
 ### L1 — Organization and branch foundation
 **Goal:** the organization tables, the MySQL 8.4 switch and the clean seed that later phases build on.

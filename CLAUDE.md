@@ -31,7 +31,7 @@ Repository: https://github.com/ConyB/PharmaCare
 
 **Phase:** the frontend is frozen (Phase 18 audit passed). This is backend integration, **not a redesign**. The existing HTML/CSS/JS is the visual, interaction, navigation and workflow reference.
 
-Current repo state: Phase L0 is complete. The Laravel 13 app lives at the repository root (`app/`, `routes/`, `resources/`, `database/`, `public/`, `tests/`). The static prototype pages are in `resources/prototype/` (`index.html`, `login.html`, `forgot-password.html`) and its assets in `public/assets/`; the only Laravel pages so far are a temporary foundation-check page and the starter Breeze views. `tests/e2e/` holds the old prototype Playwright specs (they cannot run, because the prototype pages moved), `tests/e2e-laravel/` holds the Laravel smoke spec, and `.github/workflows/` holds the workflow. Breeze, Tailwind and Alpine are still installed until their separate removal task, which comes before L1. Tests still use SQLite in memory (`phpunit.xml`) until L1 moves them to MySQL 8.4 and `pharmacare_test`. No business migrations, models or seeders exist yet.
+Current repo state: Phase L0 is complete. The Laravel 13 app lives at the repository root (`app/`, `routes/`, `resources/`, `database/`, `public/`, `tests/`). The static prototype pages are in `resources/prototype/` (`index.html`, `login.html`, `forgot-password.html`) and its assets in `public/assets/`; the only Laravel page so far is a temporary foundation-check page (`/` redirects to it). `tests/e2e/` holds the old prototype Playwright specs (they cannot run, because the prototype pages moved), `tests/e2e-laravel/` holds the Laravel smoke spec, and `.github/workflows/` holds the workflow. Breeze, Tailwind and Alpine have been removed (branch `chore/remove-breeze`); `resources/css/app.css` and `resources/js/app.js` are empty placeholders, and Vite stays. `resources/views/admin/` holds five empty files and is still open. Tests still use SQLite in memory (`phpunit.xml`) until L1 moves them to MySQL 8.4 and `pharmacare_test`. No business migrations, models or seeders exist yet.
 
 ## Non-negotiables
 
@@ -139,6 +139,7 @@ L0 Laravel foundation and frontend preservation → L1 Organization/Branch found
 ## Testing
 
 - Pest feature tests are the default; unit tests for FEFO, stock calculations and reference generation. Create tests with `php artisan make:test --pest`. Use model factories. Tests must not depend on seeded or prototype data.
+- The `testing-best-practices` skill that the Boost block mentions is not installed. Before writing tests, read its files in `vendor/laravel/boost/.ai/laravel/skill/testing-best-practices/`. Where they differ from `AGENTS.md` or `docs/`, the project documents win.
 - Keep the Playwright suite for real workflows, responsive behaviour, modals, toasts, printing and role-specific UI.
 - **Mandatory high-risk coverage:** cross-branch stock cannot be consumed; cross-organization access is blocked; unauthorized roles are blocked; duplicate receiving is blocked; expired stock cannot be sold; FEFO ordering is correct; one sale can span multiple batches; double submission never double-decrements; no negative batch balances; a batch that expires between cart and checkout is excluded, a batch expiring today is still saleable and one that expired yesterday is not; expired write-off creates an `EXPIRED` movement and reduces the balance exactly once; references are unique per organization under concurrent creation; receipts keep their original branch; prescription creation leaves stock unchanged and dispensing reduces it exactly once; user reassignment and price changes never rewrite history.
 - After generating migrations: migrate a clean database, verify foreign keys, run the approved seeders (§48), inspect the seeded roles, organization, initial branch and test users (and confirm nothing else was seeded), verify relationships, run tests — only then build higher-level workflows.
@@ -241,6 +242,15 @@ Before relying on a package's API, confirm its installed version:
 # Deployment
 
 - Laravel can be deployed using [Laravel Cloud](https://cloud.laravel.com/), which is the fastest way to deploy and scale production Laravel applications.
+
+=== tests rules ===
+
+# Test Enforcement
+
+- Test every code change by adding or updating a test.
+- Run the affected tests and ensure they pass.
+- Test the changed behavior and its important failure modes, but do not add tests beyond them.
+- Read the `testing-best-practices` skill before writing tests.
 
 === laravel/core rules ===
 

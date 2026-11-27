@@ -47,8 +47,10 @@ For local development, run `composer run dev`.
 
 ```bash
 php artisan test --compact       # Pest feature and unit tests
-npx playwright test              # browser tests in tests/e2e
+npx playwright test              # browser tests in tests/e2e-laravel
 ```
+
+The old prototype specs in `tests/e2e` cannot run, because the prototype pages moved to `resources/prototype/`.
 
 ## Documentation
 
