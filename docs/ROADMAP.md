@@ -38,7 +38,7 @@ Practical build roadmap for the JOCINA Pharmacy Management System, from first co
 
 - ~~Before L1: remove Breeze, Tailwind and Alpine~~ — done and merged.
 - `npm audit` review (still open after the removal; do not run `npm audit fix` without approval), and the old prototype Playwright specs that cannot run.
-- Before L3: Cashier access to Reports and to prescriptions (prototype and documents differ).
+- ~~Before L3: Cashier access to Reports and to prescriptions~~ — decided in L2 (D8): the Cashier has neither, as in `ROLE_PERMISSION_MATRIX.md` §29.
 - Before L11: no screen or phase exists for stock adjustments and write-offs.
 - Before L12: no screen or phase exists for sale and draft purchase cancellation.
 
@@ -115,7 +115,9 @@ A separate approved task, not a phase. Remove the Breeze starter code, its tests
 **Tests:** correct and incorrect login; inactive user blocked; session regenerated; each role redirected correctly; Cashier opening `/users` gets 403; logout works; login rate-limited; Administrator branch switch rejects a branch outside the organization.
 
 **Done when:** all of the above pass and each role sees only its own sidebar.
-- [ ] L2 complete
+- [x] L2 complete
+
+L2 notes: the shared shell (layout, sidebar, topbar, footer, toast partial) was started here, so L3 extends it and adds the table, form, pagination and modal components. The `/users` 403 test used a test-only route and must be repeated on the real route in L8. Decisions are in plan D8.
 
 ### L3 — Shared Blade shell
 **Goal:** every page extends one layout.

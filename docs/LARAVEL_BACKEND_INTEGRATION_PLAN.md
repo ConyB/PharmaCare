@@ -768,7 +768,7 @@ Found while completing L0. Decided items carry their answer; open items name the
 - **Done and merged:** Breeze, Tailwind and Alpine removed, with the Breeze tests and `tailwind.config.js` / `postcss.config.js`. Vite stays. `resources/views/admin/` (five empty files, not Breeze) is untouched and **still open**: decide in L3 whether to reuse or delete it.
 - `npm audit` reported vulnerabilities. Review them; do not run `npm audit fix` without approval. Not tied to a phase. **Still open after the Breeze removal.**
 - The old prototype Playwright specs in `tests/e2e` cannot run because the prototype HTML files moved to `resources/prototype/`. Not tied to a phase.
-- Cashier access to Reports and to prescriptions: the prototype and the documents differ. Decide **before L3** (it changes the sidebar).
+- ~~Cashier access to Reports and to prescriptions~~: decided in L2 (D8). The Cashier has neither, following `ROLE_PERMISSION_MATRIX.md` §29.
 - No screen or phase exists for stock adjustments and write-offs. Decide **before L11**.
 - No screen or phase exists for sale cancellation and draft purchase cancellation. Decide **before L12**.
 
