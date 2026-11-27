@@ -748,6 +748,17 @@ Frontend still renders
 No frozen UI regression
 ```
 
+## Open items from L0
+
+Found while completing L0. All are **undecided**; each needs a decision or approval before the phase noted.
+
+- The development server is MariaDB 10.4.32, while the documents say MySQL. Decide the connection driver and server version before writing migrations (L1).
+- The `pharmacare` database holds the 9 default Laravel tables. Check them for data and get approval before dropping anything.
+- Tests must move to a separate `pharmacare_test` database on the same engine as development (L1).
+- Before L2: decide what to do with `password_reset_tokens`, and remove Breeze, Tailwind and Alpine as a separate approved task.
+- `npm audit` reported vulnerabilities. Review them; do not run `npm audit fix` without approval.
+- The old prototype Playwright specs in `tests/e2e` cannot run because the prototype HTML files moved to `resources/prototype/`.
+
 ---
 
 # 28. PHASE L1 — Organization / Branch Foundation
@@ -928,6 +939,8 @@ search
 pagination
 ```
 
+Also build the **shared CSV import mechanism** here (parser, preview, confirm, headers-only template download) and use it for categories. It follows the CSV Import Contract in `AGENTS.md` §67. Later phases reuse it; they must not write a second parser or preview.
+
 Scope by:
 
 ```text
@@ -941,6 +954,20 @@ real DB data only
 no hardcoded category business data
 correct validation
 correct permissions
+```
+
+Shared CSV import tests (written once here, reused by L5-L7):
+
+```text
+permissions (import and template follow the module's Add permission)
+organization isolation
+file limits (2 MB, 1,000 data rows)
+malformed files and bad headers
+duplicate rows (against the organization and within the file)
+a failed transaction saves nothing
+another user cannot confirm an upload
+an expired upload is rejected
+uploading a new CSV deletes expired CSV files and keeps unexpired ones belonging to other users
 ```
 
 ---
@@ -973,7 +1000,10 @@ Implement:
 - active status;
 - selling price;
 - reorder level;
-- search/filter/pagination.
+- search/filter/pagination;
+- CSV import, reusing the shared mechanism built in L4 (no second parser or preview).
+
+Duplicate medicine rule: a duplicate is the same name, strength and dosage form (case-insensitive) within the organization. It applies to both the Add/Edit Form Request and CSV import. It is validation only; do not add a unique index.
 
 Acceptance:
 
@@ -981,6 +1011,15 @@ Acceptance:
 Medicine CRUD works
 stable IDs used
 historical Sales not affected by future price changes
+```
+
+CSV import tests specific to medicines:
+
+```text
+unknown category_name is rejected
+inactive category_name is rejected
+a category is never created by a medicine import
+Pharmacist imports are always Active; only Administrator can set status
 ```
 
 ---
@@ -1007,6 +1046,8 @@ status if approved
 
 Supplier changes must not rewrite historical Purchase snapshots/relationships improperly.
 
+Also add supplier CSV import, reusing the shared mechanism built in L4 (no second parser or preview). It is Administrator-only, like Add Supplier.
+
 ---
 
 # 36. PHASE L7 — Customers
@@ -1027,12 +1068,20 @@ Walk-in Customer = customer_id NULL
 
 Do NOT create a fake Walk-in Customer row unless later deliberately approved.
 
+Also add customer CSV import, reusing the shared mechanism built in L4 (no second parser or preview). Imported customers are Active.
+
 Acceptance:
 
 ```text
 Customer CRUD works
 Walk-in Sale works with NULL customer
 Customer history resolves correctly
+```
+
+CSV import tests specific to customers:
+
+```text
+Cashier imports do not set notes (Administrator and Pharmacist imports may)
 ```
 
 ---
@@ -2335,6 +2384,8 @@ Not every database migration can be safely reversed after production data transf
 # 100. Pilot Data Migration
 
 The approved frontend CSV contract covers only categories (`name,description,status`), medicines (`name,generic_name,category_name,dosage_form,strength,unit,selling_price,reorder_level,description,status`), suppliers (`name,contact_person,phone,email,address,notes,status`), and customers (`name,phone,email,address,notes`). Future server import must retain these column names. Resolve `category_name` to `medicine_category_id` within the organization; reject unknown or inactive categories. Server validation is authoritative and must enforce module permissions, field rules, duplicates, limits, and secure upload handling. Execute each import in one database transaction. Enforce Organization isolation while keeping these four master-data types shared across branches. Stock and batch import is deferred; if later approved, it must go through an approved stock operation.
+
+The binding rules for this import (flow, limits, storage, permissions, transaction) are in the CSV Import Contract, `AGENTS.md` §67.
 
 If existing pharmacy records need importing, create deliberate import routines.
 

@@ -316,7 +316,7 @@ The UI shall accept UTF-8 CSV up to 2 MB and 1,000 data rows, including BOM, CRL
 
 ### FR-CSV-003
 
-Before confirmation, the UI shall preview row numbers, key fields, valid/error status, reasons, and total/valid/invalid counts. Only valid rows shall be added; invalid rows shall be skipped and reported. Existing manual-add validation, length, phone/email, status, and duplicate rules apply, including duplicates within the file.
+Before confirmation, the server shall validate the uploaded file and build the preview shown in the UI: row numbers, key fields, valid/error status, reasons, and total/valid/invalid counts. Only valid rows shall be added; invalid rows shall be skipped and reported. Existing manual-add validation, length, phone/email, status, and duplicate rules apply, including duplicates within the file.
 
 ### FR-CSV-004
 
@@ -324,7 +324,7 @@ Medicine imports shall resolve category_name to an existing Active category, nev
 
 ### FR-CSV-005
 
-Imported customers are Active. Cashier imports do not set Notes, matching the Cashier add form. Preview text shall be escaped, results announced accessibly, and success feedback shall follow the mock-state update.
+Imported customers are Active. Cashier imports do not set Notes, matching the Cashier add form. Preview text shall be escaped, results announced accessibly, and the success toast shall appear only after the database commit.
 
 ### FR-CAT-001
 
