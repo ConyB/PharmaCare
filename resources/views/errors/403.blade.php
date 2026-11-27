@@ -1,0 +1,5 @@
+@extends('errors.layout')
+@section('code', '403')
+@section('icon', 'shield-alert')
+@section('heading', 'Access denied')
+@section('message', 'You do not have permission to open this page.')

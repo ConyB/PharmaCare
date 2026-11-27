@@ -38,7 +38,10 @@ php artisan key:generate
 # In .env set DB_USERNAME and DB_PASSWORD (and DB_PORT=3307 for the local MySQL 8.4 server).
 # Create two empty MySQL 8.4 databases: pharmacare (development) and pharmacare_test (tests).
 php artisan migrate
-php artisan db:seed              # local/testing only: JOCINA Pharmacy, Main Branch, settings row
+# Optional: set SEED_ADMIN_PASSWORD, SEED_PHARMACIST_PASSWORD, SEED_CASHIER_PASSWORD in .env
+# (empty = a password is generated and printed once when seeding).
+php artisan db:seed              # roles everywhere; local/testing only: JOCINA Pharmacy, Main Branch, settings row,
+                                 # and admin@ / pharmacist@ / cashier@jocina.test users (usernames admin, pharmacist, cashier)
 npm install
 npm run build
 ```

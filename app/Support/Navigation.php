@@ -1,0 +1,121 @@
+<?php
+
+namespace App\Support;
+
+use App\Enums\RoleCode;
+
+/**
+ * The sidebar, defined once (ROLE_PERMISSION_MATRIX.md section 29). Each item
+ * lists the roles that see it. `route` is null until the page exists; such items
+ * are shown but do not navigate. Hiding an item is not security: pages are
+ * protected by middleware when they are built.
+ */
+class Navigation
+{
+    /**
+     * @return list<array<string, mixed>>
+     */
+    public static function definition(): array
+    {
+        $all = [RoleCode::Admin, RoleCode::Pharmacist, RoleCode::Cashier];
+        $staff = [RoleCode::Admin, RoleCode::Pharmacist];
+        $admin = [RoleCode::Admin];
+
+        return [
+            ['id' => 'dashboard', 'label' => 'Dashboard', 'icon' => 'layout-dashboard', 'route' => 'dashboard', 'roles' => $all],
+            ['id' => 'inventory', 'label' => 'Inventory', 'icon' => 'package', 'section' => 'Operations', 'roles' => $all, 'children' => [
+                ['id' => 'medicines', 'label' => 'Medicines', 'icon' => 'pill', 'route' => null, 'roles' => $all],
+                ['id' => 'categories', 'label' => 'Categories', 'icon' => 'tags', 'route' => null, 'roles' => $staff],
+                ['id' => 'stock', 'label' => 'Current Stock', 'icon' => 'boxes', 'route' => null, 'roles' => $all],
+                ['id' => 'movements', 'label' => 'Stock Movements', 'icon' => 'arrow-left-right', 'route' => null, 'roles' => $staff],
+            ]],
+            ['id' => 'procurement', 'label' => 'Procurement', 'icon' => 'shopping-cart', 'roles' => $staff, 'children' => [
+                ['id' => 'suppliers', 'label' => 'Suppliers', 'icon' => 'truck', 'route' => null, 'roles' => $staff],
+                ['id' => 'purchases', 'label' => 'Purchases', 'icon' => 'clipboard-list', 'route' => null, 'roles' => $staff],
+            ]],
+            ['id' => 'sales', 'label' => 'Sales', 'icon' => 'receipt-text', 'roles' => $all, 'children' => [
+                ['id' => 'pos', 'label' => 'Point of Sale', 'icon' => 'monitor-smartphone', 'route' => null, 'roles' => $all],
+                ['id' => 'sales-history', 'label' => 'Sales History', 'icon' => 'history', 'route' => null, 'roles' => $all],
+                ['id' => 'receipts', 'label' => 'Receipts', 'icon' => 'receipt', 'route' => null, 'roles' => $all],
+            ]],
+            ['id' => 'pharmacy', 'label' => 'Pharmacy', 'icon' => 'cross', 'roles' => $staff, 'children' => [
+                ['id' => 'prescriptions', 'label' => 'Prescriptions', 'icon' => 'file-text', 'route' => null, 'roles' => $staff],
+            ]],
+            ['id' => 'customers', 'label' => 'Customers', 'icon' => 'users-round', 'route' => null, 'roles' => $all],
+            ['id' => 'alerts', 'label' => 'Alerts', 'icon' => 'bell-ring', 'roles' => $all, 'children' => [
+                ['id' => 'low-stock', 'label' => 'Low Stock', 'icon' => 'package-minus', 'route' => null, 'roles' => $all],
+                ['id' => 'expiry-alerts', 'label' => 'Expiry Alerts', 'icon' => 'calendar-clock', 'route' => null, 'roles' => $all],
+            ]],
+            ['id' => 'reports', 'label' => 'Reports', 'icon' => 'chart-no-axes-combined', 'section' => 'Management', 'route' => null, 'roles' => $staff],
+            ['id' => 'administration', 'label' => 'Administration', 'icon' => 'shield-check', 'roles' => $admin, 'children' => [
+                ['id' => 'branches', 'label' => 'Branches', 'icon' => 'building-2', 'route' => null, 'roles' => $admin],
+                ['id' => 'users', 'label' => 'Users', 'icon' => 'user-cog', 'route' => null, 'roles' => $admin],
+            ]],
+            ['id' => 'profile', 'label' => 'Profile', 'icon' => 'circle-user-round', 'section' => 'Account', 'route' => null, 'roles' => $all],
+            ['id' => 'settings', 'label' => 'System Settings', 'icon' => 'settings', 'route' => null, 'roles' => $admin],
+        ];
+    }
+
+    /**
+     * The sidebar a role may see, split into labelled groups like the prototype.
+     *
+     * @return list<list<array<string, mixed>>>
+     */
+    public static function forRole(RoleCode $role): array
+    {
+        $items = [];
+
+        foreach (self::definition() as $item) {
+            if (! in_array($role, $item['roles'], true)) {
+                continue;
+            }
+
+            if (isset($item['children'])) {
+                $item['children'] = array_values(array_filter(
+                    $item['children'],
+                    fn (array $child): bool => in_array($role, $child['roles'], true),
+                ));
+
+                if ($item['children'] === []) {
+                    continue;
+                }
+            }
+
+            $items[] = $item;
+        }
+
+        $groups = [];
+
+        foreach ($items as $item) {
+            if (isset($item['section']) || $groups === []) {
+                $groups[] = [];
+            }
+
+            $groups[array_key_last($groups)][] = $item;
+        }
+
+        return $groups;
+    }
+
+    /**
+     * The labels a role sees, flattened.
+     *
+     * @return list<string>
+     */
+    public static function labelsFor(RoleCode $role): array
+    {
+        $labels = [];
+
+        foreach (self::forRole($role) as $group) {
+            foreach ($group as $item) {
+                $labels[] = $item['label'];
+
+                foreach ($item['children'] ?? [] as $child) {
+                    $labels[] = $child['label'];
+                }
+            }
+        }
+
+        return $labels;
+    }
+}

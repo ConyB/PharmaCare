@@ -1,0 +1,39 @@
+@extends('layouts.app')
+@section('title', 'Dashboard')
+@push('styles')<link rel="stylesheet" href="{{ asset('assets/css/dashboard.css') }}">@endpush
+
+@section('content')
+  <x-dashboard.header copy="Your sales activity and customer service priorities are ready." />
+  <section class="dashboard-grid dashboard-kpis" aria-label="Dashboard metrics">
+    <x-dashboard.kpi label="Today's Sales" note="Your completed sales" icon="banknote" tone="primary" />
+    <x-dashboard.kpi label="Transactions" note="Completed today" icon="receipt-text" tone="success" />
+    <x-dashboard.kpi label="Receipts Generated" note="For your sales today" icon="receipt" tone="info" />
+    <x-dashboard.kpi label="Low Stock Awareness" note="Medicines need attention" icon="package-minus" tone="warning" />
+  </section>
+  <div class="dashboard-grid dashboard-split">
+    <div>
+      <x-dashboard.section title="Recent Sales" action="Sales History" action-label="View All Sales">
+        <x-dashboard.empty title="No recent sales." text="Completed sales will appear here." />
+      </x-dashboard.section>
+      <x-dashboard.section title="Recent Receipts" action="Receipts" action-label="View All Receipts">
+        <x-dashboard.empty title="No recent receipts." text="Receipts from your completed sales will appear here." />
+      </x-dashboard.section>
+    </div>
+    <div>
+      <x-dashboard.section title="Quick Actions">
+        <x-dashboard.quick-actions :actions="[
+          ['label' => 'New Sale', 'description' => 'Open Point of Sale', 'icon' => 'shopping-cart', 'page' => 'Point of Sale', 'primary' => true],
+          ['label' => 'Add Customer', 'description' => 'Create customer record', 'icon' => 'user-plus', 'page' => 'Customers'],
+          ['label' => 'Sales History', 'description' => 'Review your sales', 'icon' => 'history', 'page' => 'Sales History'],
+          ['label' => 'View Receipts', 'description' => 'Open receipt records', 'icon' => 'receipt', 'page' => 'Receipts'],
+        ]" />
+      </x-dashboard.section>
+      <x-dashboard.section title="Stock Awareness" action="Current Stock" action-label="View Current Stock">
+        <x-dashboard.alert-cards :alerts="[
+          ['label' => 'Out of Stock', 'description' => 'Unavailable medicines cannot be sold.', 'icon' => 'package-x', 'tone' => 'is-danger', 'page' => 'Current Stock'],
+          ['label' => 'Low Stock Medicines', 'description' => 'Confirm availability before sale.', 'icon' => 'triangle-alert', 'tone' => 'is-warning', 'page' => 'Current Stock'],
+        ]" />
+      </x-dashboard.section>
+    </div>
+  </div>
+@endsection

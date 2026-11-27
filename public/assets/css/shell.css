@@ -1,0 +1,4 @@
+/* Small additions for the server-rendered shell. Everything else comes from the frozen CSS. */
+.topbar-branch-form { display: contents; }
+.nav-link-item:focus-visible, .nav-group-toggle:focus-visible { outline: 2px solid #d9f1e9; outline-offset: -2px; }
+.stat-note:empty { display: none; }

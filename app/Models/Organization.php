@@ -38,6 +38,14 @@ class Organization extends Model
     }
 
     /**
+     * @return HasMany<User, $this>
+     */
+    public function users(): HasMany
+    {
+        return $this->hasMany(User::class);
+    }
+
+    /**
      * @return HasOne<SystemSetting, $this>
      */
     public function systemSetting(): HasOne
