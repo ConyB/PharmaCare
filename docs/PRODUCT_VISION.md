@@ -794,17 +794,15 @@ Examples:
 
 # 18. Product Architecture Direction
 
-The initial version will be designed for a single pharmacy organization.
+The initial version is designed for a single pharmacy organization with multiple physical branches. Organization and branch ownership are part of the data model from the beginning.
 
-However, implementation choices should avoid unnecessarily blocking later support for:
+Implementation choices should avoid blocking later support for:
 
-- multiple branches;
-- shared administration;
-- branch-specific inventory;
-- branch-specific sales;
-- consolidated reporting.
+- multiple pharmacy organizations (multi-tenant SaaS);
+- inter-branch stock transfers;
+- consolidated reporting across organizations.
 
-Full multi-branch or multi-tenant architecture is not part of the first UI/UX MVP unless later documentation explicitly introduces it.
+Full multi-tenant functionality (platform administration, subscriptions, tenant onboarding) is not part of the MVP.
 
 ---
 
@@ -1007,8 +1005,7 @@ The product should be capable of evolving beyond the first MVP.
 
 Possible future growth areas include:
 
-- multiple pharmacy branches;
-- branch stock transfers;
+- inter-branch stock transfers;
 - centralized reporting;
 - supplier account balances;
 - purchase returns;
@@ -1113,7 +1110,7 @@ It will prioritize:
 
 The product will focus on operational simplicity, data consistency, professional UI/UX, maintainable architecture, and future scalability.
 
-The system will begin as a focused single-pharmacy MVP while deliberately preserving a path toward future branch support and commercialization.
+The system will begin as a focused single-organization MVP with multiple branches while deliberately preserving a path toward multi-tenant commercialization.
 
 ---
 

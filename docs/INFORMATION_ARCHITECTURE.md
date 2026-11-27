@@ -1111,7 +1111,6 @@ Each cart item should display:
 ## Totals
 
 - Subtotal
-- Discount if approved
 - Grand Total
 
 ## Customer
@@ -1201,7 +1200,7 @@ Cashier: Own / Relevant Sales
 - View Receipt
 - Print Receipt
 
-Administrator may receive controlled cancellation/refund actions if later approved.
+Administrator may receive controlled cancellation actions if later approved. Refunds are deferred beyond the MVP.
 
 ---
 
@@ -2367,7 +2366,6 @@ Statuses must use standardized terms.
 
 - Completed
 - Cancelled
-- Refunded
 
 ## Prescription
 

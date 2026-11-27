@@ -5,9 +5,9 @@
 **Document Type:** Software Requirements Specification (SRS)  
 **Project:** Pharmacy Management System  
 **Primary Market:** Uganda  
-**Planned Backend:** PHP / Laravel  
-**Current Development Mode:** UI/UX Template First  
-**MVP Architecture:** Single-pharmacy / single-organization deployment  
+**Planned Backend:** Laravel 13  
+**Current Development Mode:** Laravel backend integration (frontend UI/UX frozen)  
+**MVP Architecture:** Single-organization deployment with multiple physical branches (SaaS-ready)  
 **Supported Roles:** Administrator, Pharmacist, Cashier  
 **Parent Documents:** `PRODUCT_VISION.md`, `MVP_SCOPE.md`, `ROLE_PERMISSION_MATRIX.md`, `INFORMATION_ARCHITECTURE.md`
 
@@ -64,7 +64,7 @@ The MVP will support:
 - profile management;
 - system settings.
 
-The system will initially be designed for a single pharmacy organization.
+The system will initially be designed for a single pharmacy organization with multiple physical branches, while keeping organization ownership in the data model so that multiple organizations can be supported later.
 
 ---
 
@@ -305,26 +305,6 @@ The Cashier dashboard shall not display procurement or administrative controls.
 ---
 
 # 5. Medicine Category Requirements
-
-### FR-CSV-001
-
-Authorized users shall download headers-only CSV templates and import new categories, medicines, suppliers, and customers according to their module Add permissions. Imports shall not edit existing records or alter stock, batches, or transactions.
-
-### FR-CSV-002
-
-The UI shall accept UTF-8 CSV up to 2 MB and 1,000 data rows, including BOM, CRLF/LF, quoted commas and newlines, blank lines, and case-insensitive trimmed headers. Missing required columns, unsupported files, and malformed CSV shall produce clear errors.
-
-### FR-CSV-003
-
-Before confirmation, the UI shall preview row numbers, key fields, valid/error status, reasons, and total/valid/invalid counts. Only valid rows shall be added; invalid rows shall be skipped and reported. Existing manual-add validation, length, phone/email, status, and duplicate rules apply, including duplicates within the file.
-
-### FR-CSV-004
-
-Medicine imports shall resolve category_name to an existing Active category, never create a category, require the UI form's dosage_form and strength, and accept only the form's dosage forms and units. Price and reorder level are plain non-negative numbers; reorder level is whole. Pharmacist imports create Active medicines regardless of the status column.
-
-### FR-CSV-005
-
-Imported customers are Active. Cashier imports do not set Notes, matching the Cashier add form. Preview text shall be escaped, results announced accessibly, and success feedback shall follow the mock-state update.
 
 ### FR-CAT-001
 
@@ -960,7 +940,7 @@ Completed sales shall not be edited as ordinary CRUD records.
 
 ### FR-SALE-013
 
-Cancellation/refund logic shall use controlled workflows where later implemented.
+Cancellation logic shall use controlled workflows where later implemented. Refunds and discounts are deferred beyond the MVP.
 
 ---
 

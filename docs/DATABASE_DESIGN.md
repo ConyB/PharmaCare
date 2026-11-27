@@ -1,53 +1,171 @@
 # DATABASE_DESIGN.md
-
 ## Pharmacy Management System
 
 **Document Type:** Database Design Specification  
 **Project:** Pharmacy Management System  
+**Product / Pilot Organization:** JOCINA Pharmacy  
 **Primary Market:** Uganda  
-**Planned Backend:** PHP / Laravel  
-**Current Development Mode:** UI/UX Template First  
+**Planned Backend:** Laravel 13  
+**Frontend Status:** HTML/CSS/JavaScript UI/UX officially frozen after Phase 18  
 **Database Direction:** Relational Database  
-**MVP Architecture:** Single pharmacy organization with multiple physical branches  
-**Supported Roles:** Administrator, Pharmacist, Cashier  
-**Parent Documents:** `PRODUCT_VISION.md`, `MVP_SCOPE.md`, `ROLE_PERMISSION_MATRIX.md`, `INFORMATION_ARCHITECTURE.md`, `SRS.md`
+**Architecture:** SaaS-ready single-organization pilot with multiple physical branches  
+**Supported MVP Roles:** Administrator, Pharmacist, Cashier  
+
+**Parent / Related Documents:**
+- `PRODUCT_VISION.md`
+- `MVP_SCOPE.md`
+- `ROLE_PERMISSION_MATRIX.md`
+- `INFORMATION_ARCHITECTURE.md`
+- `SRS.md`
+- `UI_UX_SYSTEM.md`
+- `SAAS_EVOLUTION_PLAN.md`
+- `PILOT_EVALUATION_PLAN.md`
+- `LARAVEL_BACKEND_INTEGRATION_PLAN.md`
+- `AGENTS.md`
 
 ---
 
-## Branch Foundation (Phase 13)
-
-`branches`: `id`, `name`, `code`, `phone`, `email`, `address`, `status`, `is_main`, `created_at`, `updated_at`.
-
-Shared master data: categories, medicines, customers, suppliers, and organization branding. Branch-scoped records: purchases (`branch_id`), medicine batches (`branch_id`), stock movements (`branch_id`), sales (`branch_id`), receipts (derived from linked sale and retained as `branch_id` in the UI model), and prescriptions (`branch_id`). Purchase/sale children resolve branch ownership through their parent. Every stock calculation must filter by `branch_id`; no stock transfers or tenant fields are introduced.
-
 # 1. Document Purpose
 
-This document defines the approved logical database design for the Pharmacy Management System MVP.
+This document defines the authoritative logical database design for the Pharmacy Management System MVP and the Laravel 13 backend integration.
 
-It translates the Software Requirements Specification into a relational data model that will later guide:
+It translates the approved product, requirements, branch architecture, permissions, and frozen frontend workflows into a relational data model that will guide:
 
 - Laravel migrations;
 - Eloquent models;
 - foreign-key relationships;
-- validation rules;
-- form design;
-- table design;
-- reporting;
+- validation;
 - authorization-aware queries;
-- data seeding;
-- backend integration.
+- service-layer workflows;
+- reporting;
+- seeders;
+- backend integration;
+- automated testing.
 
-This document is the source of truth for the application's persistent data structure.
+This document is the **source of truth for persistent application data**.
 
-No Laravel migration should be created later without first checking this document.
+No Laravel migration should be created without checking this document.
+
+Where an older document conflicts with this version, the newer approved architecture in this document and `LARAVEL_BACKEND_INTEGRATION_PLAN.md` takes precedence.
 
 ---
 
-# 2. Database Design Goals
+# 2. Approved Architecture
+
+The current production/pilot architecture is:
+
+```text
+ONE ORGANIZATION
+       ↓
+MULTIPLE BRANCHES
+       ↓
+USERS + BRANCH OPERATIONS
+```
+
+Current pilot:
+
+```text
+JOCINA Pharmacy
+└── Main Branch
+```
+
+Further branches are added later and are never seeded.
+
+The application is being built in **SaaS-ready single-organization mode**.
+
+This means:
+
+- only JOCINA Pharmacy exists during the pilot;
+- the database nevertheless understands organization ownership from the beginning;
+- unrelated pharmacy organizations are deferred;
+- subscription/billing functionality is deferred;
+- Platform Administrator functionality is deferred;
+- the data model must not require a later destructive rewrite when additional organizations are introduced.
+
+---
+
+# 3. Ownership Hierarchy
+
+The long-term ownership hierarchy is:
+
+```text
+Platform
+   ↓
+Organization
+   ↓
+Branch
+   ↓
+Users + Transactions
+```
+
+The pilot contains one organization:
+
+```text
+Organization
+└── JOCINA Pharmacy
+    └── Main Branch
+```
+
+## 3.1 Organization-owned data
+
+The following records belong to an organization:
+
+- users;
+- branches;
+- medicine categories;
+- medicines;
+- suppliers;
+- customers;
+- system settings;
+- purchases;
+- medicine batches;
+- stock movements;
+- prescriptions;
+- sales;
+- receipts.
+
+## 3.2 Branch-owned operational data
+
+The following operational records must also identify their branch:
+
+- purchases;
+- medicine batches;
+- stock movements;
+- prescriptions;
+- sales;
+- receipts.
+
+Purchase items, sale items, prescription items and similar child records resolve branch ownership through their parent transaction and therefore do not require a redundant `branch_id` unless a later approved requirement demonstrates a genuine need.
+
+## 3.3 Organization and branch authority
+
+Normal tenant ownership must be resolved server-side.
+
+The application must prefer:
+
+```php
+auth()->user()->organization_id
+```
+
+over trusting an arbitrary submitted `organization_id`.
+
+Branch access must also be verified server-side against:
+
+```text
+current organization
++
+current user's branch permissions
+```
+
+---
+
+# 4. Database Design Goals
 
 The database should:
 
 - preserve data integrity;
+- support organization isolation;
+- support branch isolation;
 - support medicine batch tracking;
 - support expiry tracking by batch;
 - support purchase-to-stock traceability;
@@ -57,32 +175,34 @@ The database should:
 - support practical reporting;
 - remain understandable and maintainable;
 - avoid unnecessary enterprise complexity;
-- remain suitable for later Laravel implementation;
-- remain future-ready for branch expansion without implementing multi-branch functionality now.
+- support Laravel 13;
+- remain ready for later SaaS expansion;
+- prevent cross-branch stock leakage;
+- support FEFO inventory allocation;
+- support transaction-safe receiving and checkout.
 
 ---
 
-# 3. Core Database Principles
+# 5. Core Database Principles
 
-## 3.1 Stable Primary Keys
+## 5.1 Stable Primary Keys
 
-Each major table shall use a stable internal primary key.
+Major tables should use stable internal primary keys.
 
 Recommended Laravel direction:
 
-`BIGINT UNSIGNED` / Laravel `id()`.
+```text
+BIGINT UNSIGNED
+Laravel id()
+```
 
----
+## 5.2 Foreign-Key Integrity
 
-## 3.2 Foreign-Key Integrity
+Relationships should use foreign keys where appropriate.
 
-Relationships shall use foreign keys where appropriate.
+Historical business records must not be silently broken by deletion of referenced records.
 
-Deleting a referenced business record must not silently break historical transaction records.
-
----
-
-## 3.3 Historical Transactions Must Be Preserved
+## 5.3 Historical Transactions Must Be Preserved
 
 Completed records such as:
 
@@ -90,14 +210,14 @@ Completed records such as:
 - purchase items;
 - sales;
 - sale items;
+- sale-item batch allocations;
 - receipts;
 - stock movements;
+- prescriptions;
 
-should normally remain in the database even if related operational records later become inactive.
+must remain available for historical reporting and audit.
 
----
-
-## 3.4 Deactivation Preferred Over Destructive Deletion
+## 5.4 Deactivation Preferred Over Destructive Deletion
 
 For entities such as:
 
@@ -106,181 +226,283 @@ For entities such as:
 - suppliers;
 - customers;
 - categories;
+- branches;
 
-deactivation should generally be preferred when historical records exist.
+deactivation should normally be preferred when historical records exist.
 
----
+## 5.5 Batch-Level Inventory
 
-## 3.5 Batch-Level Inventory
+Expiry, purchase cost and received quantity belong to medicine batches rather than the medicine master.
 
-Expiry and stock receipt information must be stored at medicine-batch level.
+A medicine must not contain one universal:
 
-A medicine record must not contain one universal batch number or one universal expiry date.
+- batch number;
+- expiry date;
+- purchase cost;
+- current stock quantity.
 
----
+## 5.6 Controlled Stock
 
-## 3.6 Controlled Stock
+Stock must be changed only through approved inventory workflows.
 
-Current stock must be derived from authoritative stock records or controlled movement data.
-
-It must not be an arbitrary editable field in the `medicines` table.
-
----
-
-# 4. Proposed MVP Tables
-
-The MVP database will contain the following primary tables:
-
-1. `roles`
-2. `users`
-3. `medicine_categories`
-4. `medicines`
-5. `suppliers`
-6. `purchases`
-7. `purchase_items`
-8. `medicine_batches`
-9. `stock_movements`
-10. `customers`
-11. `prescriptions`
-12. `prescription_items`
-13. `sales`
-14. `sale_items`
-15. `receipts`
-16. `system_settings`
-
-Optional supporting tables may be added later only if required by approved scope changes.
+There must be no free-edit current-stock field.
 
 ---
 
-# 5. High-Level Relationship Map
+# 6. Approved Core Tables
+
+The approved MVP/Laravel database consists of:
+
+### Organization and administration
+1. `organizations`
+2. `branches`
+3. `roles`
+4. `users`
+
+### Inventory master data
+5. `medicine_categories`
+6. `medicines`
+
+### Procurement
+7. `suppliers`
+8. `purchases`
+9. `purchase_items`
+10. `medicine_batches`
+
+### Inventory ledger
+11. `stock_movements`
+
+### Customers and prescriptions
+12. `customers`
+13. `prescriptions`
+14. `prescription_items`
+
+### Sales
+15. `sales`
+16. `sale_items`
+17. `sale_item_batches`
+18. `receipts`
+
+### Configuration
+19. `system_settings`
+
+Future SaaS tables such as subscriptions are **not part of the current implementation**.
+
+---
+
+# 7. High-Level Relationship Map
 
 ```text
-roles
-  └── users
+organizations
+├── branches
+├── users
+├── medicine_categories
+├── medicines
+├── suppliers
+├── customers
+├── system_settings
+├── purchases
+│    └── purchase_items
+│         └── medicine_batches
+│              └── stock_movements
+├── prescriptions
+│    └── prescription_items
+│         └── medicines
+├── sales
+│    ├── sale_items
+│    │    └── sale_item_batches
+│    │         └── medicine_batches
+│    └── receipts
+└── stock_movements
+```
 
-medicine_categories
-  └── medicines
+Operational ownership:
 
-suppliers
-  └── purchases
-       └── purchase_items
-            └── medicine_batches
-                 └── stock_movements
-
-customers
-  ├── prescriptions
-  │    └── prescription_items
-  │         └── medicines
-  │
-  └── sales
-       ├── sale_items
-       │    ├── medicines
-       │    └── medicine_batches
-       │
-       └── receipts
-
-users
-  ├── purchases
-  ├── stock_movements
-  ├── prescriptions
-  ├── sales
-  └── receipts
+```text
+Organization
+   ↓
+Branch
+   ↓
+Purchase → Purchase Items → Batches → Stock Movements
+   ↓
+Sale → Sale Items → Sale Item Batches → Stock Movements
+   ↓
+Receipt
 ```
 
 ---
 
-# 6. Naming Conventions
+# 8. Naming Conventions
 
 Recommended conventions:
 
-- table names: plural snake_case;
-- column names: snake_case;
+- table names: plural `snake_case`;
+- column names: `snake_case`;
 - foreign keys: singular entity + `_id`;
-- timestamps: Laravel standard `created_at`, `updated_at`;
-- soft deletion only where justified;
-- status fields: controlled strings or enums implemented carefully;
-- monetary columns: fixed decimal types.
+- timestamps: `created_at`, `updated_at`;
+- monetary values: fixed decimal types;
+- quantities: unsigned integer types;
+- status fields: controlled values;
+- organization ownership: `organization_id`;
+- branch ownership: `branch_id`.
 
 Examples:
 
-- `medicine_category_id`
-- `supplier_id`
-- `purchase_id`
-- `medicine_id`
-- `medicine_batch_id`
-- `customer_id`
-- `user_id`
+```text
+organization_id
+branch_id
+role_id
+medicine_category_id
+supplier_id
+purchase_id
+purchase_item_id
+medicine_id
+medicine_batch_id
+sale_id
+sale_item_id
+customer_id
+prescription_id
+user_id
+```
 
 ---
 
-# 7. Table: roles
+# 9. Table: organizations
 
 ## Purpose
 
-Stores the approved application roles.
+Represents a pharmacy organization/tenant.
+
+Only one organization is active during the pilot:
+
+```text
+JOCINA Pharmacy
+```
 
 ## Columns
 
-| Column | Type Direction | Null | Key | Notes |
+| Column | Type | Null | Key | Notes |
+|---|---|---:|---|---|
+| id | BIGINT UNSIGNED | No | PK | Internal identifier |
+| name | VARCHAR(180) | No | | Organization name |
+| slug | VARCHAR(180) | No | UNIQUE | Stable URL/system identifier |
+| status | VARCHAR(20) | No | INDEX | Active / Inactive |
+| created_at | TIMESTAMP | Yes | | Laravel timestamp |
+| updated_at | TIMESTAMP | Yes | | Laravel timestamp |
+
+## Rules
+
+- The pilot has exactly one organization. It is created by the local setup seeder (§53) or the production setup step, never from prototype data.
+- Branches must belong to an organization.
+- Organization ownership must be enforced server-side.
+- Subscription fields are not required in the initial migration.
+
+---
+
+# 10. Table: branches
+
+## Purpose
+
+Stores physical pharmacy branches belonging to an organization.
+
+## Columns
+
+| Column | Type | Null | Key | Notes |
+|---|---|---:|---|---|
+| id | BIGINT UNSIGNED | No | PK | Internal identifier |
+| organization_id | BIGINT UNSIGNED | No | FK | Owning organization |
+| name | VARCHAR(150) | No | | Branch name |
+| code | VARCHAR(50) | No | | Branch code |
+| phone | VARCHAR(30) | Yes | | Branch phone |
+| email | VARCHAR(150) | Yes | | Branch email |
+| address | TEXT | Yes | | Physical address |
+| status | VARCHAR(20) | No | INDEX | Active / Inactive |
+| is_main | BOOLEAN | No | | Main branch designation |
+| created_at | TIMESTAMP | Yes | | Laravel timestamp |
+| updated_at | TIMESTAMP | Yes | | Laravel timestamp |
+
+## Rules
+
+- A branch belongs to exactly one organization.
+- Branch code should be unique within an organization.
+- An inactive branch cannot be selected as an operational branch context.
+- The organization must retain at least one valid operational branch.
+- There must never be a fake branch called `All Branches`.
+- `All Branches` is only a reporting/filter scope.
+
+---
+
+# 11. Table: roles
+
+## Purpose
+
+Stores approved application roles.
+
+## Columns
+
+| Column | Type | Null | Key | Notes |
 |---|---|---:|---|---|
 | id | BIGINT UNSIGNED | No | PK | Internal identifier |
 | name | VARCHAR(50) | No | UNIQUE | Administrator, Pharmacist, Cashier |
 | code | VARCHAR(30) | No | UNIQUE | ADMIN, PHARMACIST, CASHIER |
-| description | VARCHAR(255) | Yes |  | Human-readable role description |
-| is_active | BOOLEAN | No |  | Default true |
-| created_at | TIMESTAMP | Yes |  | Laravel timestamp |
-| updated_at | TIMESTAMP | Yes |  | Laravel timestamp |
+| description | VARCHAR(255) | Yes | | Description |
+| is_active | BOOLEAN | No | | Default true |
+| created_at | TIMESTAMP | Yes | | Laravel timestamp |
+| updated_at | TIMESTAMP | Yes | | Laravel timestamp |
 
 ## Seed Values
 
-- Administrator
-- Pharmacist
-- Cashier
+```text
+Administrator
+Pharmacist
+Cashier
+```
 
-## Rules
-
-No additional roles should be seeded during MVP without updating `ROLE_PERMISSION_MATRIX.md`.
+No additional role should be introduced without updating `ROLE_PERMISSION_MATRIX.md`.
 
 ---
 
-# 8. Table: users
+# 12. Table: users
 
 ## Purpose
 
-Stores authenticated system users.
+Stores authenticated application users.
 
 ## Columns
 
-| Column | Type Direction | Null | Key | Notes |
+| Column | Type | Null | Key | Notes |
 |---|---|---:|---|---|
 | id | BIGINT UNSIGNED | No | PK | Internal identifier |
-| role_id | BIGINT UNSIGNED | No | FK | References roles |
-| name | VARCHAR(150) | No |  | Full name |
+| organization_id | BIGINT UNSIGNED | No | FK | User's organization |
+| branch_id | BIGINT UNSIGNED | Yes | FK | Assigned branch; Administrator may be organization-wide |
+| role_id | BIGINT UNSIGNED | No | FK | Approved role |
+| name | VARCHAR(150) | No | | Full name |
 | email | VARCHAR(150) | No | UNIQUE | Login/contact email |
-| phone | VARCHAR(30) | Yes |  | Contact number |
+| phone | VARCHAR(30) | Yes | | Contact number |
 | username | VARCHAR(100) | Yes | UNIQUE | Optional login identifier |
-| password | VARCHAR(255) | No |  | Hashed by Laravel |
-| profile_image | VARCHAR(255) | Yes |  | Stored path/filename |
-| status | VARCHAR(20) | No |  | Active / Inactive |
-| last_login_at | TIMESTAMP | Yes |  | Optional future use |
-| remember_token | VARCHAR(100) | Yes |  | Laravel-compatible |
-| created_at | TIMESTAMP | Yes |  | Laravel timestamp |
-| updated_at | TIMESTAMP | Yes |  | Laravel timestamp |
+| password | VARCHAR(255) | No | | Hashed by Laravel |
+| profile_image | VARCHAR(255) | Yes | | Stored path/filename |
+| status | VARCHAR(20) | No | | Active / Inactive |
+| last_login_at | TIMESTAMP | Yes | | Optional |
+| remember_token | VARCHAR(100) | Yes | | Laravel authentication |
+| created_at | TIMESTAMP | Yes | | Laravel timestamp |
+| updated_at | TIMESTAMP | Yes | | Laravel timestamp |
 
-## Relationships
+## Rules
 
-- `role_id` → `roles.id`
-
-## Business Rules
-
-- A user belongs to one approved MVP role.
+- Every user belongs to one organization.
+- Pharmacists and Cashiers have one assigned operational branch.
+- Administrators may operate across branches within their organization.
+- `branch_id` must never contain an artificial `all` value.
 - Inactive users must not authenticate.
-- Users with transaction history should normally be deactivated rather than deleted.
+- Users with history should normally be deactivated rather than deleted.
 - Users must not change their own role through profile editing.
+- Branch reassignment affects future scope only.
+- Historical transactions must remain unchanged.
 
 ---
 
-# 9. Table: medicine_categories
+# 13. Table: medicine_categories
 
 ## Purpose
 
@@ -288,54 +510,51 @@ Organizes medicines into practical categories.
 
 ## Columns
 
-| Column | Type Direction | Null | Key | Notes |
+| Column | Type | Null | Key | Notes |
 |---|---|---:|---|---|
 | id | BIGINT UNSIGNED | No | PK | Internal identifier |
-| name | VARCHAR(120) | No | UNIQUE | Category name |
-| description | TEXT | Yes |  | Optional description |
-| status | VARCHAR(20) | No |  | Active / Inactive |
-| created_at | TIMESTAMP | Yes |  | Laravel timestamp |
-| updated_at | TIMESTAMP | Yes |  | Laravel timestamp |
+| organization_id | BIGINT UNSIGNED | No | FK | Owning organization |
+| name | VARCHAR(120) | No | | Category name |
+| description | TEXT | Yes | | Optional |
+| status | VARCHAR(20) | No | INDEX | Active / Inactive |
+| created_at | TIMESTAMP | Yes | | Laravel timestamp |
+| updated_at | TIMESTAMP | Yes | | Laravel timestamp |
 
 ## Rules
 
-- Category name should be unique.
-- Categories referenced by medicines should not be destructively deleted without a safe policy.
-- Inactive categories remain available historically.
+- Category names should be unique within an organization.
+- Categories referenced historically should not be destructively deleted.
 
 ---
 
-# 10. Table: medicines
+# 14. Table: medicines
 
 ## Purpose
 
-Stores the central medicine catalog.
+Stores the organization-wide medicine master catalog.
 
 ## Columns
 
-| Column | Type Direction | Null | Key | Notes |
+| Column | Type | Null | Key | Notes |
 |---|---|---:|---|---|
 | id | BIGINT UNSIGNED | No | PK | Internal identifier |
-| medicine_category_id | BIGINT UNSIGNED | No | FK | Medicine category |
+| organization_id | BIGINT UNSIGNED | No | FK | Owning organization |
+| medicine_category_id | BIGINT UNSIGNED | No | FK | Category |
 | name | VARCHAR(180) | No | INDEX | Brand/product name |
 | generic_name | VARCHAR(180) | Yes | INDEX | Generic name |
-| dosage_form | VARCHAR(80) | Yes |  | Tablet, Syrup, Capsule, etc. |
-| strength | VARCHAR(80) | Yes |  | e.g. 500mg |
-| unit | VARCHAR(50) | No |  | Tablet, Bottle, Pack, etc. |
-| selling_price | DECIMAL(15,2) | No |  | UGX selling price |
-| reorder_level | INT UNSIGNED | No |  | Low-stock threshold |
-| description | TEXT | Yes |  | Additional information |
+| dosage_form | VARCHAR(80) | Yes | | Tablet, Syrup, Capsule, etc. |
+| strength | VARCHAR(80) | Yes | | e.g. 500mg |
+| unit | VARCHAR(50) | No | | Tablet, Bottle, Pack, etc. |
+| selling_price | DECIMAL(15,2) | No | | Current selling price |
+| reorder_level | INT UNSIGNED | No | | Low-stock threshold |
+| description | TEXT | Yes | | Additional information |
 | status | VARCHAR(20) | No | INDEX | Active / Inactive |
-| created_at | TIMESTAMP | Yes |  | Laravel timestamp |
-| updated_at | TIMESTAMP | Yes |  | Laravel timestamp |
-
-## Relationships
-
-- `medicine_category_id` → `medicine_categories.id`
+| created_at | TIMESTAMP | Yes | | Laravel timestamp |
+| updated_at | TIMESTAMP | Yes | | Laravel timestamp |
 
 ## Important Rules
 
-Do NOT store these directly on `medicines`:
+Do not store directly on `medicines`:
 
 - batch number;
 - expiry date;
@@ -343,52 +562,39 @@ Do NOT store these directly on `medicines`:
 - current stock quantity;
 - quantity received.
 
-These belong to related inventory entities.
+These belong to inventory/transaction records.
 
-## Uniqueness Direction
-
-The system should avoid obvious duplicates.
-
-A strict uniqueness rule may later use a combination such as:
-
-- name;
-- strength;
-- dosage_form;
-
-if this fits real-world data.
-
-Do not impose an overly restrictive unique constraint until sample pharmacy data is reviewed.
+Medicine master data is organization-owned and shared across the organization's branches.
 
 ---
 
-# 11. Table: suppliers
+# 15. Table: suppliers
 
 ## Purpose
 
-Stores pharmacy supplier information.
+Stores organization-wide supplier information.
 
 ## Columns
 
-| Column | Type Direction | Null | Key | Notes |
+| Column | Type | Null | Key | Notes |
 |---|---|---:|---|---|
 | id | BIGINT UNSIGNED | No | PK | Internal identifier |
+| organization_id | BIGINT UNSIGNED | No | FK | Owning organization |
 | name | VARCHAR(180) | No | INDEX | Supplier/business name |
-| contact_person | VARCHAR(150) | Yes |  | Main contact person |
-| phone | VARCHAR(30) | Yes |  | Supplier phone |
-| email | VARCHAR(150) | Yes |  | Supplier email |
-| address | TEXT | Yes |  | Physical/contact address |
-| notes | TEXT | Yes |  | Optional notes |
+| contact_person | VARCHAR(150) | Yes | | Contact |
+| phone | VARCHAR(30) | Yes | | Phone |
+| email | VARCHAR(150) | Yes | | Email |
+| address | TEXT | Yes | | Address |
+| notes | TEXT | Yes | | Notes |
 | status | VARCHAR(20) | No | INDEX | Active / Inactive |
-| created_at | TIMESTAMP | Yes |  | Laravel timestamp |
-| updated_at | TIMESTAMP | Yes |  | Laravel timestamp |
+| created_at | TIMESTAMP | Yes | | Laravel timestamp |
+| updated_at | TIMESTAMP | Yes | | Laravel timestamp |
 
-## Rules
-
-- Suppliers with purchase history should normally be deactivated instead of deleted.
+Historical supplier relationships must remain available.
 
 ---
 
-# 12. Table: purchases
+# 16. Table: purchases
 
 ## Purpose
 
@@ -396,248 +602,233 @@ Stores purchase transaction headers.
 
 ## Columns
 
-| Column | Type Direction | Null | Key | Notes |
+| Column | Type | Null | Key | Notes |
 |---|---|---:|---|---|
 | id | BIGINT UNSIGNED | No | PK | Internal identifier |
+| organization_id | BIGINT UNSIGNED | No | FK | Owning organization |
+| branch_id | BIGINT UNSIGNED | No | FK | Branch where purchase belongs |
 | supplier_id | BIGINT UNSIGNED | No | FK | Supplier |
 | created_by | BIGINT UNSIGNED | No | FK | User who created purchase |
-| received_by | BIGINT UNSIGNED | Yes | FK | User who completed receiving |
-| purchase_reference | VARCHAR(80) | No | UNIQUE | System-generated reference |
-| supplier_invoice_number | VARCHAR(100) | Yes | INDEX | Supplier's invoice/reference |
+| received_by | BIGINT UNSIGNED | Yes | FK | User who received purchase |
+| purchase_reference | VARCHAR(80) | No | UNIQUE with organization_id | System reference |
+| supplier_invoice_number | VARCHAR(100) | Yes | INDEX | Supplier reference |
 | purchase_date | DATE | No | INDEX | Purchase date |
 | status | VARCHAR(30) | No | INDEX | Draft / Received / Cancelled |
-| subtotal | DECIMAL(15,2) | No |  | Calculated |
-| total_amount | DECIMAL(15,2) | No |  | Final total |
-| notes | TEXT | Yes |  | Optional notes |
-| received_at | TIMESTAMP | Yes |  | Completion timestamp |
-| created_at | TIMESTAMP | Yes |  | Laravel timestamp |
-| updated_at | TIMESTAMP | Yes |  | Laravel timestamp |
-
-## Relationships
-
-- `supplier_id` → `suppliers.id`
-- `created_by` → `users.id`
-- `received_by` → `users.id`
+| subtotal | DECIMAL(15,2) | No | | Calculated |
+| total_amount | DECIMAL(15,2) | No | | Final total |
+| notes | TEXT | Yes | | Notes |
+| received_at | TIMESTAMP | Yes | | Receiving time |
+| created_at | TIMESTAMP | Yes | | Laravel timestamp |
+| updated_at | TIMESTAMP | Yes | | Laravel timestamp |
 
 ## Rules
 
+- Purchase branch is fixed at creation.
+- Changing the active branch must not redirect an existing purchase.
 - Draft purchases may be edited.
-- Received purchases should not be freely edited.
+- Received purchases must not be freely edited.
 - Cancelled purchases must not create stock.
-- Purchase references must be unique.
+- Purchase references must be unique within the organization.
+- Receiving creates the authoritative medicine batches and stock movements.
 
 ---
 
-# 13. Table: purchase_items
+# 17. Table: purchase_items
 
 ## Purpose
 
-Stores individual medicine lines belonging to purchases.
+Stores individual medicine lines belonging to a purchase.
 
 ## Columns
 
-| Column | Type Direction | Null | Key | Notes |
+| Column | Type | Null | Key | Notes |
 |---|---|---:|---|---|
 | id | BIGINT UNSIGNED | No | PK | Internal identifier |
 | purchase_id | BIGINT UNSIGNED | No | FK | Parent purchase |
 | medicine_id | BIGINT UNSIGNED | No | FK | Purchased medicine |
-| quantity_ordered | INT UNSIGNED | No |  | Ordered quantity |
-| quantity_received | INT UNSIGNED | No |  | Default 0 until receiving |
-| unit_cost | DECIMAL(15,2) | No |  | Purchase unit cost |
-| line_total | DECIMAL(15,2) | No |  | quantity × unit cost |
-| batch_number | VARCHAR(100) | Yes |  | Proposed/received batch |
-| manufacture_date | DATE | Yes |  | Optional |
-| expiry_date | DATE | Yes | INDEX | Required for applicable medicine stock |
-| notes | TEXT | Yes |  | Optional item notes |
-| created_at | TIMESTAMP | Yes |  | Laravel timestamp |
-| updated_at | TIMESTAMP | Yes |  | Laravel timestamp |
+| quantity_ordered | INT UNSIGNED | No | | Ordered quantity |
+| quantity_received | INT UNSIGNED | No | | Received quantity |
+| unit_cost | DECIMAL(15,2) | No | | Purchase unit cost |
+| line_total | DECIMAL(15,2) | No | | Quantity × cost |
+| batch_number | VARCHAR(100) | Yes | | Initial batch information where applicable |
+| manufacture_date | DATE | Yes | | Optional |
+| expiry_date | DATE | Yes | INDEX | Expiry where applicable |
+| notes | TEXT | Yes | | Notes |
+| created_at | TIMESTAMP | Yes | | Laravel timestamp |
+| updated_at | TIMESTAMP | Yes | | Laravel timestamp |
 
-## Relationships
+Branch and organization ownership resolve through `purchase_id`.
 
-- `purchase_id` → `purchases.id`
-- `medicine_id` → `medicines.id`
-
-## Design Note
-
-The purchase item captures what was purchased and expected to be received.
-
-Upon stock receiving, authoritative batch records should be created in `medicine_batches`.
-
-## Future Expansion
-
-If partial receiving becomes complex, a dedicated receiving table could be introduced later.
-
-For MVP, a simple single-receipt completion workflow is preferred.
+The backend must support multi-batch receiving where a purchase item is received from multiple batches.
 
 ---
 
-# 14. Table: medicine_batches
+# 18. Table: medicine_batches
 
 ## Purpose
 
-Stores actual medicine stock batches received into inventory.
-
-This table is central to inventory and expiry management.
+Stores actual medicine stock batches received into a branch.
 
 ## Columns
 
-| Column | Type Direction | Null | Key | Notes |
+| Column | Type | Null | Key | Notes |
 |---|---|---:|---|---|
 | id | BIGINT UNSIGNED | No | PK | Internal identifier |
+| organization_id | BIGINT UNSIGNED | No | FK | Owning organization |
+| branch_id | BIGINT UNSIGNED | No | FK | Stock branch |
 | medicine_id | BIGINT UNSIGNED | No | FK | Medicine |
 | purchase_item_id | BIGINT UNSIGNED | Yes | FK | Source purchase item |
-| supplier_id | BIGINT UNSIGNED | Yes | FK | Source supplier snapshot reference |
+| supplier_id | BIGINT UNSIGNED | Yes | FK | Source supplier |
 | batch_number | VARCHAR(100) | No | INDEX | Manufacturer/supplier batch |
-| quantity_received | INT UNSIGNED | No |  | Original received quantity |
-| quantity_remaining | INT UNSIGNED | No | INDEX | Current batch balance |
-| purchase_cost | DECIMAL(15,2) | No |  | Unit cost for this batch |
-| manufacture_date | DATE | Yes |  | Optional |
+| quantity_received | INT UNSIGNED | No | | Original quantity |
+| quantity_remaining | INT UNSIGNED | No | INDEX | Current balance |
+| purchase_cost | DECIMAL(15,2) | No | | Unit cost |
+| manufacture_date | DATE | Yes | | Optional |
 | expiry_date | DATE | No | INDEX | Batch expiry |
-| received_date | DATE | No | INDEX | Date stock entered inventory |
-| status | VARCHAR(30) | No | INDEX | Active / Depleted / Expired / Quarantined if later needed |
-| created_at | TIMESTAMP | Yes |  | Laravel timestamp |
-| updated_at | TIMESTAMP | Yes |  | Laravel timestamp |
+| received_date | DATE | No | INDEX | Inventory entry date |
+| created_at | TIMESTAMP | Yes | | Laravel timestamp |
+| updated_at | TIMESTAMP | Yes | | Laravel timestamp |
 
-## Relationships
+## Rules
 
-- `medicine_id` → `medicines.id`
-- `purchase_item_id` → `purchase_items.id`
-- `supplier_id` → `suppliers.id`
-
-## Important Rules
-
-- One medicine may have many batches.
-- A batch belongs to one medicine.
-- Expiry is determined from `expiry_date`.
+- A batch belongs to one medicine and one branch.
+- A batch belongs to one organization.
 - `quantity_remaining` must never become negative.
-- Expired batches must not be used for normal sales.
+- Expired stock must not be sold normally.
 - Depleted batches remain historically available.
-- Batch quantity should change only through controlled inventory operations.
-
-## Unique Constraint Direction
-
-Possible composite uniqueness:
-
-`medicine_id + batch_number + expiry_date`
-
-However, this should be confirmed against actual supplier data before enforcing strictly.
+- Batch state is **derived, never stored**: a batch is depleted when `quantity_remaining = 0` and expired when `expiry_date < today` (see section 30). The MVP has no stored batch `status` column; a blocked/quarantined state may be added later only through a formally approved change.
+- Expired stock remains physical stock until it is written off through an approved adjustment that creates an `EXPIRED` stock movement.
+- Batch quantity changes only through controlled inventory workflows.
+- Branch ownership must never change because a user changes active branch.
 
 ---
 
-# 15. Inventory Calculation Strategy
+# 19. Inventory Calculation Strategy
 
-The MVP should use a practical hybrid approach.
+The approved model uses a controlled hybrid strategy.
 
-## Authoritative Batch Balance
+## Batch Balance
 
-`medicine_batches.quantity_remaining`
+```text
+medicine_batches.quantity_remaining
+```
 
-acts as the current available quantity for each batch.
+is the authoritative current balance for each batch.
 
-## Medicine Current Stock
+## Medicine Stock
 
-Current stock for a medicine is calculated as:
+Current stock for a medicine within a branch is:
 
 ```text
 SUM(quantity_remaining)
-for valid inventory batches
+for valid batches
+where organization_id = current organization
+and branch_id = current branch
 ```
 
-Expired stock may still physically exist but must not count as normal saleable stock.
+Expired stock may physically exist but must not count as normal saleable stock.
 
 ## Stock Movement Ledger
 
-Every meaningful increase or decrease should also be recorded in `stock_movements`.
+Every meaningful increase or decrease is also recorded in `stock_movements`.
 
 This provides:
 
-- current operational balance through batch quantities;
-- traceability through movements.
+```text
+Current operational balance
++
+Historical traceability
+```
 
 ---
 
-# 16. Table: stock_movements
+# 20. Table: stock_movements
 
 ## Purpose
 
-Stores the inventory movement ledger.
+Stores the immutable inventory movement ledger.
 
 ## Columns
 
-| Column | Type Direction | Null | Key | Notes |
+| Column | Type | Null | Key | Notes |
 |---|---|---:|---|---|
 | id | BIGINT UNSIGNED | No | PK | Internal identifier |
+| organization_id | BIGINT UNSIGNED | No | FK | Owning organization |
+| branch_id | BIGINT UNSIGNED | No | FK | Movement branch |
 | medicine_id | BIGINT UNSIGNED | No | FK | Affected medicine |
 | medicine_batch_id | BIGINT UNSIGNED | Yes | FK | Affected batch |
 | user_id | BIGINT UNSIGNED | Yes | FK | Responsible user |
-| movement_type | VARCHAR(40) | No | INDEX | PURCHASE_RECEIPT, SALE, ADJUSTMENT, EXPIRED, DAMAGED, RETURN |
-| direction | VARCHAR(10) | No |  | IN / OUT |
-| quantity | INT UNSIGNED | No |  | Absolute movement quantity |
+| movement_type | VARCHAR(40) | No | INDEX | Controlled movement type |
+| direction | VARCHAR(10) | No | | IN / OUT |
+| quantity | INT UNSIGNED | No | | Absolute quantity |
 | reference_type | VARCHAR(50) | Yes | INDEX | Purchase, Sale, Adjustment, etc. |
-| reference_id | BIGINT UNSIGNED | Yes | INDEX | Related record ID |
+| reference_id | BIGINT UNSIGNED | Yes | INDEX | Related record |
 | reference_number | VARCHAR(100) | Yes | INDEX | Human-readable reference |
-| notes | TEXT | Yes |  | Reason/context |
+| notes | TEXT | Yes | | Context |
 | occurred_at | TIMESTAMP | No | INDEX | Business event time |
-| created_at | TIMESTAMP | Yes |  | Laravel timestamp |
-| updated_at | TIMESTAMP | Yes |  | Laravel timestamp |
-
-## Relationships
-
-- `medicine_id` → `medicines.id`
-- `medicine_batch_id` → `medicine_batches.id`
-- `user_id` → `users.id`
+| created_at | TIMESTAMP | Yes | | Laravel timestamp |
+| updated_at | TIMESTAMP | Yes | | Laravel timestamp |
 
 ## Movement Types
 
-Suggested MVP values:
+Approved operational types include:
 
-- `PURCHASE_RECEIPT`
-- `SALE`
-- `ADJUSTMENT_IN`
-- `ADJUSTMENT_OUT`
-- `EXPIRED`
-- `DAMAGED`
-- `RETURN_IN`
-- `RETURN_OUT`
+```text
+PURCHASE_RECEIPT
+SALE
+ADJUSTMENT_IN
+ADJUSTMENT_OUT
+EXPIRED
+DAMAGED
+```
 
-Only approved workflows should expose these operationally.
+Only approved workflows may create these movements.
+
+`RETURN_IN` and `RETURN_OUT` are deferred together with sales and purchase returns and are not part of the MVP.
 
 ## Rules
 
 - Movement quantity must be greater than zero.
 - Movement records should not be freely edited or deleted.
-- Each completed stock-affecting event should create appropriate movement records.
+- Movement branch must equal the source transaction/batch branch.
+- Organization scope must always match the source transaction.
+- Opening stock should use an approved `ADJUSTMENT_IN` workflow (reason: Opening Stock).
+- `EXPIRED` and `DAMAGED` are write-off movements with direction `OUT`. They are created only by the approved stock-adjustment workflow and reduce `medicine_batches.quantity_remaining` in the same transaction.
 
 ---
 
-# 17. Table: customers
+# 21. Table: customers
 
 ## Purpose
 
-Stores optional customer records.
+Stores organization-wide customer records.
 
 ## Columns
 
-| Column | Type Direction | Null | Key | Notes |
+| Column | Type | Null | Key | Notes |
 |---|---|---:|---|---|
 | id | BIGINT UNSIGNED | No | PK | Internal identifier |
+| organization_id | BIGINT UNSIGNED | No | FK | Owning organization |
 | name | VARCHAR(150) | No | INDEX | Customer name |
-| phone | VARCHAR(30) | Yes | INDEX | Phone number |
-| email | VARCHAR(150) | Yes |  | Email |
-| address | TEXT | Yes |  | Address |
-| notes | TEXT | Yes |  | Optional notes |
+| phone | VARCHAR(30) | Yes | INDEX | Phone |
+| email | VARCHAR(150) | Yes | | Email |
+| address | TEXT | Yes | | Address |
+| notes | TEXT | Yes | | Notes |
 | status | VARCHAR(20) | No | INDEX | Active / Inactive |
-| created_at | TIMESTAMP | Yes |  | Laravel timestamp |
-| updated_at | TIMESTAMP | Yes |  | Laravel timestamp |
+| created_at | TIMESTAMP | Yes | | Laravel timestamp |
+| updated_at | TIMESTAMP | Yes | | Laravel timestamp |
 
-## Rules
+A walk-in sale uses:
 
-- Customer is optional for ordinary walk-in sales.
-- Customers with transaction history should not be casually deleted.
+```text
+customer_id = NULL
+```
+
+Do not create a fake global Walk-in Customer row unless separately approved.
 
 ---
 
-# 18. Table: prescriptions
+# 22. Table: prescriptions
 
 ## Purpose
 
@@ -645,33 +836,32 @@ Stores pharmacy-facing prescription headers.
 
 ## Columns
 
-| Column | Type Direction | Null | Key | Notes |
+| Column | Type | Null | Key | Notes |
 |---|---|---:|---|---|
 | id | BIGINT UNSIGNED | No | PK | Internal identifier |
-| customer_id | BIGINT UNSIGNED | Yes | FK | Optional patient/customer |
-| created_by | BIGINT UNSIGNED | No | FK | User who recorded prescription |
-| prescription_reference | VARCHAR(80) | No | UNIQUE | System-generated |
-| prescriber_name | VARCHAR(150) | No |  | Prescriber |
+| organization_id | BIGINT UNSIGNED | No | FK | Owning organization |
+| branch_id | BIGINT UNSIGNED | No | FK | Prescription branch |
+| customer_id | BIGINT UNSIGNED | Yes | FK | Optional customer |
+| created_by | BIGINT UNSIGNED | No | FK | Recording user |
+| prescription_reference | VARCHAR(80) | No | UNIQUE with organization_id | System reference |
+| prescriber_name | VARCHAR(150) | No | | Prescriber |
 | prescription_date | DATE | No | INDEX | Prescription date |
 | status | VARCHAR(30) | No | INDEX | Pending / Processing / Dispensed / Cancelled |
-| notes | TEXT | Yes |  | General notes |
-| created_at | TIMESTAMP | Yes |  | Laravel timestamp |
-| updated_at | TIMESTAMP | Yes |  | Laravel timestamp |
-
-## Relationships
-
-- `customer_id` → `customers.id`
-- `created_by` → `users.id`
+| notes | TEXT | Yes | | Notes |
+| created_at | TIMESTAMP | Yes | | Laravel timestamp |
+| updated_at | TIMESTAMP | Yes | | Laravel timestamp |
 
 ## Rules
 
-- Customer may be nullable.
-- Prescription reference must be unique.
-- Final dispensed prescription records should not be casually deleted.
+- Prescription branch is fixed at creation.
+- Recording a prescription does not reduce stock.
+- Dispensing must use the approved sales/inventory engine.
+- Final dispensed records must not be casually deleted.
+- Prescription reference must be unique within the organization.
 
 ---
 
-# 19. Table: prescription_items
+# 23. Table: prescription_items
 
 ## Purpose
 
@@ -679,26 +869,23 @@ Stores medicine lines belonging to prescriptions.
 
 ## Columns
 
-| Column | Type Direction | Null | Key | Notes |
+| Column | Type | Null | Key | Notes |
 |---|---|---:|---|---|
 | id | BIGINT UNSIGNED | No | PK | Internal identifier |
 | prescription_id | BIGINT UNSIGNED | No | FK | Parent prescription |
 | medicine_id | BIGINT UNSIGNED | No | FK | Prescribed medicine |
-| quantity | INT UNSIGNED | No |  | Prescribed quantity |
-| dosage_instructions | VARCHAR(255) | Yes |  | Instructions |
-| duration | VARCHAR(100) | Yes |  | Human-readable duration |
-| notes | TEXT | Yes |  | Item notes |
-| created_at | TIMESTAMP | Yes |  | Laravel timestamp |
-| updated_at | TIMESTAMP | Yes |  | Laravel timestamp |
+| quantity | INT UNSIGNED | No | | Prescribed quantity |
+| dosage_instructions | VARCHAR(255) | Yes | | Instructions |
+| duration | VARCHAR(100) | Yes | | Duration |
+| notes | TEXT | Yes | | Item notes |
+| created_at | TIMESTAMP | Yes | | Laravel timestamp |
+| updated_at | TIMESTAMP | Yes | | Laravel timestamp |
 
-## Relationships
-
-- `prescription_id` → `prescriptions.id`
-- `medicine_id` → `medicines.id`
+Branch and organization ownership resolve through `prescription_id`.
 
 ---
 
-# 20. Table: sales
+# 24. Table: sales
 
 ## Purpose
 
@@ -706,309 +893,252 @@ Stores sale transaction headers.
 
 ## Columns
 
-| Column | Type Direction | Null | Key | Notes |
+| Column | Type | Null | Key | Notes |
 |---|---|---:|---|---|
 | id | BIGINT UNSIGNED | No | PK | Internal identifier |
-| customer_id | BIGINT UNSIGNED | Yes | FK | Nullable for walk-in sale |
-| user_id | BIGINT UNSIGNED | No | FK | Cashier/user processing sale |
-| prescription_id | BIGINT UNSIGNED | Yes | FK | Optional related prescription |
-| sale_reference | VARCHAR(80) | No | UNIQUE | System-generated |
-| sale_date | TIMESTAMP | No | INDEX | Sale date/time |
-| subtotal | DECIMAL(15,2) | No |  | Calculated |
-| discount_amount | DECIMAL(15,2) | No |  | Default 0 |
-| total_amount | DECIMAL(15,2) | No |  | Final total |
-| payment_method | VARCHAR(30) | No | INDEX | Cash / Mobile Money / approved methods |
-| amount_paid | DECIMAL(15,2) | No |  | Amount received |
-| change_amount | DECIMAL(15,2) | No |  | Change where applicable |
-| status | VARCHAR(30) | No | INDEX | Completed / Cancelled / Refunded |
-| notes | TEXT | Yes |  | Optional notes |
-| created_at | TIMESTAMP | Yes |  | Laravel timestamp |
-| updated_at | TIMESTAMP | Yes |  | Laravel timestamp |
-
-## Relationships
-
-- `customer_id` → `customers.id`
-- `user_id` → `users.id`
-- `prescription_id` → `prescriptions.id`
+| organization_id | BIGINT UNSIGNED | No | FK | Owning organization |
+| branch_id | BIGINT UNSIGNED | No | FK | Sale branch |
+| customer_id | BIGINT UNSIGNED | Yes | FK | Nullable for walk-in |
+| user_id | BIGINT UNSIGNED | No | FK | Processing user |
+| prescription_id | BIGINT UNSIGNED | Yes | FK | Optional prescription |
+| sale_reference | VARCHAR(80) | No | UNIQUE with organization_id | System reference |
+| sale_date | TIMESTAMP | No | INDEX | Sale time |
+| subtotal | DECIMAL(15,2) | No | | Calculated |
+| total_amount | DECIMAL(15,2) | No | | Final total (equals subtotal in the MVP) |
+| payment_method | VARCHAR(30) | No | INDEX | Approved payment method |
+| amount_paid | DECIMAL(15,2) | No | | Amount received |
+| change_amount | DECIMAL(15,2) | No | | Change |
+| status | VARCHAR(30) | No | INDEX | Completed / Cancelled |
+| notes | TEXT | Yes | | Notes |
+| created_at | TIMESTAMP | Yes | | Laravel timestamp |
+| updated_at | TIMESTAMP | Yes | | Laravel timestamp |
 
 ## Rules
 
-- Customer may be null.
-- Completed sales must contain at least one sale item.
-- Completed sales should not be edited as normal CRUD data.
+- Sale branch is fixed at creation.
+- Walk-in sales may have `customer_id = NULL`.
+- Completed sales require at least one sale item.
 - Sale completion must reduce stock atomically.
 - Expired or insufficient stock must block completion.
+- Historical sale values must not change when master data changes.
+- Completed sales are not ordinary editable CRUD records.
+- Discounts and refunds are not part of the MVP. The sales table intentionally has no discount column and no `Refunded` status.
 
 ---
 
-# 21. Table: sale_items
+# 25. Table: sale_items
 
 ## Purpose
 
-Stores individual medicines sold within a sale.
+Stores individual medicine lines within a sale.
 
 ## Columns
 
-| Column | Type Direction | Null | Key | Notes |
+| Column | Type | Null | Key | Notes |
 |---|---|---:|---|---|
 | id | BIGINT UNSIGNED | No | PK | Internal identifier |
 | sale_id | BIGINT UNSIGNED | No | FK | Parent sale |
 | medicine_id | BIGINT UNSIGNED | No | FK | Medicine |
-| medicine_batch_id | BIGINT UNSIGNED | Yes | FK | Batch used |
-| quantity | INT UNSIGNED | No |  | Quantity sold |
-| unit_price | DECIMAL(15,2) | No |  | Selling price snapshot |
-| line_total | DECIMAL(15,2) | No |  | quantity × price |
-| created_at | TIMESTAMP | Yes |  | Laravel timestamp |
-| updated_at | TIMESTAMP | Yes |  | Laravel timestamp |
+| quantity | INT UNSIGNED | No | | Total quantity sold for this medicine |
+| unit_price | DECIMAL(15,2) | No | | Selling price snapshot |
+| line_total | DECIMAL(15,2) | No | | Quantity × price |
+| created_at | TIMESTAMP | Yes | | Laravel timestamp |
+| updated_at | TIMESTAMP | Yes | | Laravel timestamp |
 
-## Relationships
+A sale item does **not** store a single batch ID because one sale line may consume multiple batches under FEFO.
 
-- `sale_id` → `sales.id`
-- `medicine_id` → `medicines.id`
-- `medicine_batch_id` → `medicine_batches.id`
-
-## Important Rule
-
-The sale item stores price at the time of sale.
-
-Future changes to `medicines.selling_price` must not alter historical sales.
+Historical selling price is stored in `unit_price`.
 
 ---
 
-# 22. Batch Allocation During Sales
-
-The MVP should be designed to support batch-aware stock reduction.
-
-Recommended inventory strategy:
-
-## FEFO Principle
-
-Prefer:
-
-**First Expiry, First Out**
-
-Meaning the system should sell from the earliest valid expiry batch first.
-
-Example:
-
-```text
-Medicine: Panadol 500mg
-
-Batch A
-Expiry: 2026-12-31
-Quantity: 20
-
-Batch B
-Expiry: 2027-05-31
-Quantity: 50
-```
-
-A sale should normally consume Batch A before Batch B.
-
-## Implementation Direction
-
-The later Laravel backend may:
-
-- allocate quantities across one or more batches;
-- create multiple sale-item batch allocations if required.
-
-### Important Design Consideration
-
-If one sale line can consume stock from several batches, a more normalized future design would introduce:
-
-`sale_item_batches`
-
-For MVP simplicity, one of two approaches may be chosen during backend design:
-
-### Option A — Split Sale Items by Batch
-
-Create multiple `sale_items` rows for the same medicine when more than one batch is needed.
-
-### Option B — Add `sale_item_batches`
-
-Use:
-
-```text
-sale_items
-  └── sale_item_batches
-       └── medicine_batches
-```
-
-**Recommended long-term design: Option B.**
-
-If implementation complexity must remain minimal for Version 1, Option A is acceptable.
-
-The final choice should be frozen before Laravel migrations are generated.
-
----
-
-# 23. Recommended Optional Table: sale_item_batches
-
-## Status
-
-**Recommended for cleaner inventory traceability, but may be omitted from the simplest MVP implementation.**
+# 26. Table: sale_item_batches
 
 ## Purpose
 
-Maps sale item quantities to actual medicine batches.
+Maps a sale item to the actual medicine batches consumed.
+
+This table is **required**, not optional, for the approved Laravel implementation.
 
 ## Columns
 
-| Column | Type Direction | Null | Key | Notes |
+| Column | Type | Null | Key | Notes |
 |---|---|---:|---|---|
 | id | BIGINT UNSIGNED | No | PK | Internal identifier |
 | sale_item_id | BIGINT UNSIGNED | No | FK | Sale item |
-| medicine_batch_id | BIGINT UNSIGNED | No | FK | Batch consumed |
-| quantity | INT UNSIGNED | No |  | Quantity taken from batch |
-| created_at | TIMESTAMP | Yes |  | Laravel timestamp |
-| updated_at | TIMESTAMP | Yes |  | Laravel timestamp |
-
-## Recommended Decision
-
-If the Laravel implementation will automatically enforce FEFO across multiple batches, include this table.
-
-This provides cleaner traceability than storing a single `medicine_batch_id` directly on `sale_items`.
-
----
-
-# 24. Table: receipts
-
-## Purpose
-
-Stores receipt identity and printable receipt metadata.
-
-## Columns
-
-| Column | Type Direction | Null | Key | Notes |
-|---|---|---:|---|---|
-| id | BIGINT UNSIGNED | No | PK | Internal identifier |
-| sale_id | BIGINT UNSIGNED | No | FK UNIQUE | One receipt per sale in MVP |
-| receipt_number | VARCHAR(80) | No | UNIQUE | Human-readable receipt number |
-| issued_by | BIGINT UNSIGNED | No | FK | User |
-| issued_at | TIMESTAMP | No | INDEX | Receipt time |
-| created_at | TIMESTAMP | Yes |  | Laravel timestamp |
-| updated_at | TIMESTAMP | Yes |  | Laravel timestamp |
-
-## Relationships
-
-- `sale_id` → `sales.id`
-- `issued_by` → `users.id`
-
-## Design Note
-
-Receipt line content should normally be derived from the associated sale and sale items.
-
-Avoid duplicating all sale details into the receipt table unless legally or technically necessary.
-
----
-
-# 25. Table: system_settings
-
-## Purpose
-
-Stores basic configurable pharmacy information.
-
-## Recommended MVP Design
-
-A single settings record is sufficient for the single-organization MVP.
-
-## Columns
-
-| Column | Type Direction | Null | Key | Notes |
-|---|---|---:|---|---|
-| id | BIGINT UNSIGNED | No | PK | Internal identifier |
-| pharmacy_name | VARCHAR(180) | No |  | Business name |
-| logo_path | VARCHAR(255) | Yes |  | Logo |
-| phone | VARCHAR(30) | Yes |  | Contact phone |
-| email | VARCHAR(150) | Yes |  | Contact email |
-| address | TEXT | Yes |  | Address |
-| currency_code | VARCHAR(10) | No |  | UGX |
-| receipt_header | TEXT | Yes |  | Optional header |
-| receipt_footer | TEXT | Yes |  | Optional footer |
-| default_low_stock_threshold | INT UNSIGNED | Yes |  | Optional global fallback |
-| expiry_warning_days | INT UNSIGNED | No |  | e.g. 90 |
-| created_at | TIMESTAMP | Yes |  | Laravel timestamp |
-| updated_at | TIMESTAMP | Yes |  | Laravel timestamp |
+| medicine_batch_id | BIGINT UNSIGNED | No | FK | Consumed batch |
+| quantity | INT UNSIGNED | No | | Quantity taken from batch |
+| created_at | TIMESTAMP | Yes | | Laravel timestamp |
+| updated_at | TIMESTAMP | Yes | | Laravel timestamp |
 
 ## Rules
 
-- MVP expects one active settings record.
-- Medicine-specific `reorder_level` overrides any generic default.
+One sale item may have multiple batch allocations:
+
+```text
+Sale Item
+├── Batch A → 5
+├── Batch B → 3
+└── Batch C → 2
+```
+
+The sum of allocation quantities must equal the sale item's quantity.
+
+FEFO allocation must occur server-side.
+
+The backend must:
+
+1. identify eligible batches;
+2. exclude expired/blocked batches;
+3. order by earliest expiry;
+4. lock relevant rows during checkout;
+5. allocate required quantities;
+6. reduce batch balances;
+7. create stock movements.
 
 ---
 
-# 26. Recommended Status Values
+# 27. Table: receipts
 
-Statuses should be controlled consistently.
+## Purpose
+
+Stores receipt identity and historical receipt metadata.
+
+## Columns
+
+| Column | Type | Null | Key | Notes |
+|---|---|---:|---|---|
+| id | BIGINT UNSIGNED | No | PK | Internal identifier |
+| organization_id | BIGINT UNSIGNED | No | FK | Owning organization |
+| branch_id | BIGINT UNSIGNED | No | FK | Historical receipt branch |
+| sale_id | BIGINT UNSIGNED | No | FK UNIQUE | One receipt per sale in MVP |
+| receipt_number | VARCHAR(80) | No | UNIQUE with organization_id | Receipt reference |
+| issued_by | BIGINT UNSIGNED | No | FK | Issuing user |
+| issued_at | TIMESTAMP | No | INDEX | Receipt time |
+| created_at | TIMESTAMP | Yes | | Laravel timestamp |
+| updated_at | TIMESTAMP | Yes | | Laravel timestamp |
+
+## Rules
+
+- Receipt organization and branch must match the sale at creation.
+- Historical receipt branch must not change when users switch branches.
+- Receipt content should normally be derived from the linked sale and sale items.
+- Receipt records must remain available historically.
+
+---
+
+# 28. Table: system_settings
+
+## Purpose
+
+Stores organization-level pharmacy configuration and branding.
+
+## Columns
+
+| Column | Type | Null | Key | Notes |
+|---|---|---:|---|---|
+| id | BIGINT UNSIGNED | No | PK | Internal identifier |
+| organization_id | BIGINT UNSIGNED | No | FK UNIQUE | Owning organization |
+| pharmacy_name | VARCHAR(180) | No | | Display/business name |
+| logo_path | VARCHAR(255) | Yes | | Logo |
+| phone | VARCHAR(30) | Yes | | Contact phone |
+| email | VARCHAR(150) | Yes | | Contact email |
+| address | TEXT | Yes | | Address |
+| currency_code | VARCHAR(10) | No | | UGX |
+| receipt_header | TEXT | Yes | | Optional |
+| receipt_footer | TEXT | Yes | | Optional |
+| default_low_stock_threshold | INT UNSIGNED | Yes | | Global fallback |
+| expiry_warning_days | INT UNSIGNED | No | | Warning period |
+| created_at | TIMESTAMP | Yes | | Laravel timestamp |
+| updated_at | TIMESTAMP | Yes | | Laravel timestamp |
+
+## Rules
+
+- One active settings record per organization.
+- Branding is organization-wide unless a later approved branch-branding requirement is introduced.
+- Current settings changes must not rewrite historical transaction ownership.
+
+---
+
+# 29. Status Values
 
 ## users.status
 
-- Active
-- Inactive
+```text
+Active
+Inactive
+```
+
+## branches.status
+
+```text
+Active
+Inactive
+```
 
 ## medicine_categories.status
 
-- Active
-- Inactive
+```text
+Active
+Inactive
+```
 
 ## medicines.status
 
-- Active
-- Inactive
+```text
+Active
+Inactive
+```
 
 ## suppliers.status
 
-- Active
-- Inactive
+```text
+Active
+Inactive
+```
 
-## medicine_batches.status
+## Medicine batch state (derived, not stored)
 
-Suggested:
+The MVP does not store a batch status. Batch state is computed:
 
-- Active
-- Depleted
-- Expired
+```text
+quantity_remaining = 0   → Depleted
+expiry_date < today      → Expired
+otherwise                → Available
+```
 
-Optional later:
-
-- Quarantined
+A blocked/quarantined state is a possible future addition and requires a formally approved change.
 
 ## purchases.status
 
-- Draft
-- Received
-- Cancelled
+```text
+Draft
+Received
+Cancelled
+```
 
 ## prescriptions.status
 
-- Pending
-- Processing
-- Dispensed
-- Cancelled
+```text
+Pending
+Processing
+Dispensed
+Cancelled
+```
 
 ## sales.status
 
-- Completed
-- Cancelled
-- Refunded
+```text
+Completed
+Cancelled
+```
+
+Refunds are deferred beyond the MVP.
 
 ---
 
-# 27. Derived Status Rules
-
-Some UI statuses should not necessarily be stored directly.
+# 30. Derived Status Rules
 
 ## Stock Status
-
-Derived from:
-
-```text
-current_stock
-vs
-reorder_level
-```
-
-Rules:
 
 ```text
 current_stock = 0
@@ -1022,76 +1152,377 @@ current_stock > reorder_level
 → In Stock
 ```
 
----
-
 ## Expiry Status
-
-Derived from:
-
-- current date;
-- `medicine_batches.expiry_date`;
-- `system_settings.expiry_warning_days`.
-
-Example:
 
 ```text
 expiry_date < today
 → Expired
 
-expiry_date between today and warning threshold
+expiry_date >= today
+AND expiry_date <= today + warning_days
 → Expiring Soon
 
-expiry_date beyond warning threshold
+expiry_date > today + warning_days
 → Safe
 ```
 
-Do not unnecessarily store these derived labels.
+`today` is the current date in the application timezone, configured as `Africa/Kampala`. A batch whose `expiry_date` is today is still saleable through the end of that day. For products whose packaging shows only month and year, record the last day of that month.
+
+Do not unnecessarily store derived labels.
 
 ---
 
-# 28. Reference Number Strategy
+# 31. Saleable Stock Logic
 
-The system should generate readable references.
+A batch is saleable only when:
+
+- its medicine is Active;
+- quantity remaining is greater than zero;
+- it is not expired (`expiry_date >= today`);
+- it is not otherwise blocked (no blocking mechanism exists in the MVP);
+- its organization matches the current organization;
+- its branch matches the current operational branch.
+
+Saleable medicine quantity is the sum of saleable batch quantities for the current branch.
+
+---
+
+# 32. FEFO Allocation Rule
+
+The system must use:
+
+**First Expiry, First Out (FEFO)**
+
+Example:
+
+```text
+Panadol 500mg
+
+Batch A
+Expiry: 2026-12-31
+Quantity: 20
+
+Batch B
+Expiry: 2027-05-31
+Quantity: 50
+```
+
+A sale requiring 25 units should allocate:
+
+```text
+Batch A → 20
+Batch B → 5
+```
+
+The allocation must never cross branches.
+
+The backend must perform FEFO allocation, not trust a batch choice supplied by the browser.
+
+The expiry filter (`expiry_date >= today`) must be applied inside the locked checkout query, not only when the cart is built. A batch that expires while a sale is in progress must therefore be excluded at completion time.
+
+---
+
+# 33. Purchase Receiving Flow
+
+The approved receiving flow is:
+
+```text
+Supplier
+   ↓
+Purchase
+   ↓
+Purchase Items
+   ↓
+Receive
+   ↓
+Medicine Batch
+   ↓
+PURCHASE_RECEIPT / IN Stock Movement
+   ↓
+Current Stock Increases
+```
+
+Rules:
+
+- receiving must be transactional;
+- duplicate receiving must be blocked;
+- purchase branch determines batch branch;
+- purchase branch determines movement branch;
+- active branch switching must not redirect an existing purchase.
+
+---
+
+# 34. Sale Completion Flow
+
+The approved sale flow is:
+
+```text
+Customer (optional)
+   ↓
+Sale
+   ↓
+Sale Item
+   ↓
+FEFO Batch Allocation
+   ↓
+Medicine Batch quantity decreases
+   ↓
+SALE / OUT Stock Movement
+   ↓
+Receipt
+```
+
+Sale completion must be atomic.
+
+---
+
+# 35. Prescription Flow
+
+Prescription creation:
+
+```text
+Customer
+   ↓
+Prescription
+   ↓
+Prescription Items
+   ↓
+Medicine
+```
+
+Prescription creation alone does **not** reduce stock.
+
+Dispensing:
+
+```text
+Prescription
+   ↓
+Dispensing
+   ↓
+Sales / Inventory Engine
+   ↓
+FEFO
+   ↓
+Stock Reduction
+```
+
+The dispensing workflow must prevent duplicate stock reduction.
+
+---
+
+# 36. Transaction Integrity Requirements
+
+Critical backend workflows must use database transactions.
+
+## 36.1 Purchase Receiving
+
+One transaction should include:
+
+1. validate purchase;
+2. verify receiving eligibility;
+3. create medicine batch records;
+4. update received quantities;
+5. create stock movements;
+6. record receiving user;
+7. mark purchase received;
+8. commit.
+
+If any step fails:
+
+```text
+ROLLBACK
+```
+
+## 36.2 Sale Checkout
+
+One transaction should include:
+
+1. validate cart;
+2. verify organization;
+3. verify branch;
+4. verify medicine availability;
+5. identify eligible batches;
+6. lock required batch rows;
+7. perform FEFO allocation;
+8. create sale;
+9. create sale items;
+10. create sale-item batch allocations;
+11. reduce batch quantities;
+12. create stock movements;
+13. create receipt;
+14. update prescription status where applicable;
+15. commit.
+
+If any step fails:
+
+```text
+ROLLBACK
+```
+
+## 36.3 Stock Adjustment
+
+Stock adjustments must use approved adjustment workflows and transactions.
+
+There must be no direct editing of batch quantity through ordinary CRUD.
+
+---
+
+# 37. Concurrency Protection
+
+During sale completion, the backend must prevent two users from consuming the same remaining stock simultaneously.
+
+Recommended Laravel/database strategy:
+
+```text
+DB transaction
++
+row locking
++
+lockForUpdate()
++
+recheck stock inside transaction
+```
+
+This is especially important for POS checkout.
+
+---
+
+# 38. Organization and Branch Isolation
+
+Every tenant-owned query must be scoped to the authenticated organization.
+
+Examples:
+
+```text
+medicines
+WHERE organization_id = current organization
+```
+
+```text
+suppliers
+WHERE organization_id = current organization
+```
+
+Branch operational queries must additionally use:
+
+```text
+branch_id = current operational branch
+```
+
+Examples:
+
+- current stock;
+- batches;
+- purchases;
+- sales;
+- receipts;
+- prescriptions;
+- stock movements.
+
+The backend must never trust a browser-supplied organization or branch ID without server-side verification.
+
+---
+
+# 39. Branch Switching Rules
+
+Administrator:
+
+```text
+May switch among active branches
+within the current organization.
+```
+
+Pharmacist:
+
+```text
+Assigned branch only.
+```
+
+Cashier:
+
+```text
+Assigned branch only.
+```
+
+`All Branches`:
+
+```text
+Reporting/filter scope only.
+```
+
+It must never be represented as:
+
+```text
+branch_id = "all"
+```
+
+Historical transactions retain their original branch.
+
+---
+
+# 40. Historical Immutability Rules
+
+## Medicine price changes
+
+Changing `medicines.selling_price` must not change historical `sale_items.unit_price`.
+
+## User reassignment
+
+Changing a user's role or branch affects future permissions only.
+
+Historical records continue to reference the original user.
+
+## Branch switching
+
+Changing the active branch does not modify old purchases, sales, prescriptions, receipts or stock movements.
+
+## Supplier deactivation
+
+Old purchases remain linked to the historical supplier.
+
+## Organization branding
+
+Changing current branding must not rewrite transaction ownership.
+
+---
+
+# 41. Reference Number Strategy
 
 Suggested formats:
 
-## Purchase
+```text
+Purchase      PUR-2026-000001
+Sale          SAL-2026-000001
+Receipt       RCP-2026-000001
+Prescription  PRE-2026-000001
+Adjustment    ADJ-2026-000001
+```
 
-`PUR-2026-000001`
+Approved decisions:
 
-## Sale
-
-`SAL-2026-000001`
-
-## Receipt
-
-`RCP-2026-000001`
-
-## Prescription
-
-`PRE-2026-000001`
-
-## Stock Adjustment
-
-`ADJ-2026-000001`
-
-The exact sequence implementation will be decided during Laravel backend work.
-
-References must be unique.
+- References are unique **within an organization**: the unique index is composite, for example `(organization_id, sale_reference)`. This keeps the MVP correct with one organization and prevents collisions when more organizations are added later.
+- The sequence runs per organization, per reference type, per calendar year. The year is part of the reference.
+- References are generated server-side inside the same transaction that creates the record and must be safe under concurrent requests (for example by serializing on a lock and/or retrying on a unique-violation).
+- No separate counter table is part of the MVP. Adding one requires a formal change to this document.
+- Browser-submitted references must never be trusted.
 
 ---
 
-# 29. Monetary Data Rules
+# 42. Monetary Data Rules
 
-The primary currency is UGX.
+Primary currency:
 
-Recommended database type:
+```text
+UGX
+```
 
-`DECIMAL(15,2)`
+Recommended type:
 
-Use fixed decimal types rather than floating-point fields.
+```text
+DECIMAL(15,2)
+```
 
-Applies to:
+Use fixed decimals rather than floating-point fields for:
 
 - medicine selling price;
 - purchase unit cost;
@@ -1103,500 +1534,193 @@ Applies to:
 
 ---
 
-# 30. Date and Time Rules
+# 43. Date and Time Rules
 
-Use proper date types.
+Use proper database date/time types.
 
 Examples:
 
-- `purchase_date` → DATE
-- `expiry_date` → DATE
-- `sale_date` → TIMESTAMP/DATETIME
-- `received_at` → TIMESTAMP
-- `occurred_at` → TIMESTAMP
+```text
+purchase_date     → DATE
+expiry_date       → DATE
+sale_date         → TIMESTAMP
+received_at       → TIMESTAMP
+occurred_at       → TIMESTAMP
+```
 
 Do not store dates as arbitrary strings.
 
+The application timezone is `Africa/Kampala`. Store timestamps consistently, and compute date-based rules such as expiry against the current date in that timezone. The MVP has no timezone column in `system_settings`.
+
 ---
 
-# 31. Deletion and Foreign-Key Strategy
+# 44. Deletion and Foreign-Key Strategy
 
-Recommended direction:
-
-## Restrict Delete
-
-Use restrictive behavior for historical records.
+Prefer restrictive foreign-key behavior for historical records.
 
 Examples:
 
 - medicines referenced by sale items;
 - suppliers referenced by purchases;
 - users referenced by sales;
-- purchases referenced by stock batches.
+- purchases referenced by batches;
+- batches referenced by sale-item allocations.
 
-## Nullable Foreign Keys
+Use `SET NULL` only where losing the active reference is acceptable and historical integrity is preserved.
 
-Use `SET NULL` only where losing the active reference is acceptable but historical data must remain.
-
-Example candidate:
-
-- `customers` on old sales if customer deletion is ever permitted.
-
-However, deactivation is preferred over deleting customers.
+Deactivation is preferred over destructive deletion for operational master data.
 
 ---
 
-# 32. Soft Delete Strategy
+# 45. Soft Delete Strategy
 
-Soft deletes should not be applied to every table automatically.
+Soft deletes should not automatically be applied to every table.
 
-Potential candidates:
+For MVP, status-based deactivation is preferred for:
 
 - medicines;
 - suppliers;
 - customers;
-- users.
+- users;
+- branches;
+- categories.
 
-However, simple `status`-based deactivation may be enough for MVP.
-
-Recommended MVP direction:
-
-**Prefer status fields and avoid unnecessary soft-delete complexity until backend implementation confirms the need.**
+Transaction records should remain historically available.
 
 ---
 
-# 33. Indexing Strategy
+# 46. Indexing Strategy
 
-Indexes should support common searches and filters.
+Indexes should support common searches, joins and scope filters.
 
-Recommended indexed columns include:
+Important indexes include:
+
+## Organization/branch ownership
+
+```text
+organization_id
+branch_id
+organization_id + branch_id
+```
+
+where appropriate.
 
 ## medicines
 
-- name
-- generic_name
-- status
-- medicine_category_id
+```text
+organization_id
+medicine_category_id
+name
+generic_name
+status
+```
 
 ## medicine_batches
 
-- medicine_id
-- batch_number
-- expiry_date
-- status
+```text
+organization_id
+branch_id
+medicine_id
+batch_number
+expiry_date
+quantity_remaining
+```
 
 ## purchases
 
-- purchase_reference
-- supplier_id
-- purchase_date
-- status
+```text
+organization_id
+branch_id
+supplier_id
+purchase_reference
+purchase_date
+status
+```
 
 ## sales
 
-- sale_reference
-- customer_id
-- user_id
-- sale_date
-- payment_method
-- status
+```text
+organization_id
+branch_id
+sale_reference
+customer_id
+user_id
+sale_date
+payment_method
+status
+```
 
 ## stock_movements
 
-- medicine_id
-- medicine_batch_id
-- movement_type
-- occurred_at
-- reference_number
+```text
+organization_id
+branch_id
+medicine_id
+medicine_batch_id
+movement_type
+occurred_at
+reference_number
+```
 
 ## prescriptions
 
-- prescription_reference
-- customer_id
-- prescription_date
-- status
+```text
+organization_id
+branch_id
+prescription_reference
+customer_id
+prescription_date
+status
+```
 
-Indexes should be finalized based on actual query patterns.
-
----
-
-# 34. Unique Constraints
-
-Recommended unique fields:
-
-- `roles.name`
-- `roles.code`
-- `users.email`
-- `users.username` if used
-- `medicine_categories.name`
-- `purchases.purchase_reference`
-- `prescriptions.prescription_reference`
-- `sales.sale_reference`
-- `receipts.receipt_number`
-- `receipts.sale_id`
-
-Potential composite uniqueness for medicine batches should be confirmed before enforcement.
+Finalize indexes against actual Laravel query patterns.
 
 ---
 
-# 35. Transaction Integrity Requirements
+# 47. Unique Constraints
 
-Critical backend operations must use database transactions.
-
-## Stock Receiving Transaction
-
-A single database transaction should include:
-
-1. validate purchase;
-2. create/update medicine batch;
-3. update quantity remaining;
-4. update purchase item received quantity;
-5. mark purchase received where appropriate;
-6. create stock movement;
-7. record receiving user;
-8. commit.
-
-If any step fails:
-
-**rollback all steps.**
-
----
-
-## Sale Completion Transaction
-
-A single database transaction should include:
-
-1. validate cart;
-2. verify stock availability;
-3. verify non-expired stock;
-4. create sale;
-5. create sale items;
-6. allocate sale quantities to batches;
-7. reduce batch quantities;
-8. create stock movements;
-9. create receipt;
-10. update prescription status if applicable;
-11. commit.
-
-If any step fails:
-
-**rollback all steps.**
-
-This rule is critical to preventing inventory inconsistency.
-
----
-
-# 36. Stock Receiving Relationship Flow
+Recommended unique fields include:
 
 ```text
-Supplier
-   ↓
-Purchase
-   ↓
-Purchase Item
-   ↓
-Stock Receiving
-   ↓
-Medicine Batch
-   ↓
-Stock Movement (IN)
-   ↓
-Current Stock increases
+roles.name
+roles.code
+users.email
+users.username (if used)
+medicine_categories.organization_id + name
+branches.organization_id + code
+organizations.slug
+purchases.organization_id + purchase_reference
+prescriptions.organization_id + prescription_reference
+sales.organization_id + sale_reference
+receipts.organization_id + receipt_number
+receipts.sale_id
+system_settings.organization_id
 ```
 
----
+Medicine batch uniqueness should be confirmed against real supplier data before enforcing a strict composite constraint.
 
-# 37. Sale Relationship Flow
+A reasonable candidate is:
 
 ```text
-Customer (optional)
-   ↓
-Sale
-   ↓
-Sale Item
-   ↓
-Batch Allocation
-   ↓
-Medicine Batch quantity decreases
-   ↓
-Stock Movement (OUT)
-   ↓
-Receipt
+organization_id
++
+branch_id
++
+medicine_id
++
+batch_number
++
+expiry_date
 ```
 
 ---
 
-# 38. Prescription Relationship Flow
+# 48. Data That Should Be Calculated
 
-```text
-Customer
-   ↓
-Prescription
-   ↓
-Prescription Item
-   ↓
-Medicine
-   ↓
-Optional Sale
-```
-
----
-
-# 39. Low Stock Query Logic
-
-Conceptually:
-
-```sql
-SUM(active_batch.quantity_remaining)
-<= medicines.reorder_level
-```
-
-Only appropriate inventory quantities should be included.
-
-Expired batches should not count as normal saleable stock.
-
----
-
-# 40. Expiry Alert Query Logic
-
-Conceptually:
-
-```text
-Expired:
-expiry_date < current_date
-
-Expiring Soon:
-expiry_date >= current_date
-AND
-expiry_date <= current_date + expiry_warning_days
-```
-
-The warning threshold should come from `system_settings`.
-
----
-
-# 41. Saleable Stock Logic
-
-A batch is saleable only when:
-
-- medicine is Active;
-- batch quantity remaining > 0;
-- batch is not expired;
-- batch is not otherwise blocked.
-
-Saleable medicine quantity is the sum of saleable batch quantities.
-
----
-
-# 42. Reporting Data Sources
-
-## Sales Report
-
-Primary tables:
-
-- `sales`
-- `sale_items`
-- `users`
-- `customers`
-
-## Stock Report
-
-Primary tables:
-
-- `medicines`
-- `medicine_batches`
-- `medicine_categories`
-
-## Low Stock Report
-
-Primary tables:
-
-- `medicines`
-- `medicine_batches`
-
-## Expiry Report
-
-Primary tables:
-
-- `medicine_batches`
-- `medicines`
-- `medicine_categories`
-
-## Purchase Report
-
-Primary tables:
-
-- `purchases`
-- `purchase_items`
-- `suppliers`
-
-## Stock Movement Report
-
-Primary tables:
-
-- `stock_movements`
-- `medicines`
-- `medicine_batches`
-- `users`
-
----
-
-# 43. UI-to-Database Mapping
-
-This section prevents UI fields from drifting away from the data model.
-
-## Medicine Form
-
-UI Field → Database
-
-- Medicine Name → `medicines.name`
-- Generic Name → `medicines.generic_name`
-- Category → `medicines.medicine_category_id`
-- Dosage Form → `medicines.dosage_form`
-- Strength → `medicines.strength`
-- Unit → `medicines.unit`
-- Selling Price → `medicines.selling_price`
-- Reorder Level → `medicines.reorder_level`
-- Description → `medicines.description`
-- Status → `medicines.status`
-
-Not editable here:
-
-- Current Stock
-- Batch Number
-- Expiry Date
-- Purchase Cost
-
----
-
-# 44. Purchase Form Mapping
-
-## Purchase Header
-
-- Supplier → `purchases.supplier_id`
-- Purchase Date → `purchases.purchase_date`
-- Supplier Invoice → `purchases.supplier_invoice_number`
-- Notes → `purchases.notes`
-
-## Purchase Item
-
-- Medicine → `purchase_items.medicine_id`
-- Quantity → `purchase_items.quantity_ordered`
-- Unit Cost → `purchase_items.unit_cost`
-- Batch Number → `purchase_items.batch_number`
-- Expiry Date → `purchase_items.expiry_date`
-- Manufacture Date → `purchase_items.manufacture_date`
-
-Calculated:
-
-- Line Total
-- Purchase Subtotal
-- Total Amount
-
----
-
-# 45. POS Form Mapping
-
-## Sale Header
-
-- Customer → `sales.customer_id`
-- Payment Method → `sales.payment_method`
-- Prescription → `sales.prescription_id`
-- Notes → `sales.notes`
-
-## Cart Item
-
-- Medicine → `sale_items.medicine_id`
-- Quantity → `sale_items.quantity`
-- Unit Price → `sale_items.unit_price`
-- Line Total → `sale_items.line_total`
-
-Calculated:
-
-- Subtotal
-- Discount
-- Total
-- Change
-
-The backend determines actual batch allocation.
-
----
-
-# 46. Prescription Form Mapping
-
-## Header
-
-- Customer → `prescriptions.customer_id`
-- Prescriber → `prescriptions.prescriber_name`
-- Prescription Date → `prescriptions.prescription_date`
-- Notes → `prescriptions.notes`
-
-## Items
-
-- Medicine → `prescription_items.medicine_id`
-- Quantity → `prescription_items.quantity`
-- Dosage → `prescription_items.dosage_instructions`
-- Duration → `prescription_items.duration`
-- Notes → `prescription_items.notes`
-
----
-
-# 47. Customer Form Mapping
-
-- Name → `customers.name`
-- Phone → `customers.phone`
-- Email → `customers.email`
-- Address → `customers.address`
-- Notes → `customers.notes`
-- Status → `customers.status`
-
----
-
-# 48. Supplier Form Mapping
-
-- Supplier Name → `suppliers.name`
-- Contact Person → `suppliers.contact_person`
-- Phone → `suppliers.phone`
-- Email → `suppliers.email`
-- Address → `suppliers.address`
-- Notes → `suppliers.notes`
-- Status → `suppliers.status`
-
----
-
-# 49. User Form Mapping
-
-- Name → `users.name`
-- Email → `users.email`
-- Phone → `users.phone`
-- Username → `users.username`
-- Role → `users.role_id`
-- Password → `users.password`
-- Profile Image → `users.profile_image`
-- Status → `users.status`
-
----
-
-# 50. Settings Form Mapping
-
-- Pharmacy Name → `system_settings.pharmacy_name`
-- Logo → `system_settings.logo_path`
-- Phone → `system_settings.phone`
-- Email → `system_settings.email`
-- Address → `system_settings.address`
-- Currency → `system_settings.currency_code`
-- Receipt Header → `system_settings.receipt_header`
-- Receipt Footer → `system_settings.receipt_footer`
-- Low Stock Default → `system_settings.default_low_stock_threshold`
-- Expiry Warning Days → `system_settings.expiry_warning_days`
-
----
-
-# 51. Data That Must Be Calculated Instead of Manually Stored
-
-The following should generally be calculated:
+The following should generally be derived:
 
 - current total medicine stock;
+- saleable stock;
 - stock status;
 - expiry status;
 - days until expiry;
@@ -1608,501 +1732,787 @@ The following should generally be calculated:
 - sale grand total;
 - change amount where appropriate;
 - customer purchase count;
-- recent activity metrics.
+- dashboard activity metrics.
 
 This reduces inconsistent duplicate data.
 
 ---
 
-# 52. Snapshot Data Principle
+# 49. Snapshot Data Principle
 
-Some values should deliberately be copied into transaction records to preserve history.
+Some values should intentionally be copied into transactions to preserve history.
 
 Examples:
 
 ## Sale Item Unit Price
 
-Must remain:
+```text
+sale_items.unit_price
+```
 
-`unit_price`
-
-even if the medicine's current selling price later changes.
+must remain unchanged even when the current medicine selling price changes.
 
 ## Purchase Item Unit Cost
 
-Must remain:
+```text
+purchase_items.unit_cost
+```
 
-`unit_cost`
+must remain unchanged even when future batches have different costs.
 
-even if future batches have different costs.
-
-This is intentional historical duplication.
+This historical duplication is intentional.
 
 ---
 
-# 53. Recommended Laravel Model Relationships
+# 50. UI-to-Database Mapping
 
-Conceptual Eloquent relationships:
+The database must remain aligned with the frozen frontend.
 
-## Role
+## Medicine Form
 
-- hasMany Users
+```text
+Medicine Name     → medicines.name
+Generic Name      → medicines.generic_name
+Category          → medicines.medicine_category_id
+Dosage Form       → medicines.dosage_form
+Strength          → medicines.strength
+Unit              → medicines.unit
+Selling Price     → medicines.selling_price
+Reorder Level     → medicines.reorder_level
+Description       → medicines.description
+Status            → medicines.status
+```
 
-## User
+Not editable as medicine master fields:
 
-- belongsTo Role
-- hasMany Sales
-- hasMany CreatedPurchases
-- hasMany ReceivedPurchases
-- hasMany StockMovements
-- hasMany Prescriptions
+```text
+Current Stock
+Batch Number
+Expiry Date
+Purchase Cost
+```
 
-## MedicineCategory
+## Purchase Form
 
-- hasMany Medicines
+```text
+Supplier          → purchases.supplier_id
+Purchase Date     → purchases.purchase_date
+Supplier Invoice  → purchases.supplier_invoice_number
+Notes             → purchases.notes
+```
 
-## Medicine
+Purchase item:
 
-- belongsTo MedicineCategory
-- hasMany PurchaseItems
-- hasMany MedicineBatches
-- hasMany SaleItems
-- hasMany PrescriptionItems
-- hasMany StockMovements
+```text
+Medicine          → purchase_items.medicine_id
+Quantity          → purchase_items.quantity_ordered
+Unit Cost         → purchase_items.unit_cost
+Batch Number      → purchase_items.batch_number
+Expiry Date       → purchase_items.expiry_date
+Manufacture Date  → purchase_items.manufacture_date
+```
 
-## Supplier
+## POS
 
-- hasMany Purchases
-- hasMany MedicineBatches
+```text
+Customer          → sales.customer_id
+Payment Method    → sales.payment_method
+Prescription      → sales.prescription_id
+Notes             → sales.notes
+```
 
-## Purchase
+Sale item:
 
-- belongsTo Supplier
-- belongsTo CreatedBy User
-- belongsTo ReceivedBy User
-- hasMany PurchaseItems
+```text
+Medicine          → sale_items.medicine_id
+Quantity          → sale_items.quantity
+Unit Price        → sale_items.unit_price
+Line Total        → sale_items.line_total
+```
 
-## PurchaseItem
-
-- belongsTo Purchase
-- belongsTo Medicine
-- hasOne or hasMany MedicineBatch depending on receiving policy
-
-## MedicineBatch
-
-- belongsTo Medicine
-- belongsTo PurchaseItem
-- belongsTo Supplier
-- hasMany StockMovements
-
-## Customer
-
-- hasMany Sales
-- hasMany Prescriptions
+The backend determines actual batch allocation.
 
 ## Prescription
 
-- belongsTo Customer
-- belongsTo CreatedBy User
-- hasMany PrescriptionItems
-- mayHaveOne/Many Sales depending on future rules
+```text
+Customer          → prescriptions.customer_id
+Prescriber        → prescriptions.prescriber_name
+Prescription Date → prescriptions.prescription_date
+Notes             → prescriptions.notes
+```
+
+Items:
+
+```text
+Medicine          → prescription_items.medicine_id
+Quantity          → prescription_items.quantity
+Dosage            → prescription_items.dosage_instructions
+Duration          → prescription_items.duration
+Notes             → prescription_items.notes
+```
+
+---
+
+# 51. Recommended Eloquent Relationships
+
+## Organization
+
+```text
+hasMany Branches
+hasMany Users
+hasMany MedicineCategories
+hasMany Medicines
+hasMany Suppliers
+hasMany Customers
+hasMany Purchases
+hasMany MedicineBatches
+hasMany StockMovements
+hasMany Prescriptions
+hasMany Sales
+hasOne SystemSetting
+```
+
+## Branch
+
+```text
+belongsTo Organization
+hasMany Users
+hasMany Purchases
+hasMany MedicineBatches
+hasMany StockMovements
+hasMany Prescriptions
+hasMany Sales
+hasMany Receipts
+```
+
+## User
+
+```text
+belongsTo Organization
+belongsTo Branch
+belongsTo Role
+hasMany Sales
+hasMany CreatedPurchases
+hasMany ReceivedPurchases
+hasMany StockMovements
+hasMany Prescriptions
+hasMany Receipts
+```
+
+## MedicineCategory
+
+```text
+belongsTo Organization
+hasMany Medicines
+```
+
+## Medicine
+
+```text
+belongsTo Organization
+belongsTo MedicineCategory
+hasMany PurchaseItems
+hasMany MedicineBatches
+hasMany SaleItems
+hasMany PrescriptionItems
+hasMany StockMovements
+```
+
+## Supplier
+
+```text
+belongsTo Organization
+hasMany Purchases
+hasMany MedicineBatches
+```
+
+## Purchase
+
+```text
+belongsTo Organization
+belongsTo Branch
+belongsTo Supplier
+belongsTo CreatedBy User
+belongsTo ReceivedBy User
+hasMany PurchaseItems
+```
+
+## PurchaseItem
+
+```text
+belongsTo Purchase
+belongsTo Medicine
+hasMany MedicineBatches
+```
+
+## MedicineBatch
+
+```text
+belongsTo Organization
+belongsTo Branch
+belongsTo Medicine
+belongsTo PurchaseItem
+belongsTo Supplier
+hasMany StockMovements
+hasMany SaleItemBatches
+```
+
+## Customer
+
+```text
+belongsTo Organization
+hasMany Sales
+hasMany Prescriptions
+```
+
+## Prescription
+
+```text
+belongsTo Organization
+belongsTo Branch
+belongsTo Customer
+belongsTo CreatedBy User
+hasMany PrescriptionItems
+mayHaveRelated Sale
+```
 
 ## Sale
 
-- belongsTo Customer
-- belongsTo User
-- belongsTo Prescription
-- hasMany SaleItems
-- hasOne Receipt
+```text
+belongsTo Organization
+belongsTo Branch
+belongsTo Customer
+belongsTo User
+belongsTo Prescription
+hasMany SaleItems
+hasOne Receipt
+```
 
 ## SaleItem
 
-- belongsTo Sale
-- belongsTo Medicine
-- belongsTo MedicineBatch OR hasMany SaleItemBatches
+```text
+belongsTo Sale
+belongsTo Medicine
+hasMany SaleItemBatches
+```
+
+## SaleItemBatch
+
+```text
+belongsTo SaleItem
+belongsTo MedicineBatch
+```
 
 ## Receipt
 
-- belongsTo Sale
-- belongsTo IssuedBy User
+```text
+belongsTo Organization
+belongsTo Branch
+belongsTo Sale
+belongsTo IssuedBy User
+```
 
 ---
 
-# 54. Recommended Migration Order
+# 52. Recommended Migration Order
 
-Laravel migrations should be created in dependency-safe order.
+Dependency-safe Laravel migration order:
 
-Recommended sequence:
+```text
+1.  organizations
+2.  branches
+3.  roles
+4.  users
+5.  medicine_categories
+6.  medicines
+7.  suppliers
+8.  customers
+9.  purchases
+10. purchase_items
+11. medicine_batches
+12. prescriptions
+13. prescription_items
+14. sales
+15. sale_items
+16. sale_item_batches
+17. receipts
+18. stock_movements
+19. system_settings
+```
 
-1. roles
-2. users
-3. medicine_categories
-4. medicines
-5. suppliers
-6. customers
-7. purchases
-8. purchase_items
-9. medicine_batches
-10. prescriptions
-11. prescription_items
-12. sales
-13. sale_items
-14. sale_item_batches if used
-15. receipts
-16. stock_movements
-17. system_settings
-
-The final Laravel migration timestamps should preserve dependency order.
+The final migration timestamps must preserve dependency order.
 
 ---
 
-# 55. Seeder Direction
+# 53. Seeder Direction
 
-Initial seeders should include only useful development data.
+The database starts **clean**. Migrations create structure only and never insert rows. Data from the frontend prototype's JavaScript files (including the fictional "Ntinda Branch") is never imported. See `AGENTS.md` §48 for the full rule.
 
-## Required
+## Seeded in every environment
 
 ### Roles
 
-- Administrator
-- Pharmacist
-- Cashier
+```text
+Administrator
+Pharmacist
+Cashier
+```
 
-### Initial Administrator
+## Seeded in local development and testing only (never in production)
 
-A development/default administrator may be seeded during backend integration.
+### Organization and settings
 
-Credentials must not be hardcoded insecurely for production.
+```text
+Organization: JOCINA Pharmacy
+system_settings row for that organization:
+  currency_code: UGX
+  expiry_warning_days: approved default
+```
 
-### System Settings
+`system_settings` is organization-scoped (`organization_id` is required), so its row is created together with the organization and never on its own.
 
-Seed default values such as:
+### Branch
 
-- Currency: UGX
-- Expiry warning period
+```text
+Main Branch
+```
 
-## Demo Data
+Only one branch is seeded. Additional branches are never seeded.
 
-Optional development seed data may include:
+### Test users
 
-- medicine categories;
-- medicines;
-- suppliers;
-- customers.
+One user per role (Administrator, Pharmacist, Cashier), attached to the initial branch, with fake `.test` email addresses, used only to test authentication, authorization and role-based dashboard landing. Passwords come from `.env` or are generated; they are never hardcoded in a committed file. These seeders must refuse to run when `APP_ENV` is `production`.
 
-Demo data must remain clearly separated from production assumptions.
+## Production
+
+Production credentials are never hardcoded. How the first production organization, branch and administrator are created is decided in Phase L21.
+
+## Not seeded by default
+
+Categories, medicines, medicine batches, suppliers, customers, purchases, sales, receipts, prescriptions, stock movements, additional branches and additional users.
+
+Sample data of this kind is created only when the developer explicitly requests it, through a separate `DemoDataSeeder` that is never called from `DatabaseSeeder`, never runs in production, uses factories with generic invented names, and is clearly distinguishable from real data.
 
 ---
 
-# 56. Data Integrity Examples
+# 54. Data Integrity Examples
 
 ## Example 1 — Medicine Price Change
 
-If Panadol selling price changes from:
+If a medicine changes from:
 
-`UGX 2,000`
+```text
+UGX 2,000
+```
 
 to:
 
-`UGX 2,500`
+```text
+UGX 2,500
+```
 
 old sale items must retain:
 
-`UGX 2,000`
+```text
+UGX 2,000
+```
 
-if that was their historical selling price.
+where that was the historical price.
 
----
+## Example 2 — Branch Reassignment
 
-## Example 2 — Supplier Deactivation
+If a pharmacist moves from Main Branch to another branch (illustrative name: Second Branch):
 
-If a supplier becomes inactive:
-
-- historical purchases remain visible;
-- the supplier should not disappear from old purchases;
-- the supplier may be blocked from new procurement transactions.
-
----
+- future operations use Second Branch;
+- old Main Branch transactions remain Main Branch transactions;
+- old stock movements remain Main Branch movements.
 
 ## Example 3 — User Deactivation
 
-If a cashier leaves the pharmacy:
+If a cashier leaves:
 
-- old sales must still show that user's name;
-- the user should no longer be allowed to log in.
+- historical sales still show that user;
+- the user can no longer authenticate.
 
----
+## Example 4 — Branch Switch During POS
 
-# 57. Concurrency Considerations
+If an Administrator switches from Main Branch to another branch (illustrative name: Second Branch):
 
-During sale completion, the backend must prevent two users from selling the same remaining stock simultaneously.
-
-Recommended later Laravel/database strategies may include:
-
-- transactions;
-- row locking;
-- `lockForUpdate()`;
-- rechecking stock inside the transaction.
-
-This is especially important in POS.
+- new operational queries use Second Branch;
+- an already-created Main Branch sale remains Main Branch;
+- its stock movements and receipt remain Main Branch.
 
 ---
 
-# 58. Validation at Database Level
-
-Where practical, the database should reinforce application validation.
-
-Examples:
-
-- foreign keys;
-- unique references;
-- non-null required fields;
-- unsigned quantity fields;
-- suitable decimal precision.
-
-Application-level validation is still required.
-
----
-
-# 59. Future Branch Expansion Readiness
-
-Multi-branch support is not part of MVP.
-
-However, future expansion may add:
-
-- `branches`
-- `branch_id` on inventory;
-- branch-level batches;
-- branch-level purchases;
-- branch-level sales;
-- branch-level users;
-- stock transfers.
-
-The current model should avoid unnecessary assumptions that permanently prevent this.
-
-Do NOT add `branch_id` to all MVP tables yet.
-
----
-
-# 60. Future SaaS Expansion Readiness
-
-Multi-tenancy is not part of MVP.
-
-Future SaaS conversion may add:
-
-- `organizations`
-- tenant scoping;
-- subscriptions;
-- organization settings;
-- organization users.
-
-Do NOT implement tenant columns prematurely.
-
----
-
-# 61. Tables Explicitly Not Included in MVP
-
-The following tables should not be introduced unless scope changes:
-
-- branches
-- organizations
-- tenants
-- subscriptions
-- payroll
-- accounting_ledgers
-- insurance_claims
-- deliveries
-- riders
-- hospitals
-- doctors
-- laboratories
-- tax_integrations
-- loyalty_points
-- marketing_campaigns
-
----
-
-# 62. Database Security Principles
+# 55. Security Principles
 
 During Laravel implementation:
 
 - passwords must be hashed;
 - mass assignment must be controlled;
 - authorization must be server-side;
+- organization ownership must be server-side;
+- branch ownership must be server-side;
 - direct ID manipulation must not bypass permissions;
 - validation must occur before persistence;
-- sensitive query logic must respect roles.
+- sensitive queries must respect organization and branch scope;
+- uploaded files must be validated;
+- transaction workflows must use database transactions;
+- critical inventory rows must be protected against concurrency errors.
+
+Frontend restrictions are not security controls.
 
 ---
 
-# 63. Data Retention Philosophy
+# 56. Future SaaS Readiness
 
-Business-critical transaction history should remain available.
+The current database intentionally includes:
 
-Examples:
+```text
+organizations
+```
 
-- purchases;
-- sales;
-- receipts;
-- stock movements;
-- prescriptions.
+from the beginning.
 
-Deletion should not be used merely to hide mistakes.
+This avoids a later destructive migration from:
 
-Corrections should use controlled workflows.
+```text
+single pharmacy
+```
+
+to:
+
+```text
+multi-tenant SaaS
+```
+
+However, the following remain deferred:
+
+- subscriptions;
+- billing;
+- subscription expiry enforcement;
+- Platform Administrator UI;
+- tenant onboarding;
+- commercial multi-tenancy workflows;
+- payment gateway integration.
+
+The current organization model is therefore **SaaS-ready but not SaaS-feature-complete**.
 
 ---
 
-# 64. Database Design Audit Checklist
+# 57. Explicitly Deferred Tables / Features
+
+The following are not part of the current MVP unless scope is formally changed:
+
+```text
+subscriptions
+subscription_plans
+billing_records
+payroll
+accounting_ledgers
+insurance_claims
+deliveries
+riders
+hospitals
+laboratories
+tax_integrations
+loyalty_points
+marketing_campaigns
+reference_sequences
+```
+
+Also deferred beyond the MVP: discounts and promotions, refunds, sales returns, purchase returns, and a stored batch status column.
+
+Important distinction:
+
+```text
+organizations → INCLUDED NOW
+branches      → INCLUDED NOW
+```
+
+They are foundational architecture, not future features.
+
+---
+
+# 58. Backend Business Rules That Must Not Live Only in JavaScript
+
+The following must be backend-owned:
+
+- organization isolation;
+- branch isolation;
+- role authorization;
+- medicine availability;
+- stock quantities;
+- FEFO allocation;
+- purchase receiving;
+- batch creation;
+- sale totals committed to database;
+- stock movement creation;
+- receipt creation;
+- prescription dispensing;
+- historical transaction integrity;
+- concurrency protection.
+
+JavaScript may continue handling presentation behavior such as:
+
+- modals;
+- sidebar behavior;
+- confirmation dialogs;
+- toast presentation;
+- search debounce;
+- temporary unsaved UI state.
+
+---
+
+# 59. Database Audit Checklist Before Migrations
 
 Before Laravel migrations are created, verify:
 
-## Core Structure
+## Organization / Branch
 
-- roles are correct;
-- user relationships are correct;
-- medicine categories exist;
-- medicine batches are separate from medicines;
-- suppliers and purchases are linked;
-- purchase items support stock receiving;
-- customers are optional on sales;
-- prescriptions support multiple medicines;
-- sales support multiple items;
-- receipts link to sales;
-- stock movements preserve traceability.
+- [ ] organizations table exists;
+- [ ] branches belong to organizations;
+- [ ] JOCINA Pharmacy is the pilot organization;
+- [ ] the initial Main Branch exists (local setup seeder) and no other branch is seeded;
+- [ ] no fake All Branches branch exists;
+- [ ] branch scope is enforced server-side.
 
-## Inventory
+## Authentication
 
-- current stock is not stored on medicines;
-- expiry is batch-based;
-- negative stock cannot occur;
-- expired stock is not saleable;
-- stock receiving increases batches;
-- sales reduce batches.
-
-## Transactions
-
-- completed sales are immutable by default;
-- completed purchases are protected;
-- transaction operations will use database transactions.
-
-## UI Alignment
-
-- every form field has a valid data source;
-- every table column is either stored or derived;
-- no UI field depends on nonexistent data.
-
----
-
-# 65. Proposed Final MVP Entity List
-
-## Authentication / Administration
-
-- Role
-- User
+- [ ] users belong to organizations;
+- [ ] role relationships are correct;
+- [ ] branch assignment is correct;
+- [ ] inactive users cannot authenticate.
 
 ## Inventory
 
-- MedicineCategory
-- Medicine
-- MedicineBatch
-- StockMovement
+- [ ] medicine is separate from batch;
+- [ ] batches are branch-specific;
+- [ ] expiry is batch-based;
+- [ ] current stock is not stored on medicines;
+- [ ] negative stock cannot occur;
+- [ ] expired stock is not saleable;
+- [ ] expiry and depleted state are derived, not stored;
+- [ ] `sales.status` is limited to Completed / Cancelled and no discount column exists;
+- [ ] references are unique per organization;
+- [ ] stock movements preserve traceability;
+- [ ] FEFO allocation is supported.
 
 ## Procurement
 
-- Supplier
-- Purchase
-- PurchaseItem
-
-## Customer / Pharmacy
-
-- Customer
-- Prescription
-- PrescriptionItem
+- [ ] purchases belong to organizations and branches;
+- [ ] purchase items belong to purchases;
+- [ ] receiving creates batches;
+- [ ] duplicate receiving is blocked;
+- [ ] receiving is transactional.
 
 ## Sales
 
-- Sale
-- SaleItem
-- Receipt
+- [ ] sales belong to organizations and branches;
+- [ ] sale items belong to sales;
+- [ ] sale item batch allocations are implemented;
+- [ ] FEFO is server-side;
+- [ ] completed sales are protected;
+- [ ] receipt branch is retained historically.
 
-## Configuration
+## Prescriptions
 
-- SystemSetting
+- [ ] prescriptions are branch-specific;
+- [ ] prescription creation does not reduce stock;
+- [ ] dispensing uses the approved sales/inventory engine;
+- [ ] duplicate dispensing is prevented.
 
-## Recommended Optional Technical Entity
+## Historical Integrity
 
-- SaleItemBatch
+- [ ] price changes do not rewrite historical sales;
+- [ ] branch changes do not rewrite historical transactions;
+- [ ] user reassignment does not rewrite history;
+- [ ] supplier deactivation does not remove historical purchases.
+
+## UI Alignment
+
+- [ ] every required UI field has a valid data source;
+- [ ] every displayed value is stored or derived;
+- [ ] no UI field depends on nonexistent database data;
+- [ ] the frozen frontend remains the visual/interaction reference.
 
 ---
 
-# 66. Final Database Design Summary
+# 60. Final Approved Entity List
 
-The Pharmacy Management System database is centered around one key principle:
+## Organization / Administration
 
-**medicine inventory must be controlled through batches and traceable stock movements rather than through arbitrary stock fields.**
+```text
+Organization
+Branch
+Role
+User
+```
 
-The principal operational flow is:
+## Inventory
+
+```text
+MedicineCategory
+Medicine
+MedicineBatch
+StockMovement
+```
+
+## Procurement
 
 ```text
 Supplier
-→ Purchase
-→ Purchase Item
-→ Medicine Batch
-→ Stock
-→ Sale
-→ Sale Item
-→ Receipt
+Purchase
+PurchaseItem
 ```
 
-while the pharmacy workflow is:
+## Customer / Pharmacy
 
 ```text
 Customer
-→ Prescription
-→ Prescription Item
-→ Medicine
-→ Optional Sale
+Prescription
+PrescriptionItem
+```
+
+## Sales
+
+```text
+Sale
+SaleItem
+SaleItemBatch
+Receipt
+```
+
+## Configuration
+
+```text
+SystemSetting
+```
+
+---
+
+# 61. Final Database Architecture Summary
+
+The Pharmacy Management System is centered around:
+
+```text
+Organization
+    ↓
+Branch
+    ↓
+Controlled Operations
+```
+
+Inventory is centered around:
+
+```text
+Medicine
+    ↓
+Medicine Batch
+    ↓
+Stock Movement
+```
+
+Procurement is:
+
+```text
+Supplier
+    ↓
+Purchase
+    ↓
+Purchase Item
+    ↓
+Medicine Batch
+    ↓
+Stock Movement
+```
+
+Sales are:
+
+```text
+Customer (optional)
+    ↓
+Sale
+    ↓
+Sale Item
+    ↓
+Sale Item Batch Allocation
+    ↓
+Medicine Batch
+    ↓
+Stock Movement
+    ↓
+Receipt
+```
+
+Prescription workflow is:
+
+```text
+Customer
+    ↓
+Prescription
+    ↓
+Prescription Item
+    ↓
+Medicine
+    ↓
+Optional Dispensing
+    ↓
+Sales / Inventory Engine
 ```
 
 The design prioritizes:
 
+- organization isolation;
+- branch isolation;
 - batch-level expiry;
+- FEFO stock allocation;
 - purchase traceability;
 - inventory integrity;
 - historical sales accuracy;
 - user accountability;
+- transaction safety;
 - Laravel compatibility;
-- future extensibility.
+- future SaaS extensibility;
+- preservation of the frozen frontend.
 
 ---
 
-# 67. Approval Status
+# 62. Approval Status
 
-**Status:** Initial Database Design — Ready for Review
+**Status:** Updated for Laravel 13 Backend Integration — Ready for Migration Planning
 
-Once approved, this document becomes the authoritative data-model reference for the Pharmacy Management System MVP.
+This document supersedes the older pre-Phase-13 branch architecture statements.
 
-The next architecture document is:
+The following decisions are now frozen for Laravel implementation:
 
-**`UI_UX_SYSTEM.md`**
+1. `organizations` is included now.
+2. `branches` is included now.
+3. Organization ownership is established from the beginning.
+4. Branch ownership is established for operational records from the beginning.
+5. `sale_item_batches` is required.
+6. FEFO is a backend business rule.
+7. `All Branches` is a reporting scope, not a branch record.
+8. Historical transaction branch ownership is preserved.
+9. Stock is controlled through batches and movement workflows.
+10. Subscription and Platform Administrator features remain deferred.
+11. The frozen frontend remains the UI/UX and workflow reference.
+12. Sales have no discounts and no `Refunded` status in the MVP.
+13. Batch expiry and depleted state are derived, never stored; expired stock leaves the books only through an `EXPIRED` write-off movement.
+14. Business references are unique per organization (composite unique with `organization_id`), generated server-side and safe under concurrency.
+15. The application timezone is `Africa/Kampala`.
 
-That document will define the visual and interaction system, including:
+Before Laravel migrations are generated, this document must be reviewed together with:
 
-- layout;
-- sidebar;
-- header;
-- typography;
-- spacing;
-- cards;
-- tables;
-- forms;
-- buttons;
-- badges;
-- modals;
-- filters;
-- pagination;
-- toasts;
-- responsive behavior;
-- CRUD interaction rules;
-- role-aware UI behavior.
+```text
+ROLE_PERMISSION_MATRIX.md
+MVP_SCOPE.md
+SRS.md
+LARAVEL_BACKEND_INTEGRATION_PLAN.md
+```
+
+The next implementation-level planning stage is the Laravel foundation and organization/branch foundation described in:
+
+```text
+LARAVEL_BACKEND_INTEGRATION_PLAN.md
+```

@@ -1,0 +1,295 @@
+# CLAUDE.md — PharmaCare (JOCINA Pharmacy Management System)
+
+Laravel 13 backend integration for a frozen HTML/CSS/JS frontend. Developed by BaCorn Tech.
+Repository: https://github.com/ConyB/PharmaCare
+
+## How to use this file
+
+- This file is the quick-start brief. **`AGENTS.md` is the full implementation contract** (91 rules) — read it before any substantial work. If this file and `AGENTS.md` ever disagree, `AGENTS.md` wins.
+- Governing documents live in `docs/`. `ARCHITECTURAL_CONSISTENCY_AUDIT.md` is a **historical, pre-branch** audit (marked as such in the file). Do not treat it as a source of truth for the Laravel phase. Precedence when documents conflict: approved product decisions → `MVP_SCOPE.md` → `SRS.md` → `ROLE_PERMISSION_MATRIX.md` → `INFORMATION_ARCHITECTURE.md` → `DATABASE_DESIGN.md` → `UI_UX_SYSTEM.md` → `LARAVEL_BACKEND_INTEGRATION_PLAN.md` → `SAAS_EVOLUTION_PLAN.md` → existing code.
+- Read the docs relevant to the task before implementing. Do not build a business workflow from memory when a document defines it.
+- If two documents conflict and it changes architecture or scope, **stop and report it**. Never resolve it by silently adding tables, fields, roles, permissions, modules or workflows.
+- Documentation edits: `AGENTS.md` §85 and the integration plan §134 require updating the affected source-of-truth doc when an approved architectural change is made. That is the exception to Boost's "no documentation files" rule. For significant backend decisions, add a lightweight decision-log entry (decision, reason, affected modules, migration/frontend/SaaS impact).
+- Everything below the `</project-context>` marker is the Laravel Boost block. Boost regenerates it, so keep project rules in this section only.
+
+<project-context>
+
+## Project snapshot
+
+| Item | Value |
+|---|---|
+| Product | Branch-aware Pharmacy Management System, primary market Uganda |
+| Pilot | JOCINA Pharmacy — starts with Main Branch; further branches are added later |
+| Backend | Laravel 13, PHP 8.5, relational database, Pest |
+| Frontend | Blade + Bootstrap 5 + Lucide icons + vanilla JS (migrating from frozen static HTML) |
+| Browser tests | Playwright + Chromium (`tests/e2e`, `playwright.config.cjs`) — keep and reuse |
+| Currency / timezone | UGX, `DECIMAL(15,2)`; application timezone `Africa/Kampala` |
+| Payment methods (MVP) | Cash, Mobile Money |
+| Architecture | SaaS-ready: one organization → many branches. Not SaaS-feature-complete |
+
+**Phase:** the frontend is frozen (Phase 18 audit passed). This is backend integration, **not a redesign**. The existing HTML/CSS/JS is the visual, interaction, navigation and workflow reference.
+
+Current repo state: static prototype at the repo root (`index.html`, `login.html`, `forgot-password.html`, `assets/`), plus `docs/`, `tests/e2e/` and `.github/workflows/`. Check whether a Laravel skeleton already exists before generating one. Phase L0 creates or verifies it; where it lives relative to this layout (and how `assets/` maps to Laravel's public/build paths) needs the developer's approval before creating any new base folder.
+
+## Non-negotiables
+
+1. **Frozen UI.** Migrate HTML → Blade with minimal markup change. Preserve Bootstrap 5, custom CSS, Lucide icons, spacing, modals, top-right toasts, responsive behaviour, print styles, branding and the sidebar/topbar shell. No generic Laravel starter UI, no new frameworks (no React, Vue, Alpine, Tailwind, Livewire, Inertia) unless formally approved.
+2. **Organization isolation.** Every organization-owned query is scoped to the authenticated user's organization, resolved server-side. Never trust a browser-submitted `organization_id`.
+3. **Branch isolation.** Purchases, medicine batches, stock movements, prescriptions, sales and receipts are branch-owned. Never mix or borrow stock across branches. Enforce this in the backend regardless of what the UI hides.
+4. **`All Branches` is a reporting scope only** — never a branch, never `branch_id = "all"`.
+5. **Historical branch is immutable.** Switching branch or reassigning a user never rewrites an existing transaction's branch.
+6. **Server-side authorization.** Hidden buttons and sidebar items are not security. Use middleware, gates, policies and service-level checks. Consult `ROLE_PERMISSION_MATRIX.md` before implementing any protected action.
+7. **Server-derived ownership.** `organization_id`, `branch_id`, `role_id`, `status`, `created_by`, `received_by`, `user_id` are never mass-assignable from a normal request.
+8. **No unapproved features.** No new modules, roles, dashboards, reports, settings, permissions or database concepts.
+9. **Clean application, no prototype data.** The JS prototype is a UI reference only. Never copy its mock data (branches, medicines, customers, suppliers, users, prices, stock) into Blade views, migrations, seeders, factories or tests. Views render controller data and show empty states when there is none. Seed only what `AGENTS.md` §48 allows. If unsure, ask.
+
+## Roles (exactly three)
+
+| Role | Branch scope | Summary |
+|---|---|---|
+| Administrator | May switch among active branches in the organization | Full access, including Users, System Settings, branding |
+| Pharmacist | Assigned branch only | Medicines (add/edit), stock, receiving, prescriptions, customers, POS, relevant reports |
+| Cashier | Assigned branch only | POS, sales history, receipts, customers (add/edit), current stock and alert viewing, profile. **No standalone Categories, Stock Movements or Reports pages, and no Suppliers/Purchases/Users/Settings** |
+
+Do not add Super Admin, Branch Manager, Storekeeper, Accountant, Procurement Officer or Sales Manager. The Platform Administrator is a deferred future layer.
+
+## Database (`docs/DATABASE_DESIGN.md` is authoritative)
+
+The 19 approved tables. Migration order (`DATABASE_DESIGN.md` §52, dependency-safe):
+
+`organizations` → `branches` → `roles` → `users` → `medicine_categories` → `medicines` → `suppliers` → `customers` → `purchases` → `purchase_items` → `medicine_batches` → `prescriptions` → `prescription_items` → `sales` → `sale_items` → `sale_item_batches` → `receipts` → `stock_movements` → `system_settings`
+
+Do not create tables or models for anything else (no subscriptions, tenants, transfers, refunds, etc.).
+
+Key rules:
+- **Medicine ≠ Batch.** Medicines are catalog data. Batch number, expiry, received quantity, remaining quantity and purchase cost live on `medicine_batches`, never on `medicines`.
+- **`medicine_batches.quantity_remaining` is the authoritative balance.** Branch stock for a medicine is the sum of valid batches for that organization and branch. There is no free-edit stock field.
+- **Every meaningful stock change writes a `stock_movements` row.** Movements are a ledger: do not casually edit or delete them.
+- **`sale_item_batches` is required.** One sale item can consume several batches; allocations must sum to the sale item quantity. Never collapse this into a single `batch_id` on `sale_items`.
+- **Snapshots are intentional.** `sale_items.unit_price` and `purchase_items.unit_cost` never change when current prices change.
+- **Deactivate, don't delete,** users, medicines, suppliers, customers, categories and branches that have history. Use status-based deactivation rather than blanket soft deletes. Use restrictive foreign keys on historical records.
+- **No refunds, no discounts (decided).** `sales.status` is `Completed` / `Cancelled` only, and `sales` has no discount column. `purchases.status` is Draft / Received / Cancelled. `RETURN_IN` / `RETURN_OUT` movements are deferred too.
+- **Expiry and depleted state are derived, never stored (decided).** `medicine_batches` has no `status` column in the MVP. Expired means `expiry_date < today` in `Africa/Kampala`; a batch expiring today is still saleable that day. Depleted means `quantity_remaining = 0`. Apply the `expiry_date >= today` filter inside the locked FEFO query so a batch that expires mid-checkout is excluded. Do not add a scheduled job or flag to maintain expiry.
+- **Expired stock leaves the books by write-off.** It stays physical stock until an approved adjustment creates an `EXPIRED` (or `DAMAGED`) movement, direction OUT, and reduces `quantity_remaining` in the same transaction.
+- **Movement types** use the `DATABASE_DESIGN.md` §20 names (`PURCHASE_RECEIPT`, `SALE`, `ADJUSTMENT_IN`, `ADJUSTMENT_OUT`, `EXPIRED`, `DAMAGED`) plus the separate `direction` column (IN/OUT). The integration plan's shorthand ("PURCHASE / IN") means type + direction. Opening stock is an `ADJUSTMENT_IN` with reason "Opening Stock".
+- **Column names come from `DATABASE_DESIGN.md`,** not from shorthand in other docs (for example `medicine_batch_id`, not `batch_id`; `sale_reference`, not `reference`).
+- **References are unique per organization (decided).** Composite unique index, for example `(organization_id, sale_reference)`; one sequence per organization, reference type and calendar year, generated server-side inside the creating transaction and safe under concurrency (lock and/or retry on unique violation). No counter table or 20th table without approval.
+- Naming: plural `snake_case` tables, `snake_case` columns, `singular_id` foreign keys, unsigned integers for quantities, `DECIMAL(15,2)` for money, real date/time types.
+- Unique references and the recommended unique constraints are listed in `DATABASE_DESIGN.md` §47. Batch uniqueness is not yet confirmed against real supplier data — do not enforce a strict composite constraint without approval.
+
+## Business workflows (services, not fat controllers)
+
+Put these in dedicated service classes (for example `PurchaseReceivingService`, `SaleCheckoutService`, `FefoAllocationService`, `StockAdjustmentService`, `PrescriptionDispensingService`, `ReceiptService`, `ReferenceNumberService`; final names follow the project's convention). Controllers only validate, authorize, call a service and return a view or response.
+
+- **Purchases:** statuses Draft / Received / Cancelled. Receiving creates batches and stock movements atomically, blocks duplicate receiving, and takes its branch from the purchase.
+- **Sale checkout:** validate cart, branch, medicine status and stock → FEFO allocation → lock batch rows → create sale, sale items, allocations → decrement batches → create stock movements → create receipt → commit. Use `DB::transaction()` + `lockForUpdate()` + re-check quantity. Never trust browser stock values or a browser-chosen batch.
+- **FEFO:** eligible batches for the current organization and branch, exclude expired batches (there is no blocked state in the MVP), order by earliest expiry.
+- **Expiry:** batch-specific. A batch with `expiry_date < today` is not normally saleable. Expiry and low-stock alerts are branch-aware.
+- **Prescriptions:** creating one never reduces stock. Dispensing goes through the same sales/FEFO engine and must happen exactly once.
+- **Reference numbers** are generated server-side: `PUR-2026-000001`, `SAL-…`, `RCP-…`, `PRE-…`, `ADJ-…`.
+- **Reports and alerts are read-only** consumers of transaction data.
+
+## Routes and navigation
+
+Follow `INFORMATION_ARCHITECTURE.md`; keep readable routes such as `/dashboard`, `/medicines`, `/categories`, `/stock`, `/stock-movements`, `/suppliers`, `/purchases`, `/pos`, `/sales`, `/prescriptions`, `/customers`, `/reports`, `/users`, `/profile`, `/settings`, and preserve sidebar active states on nested routes. Batches are a contextual entity (medicine details, stock, purchases, expiry alerts), not a permanent sidebar item. Prefer named routes and `route()`. Server-rendered Blade with normal form POST/redirect is the default; use JSON/AJAX only where the frozen UI clearly needs in-place updates. Do not build a separate SPA API.
+
+**Scoping and safety details from the integration plan**
+- Route model binding must not expose records across organizations or outside the user's branch scope. Never call bare `Model::findOrFail($id)` on tenant-owned models; use scoped queries plus policies.
+- An Administrator's selected branch lives in the server-side session after validation. Pharmacist and Cashier always use their assigned branch. A submitted `branch_id` is always verified against organization and role.
+- Walk-in sales use `customer_id = NULL`. Do not create a fake walk-in customer row.
+- Purchase branch is immutable after creation. Protect the last active Administrator from deactivation or demotion.
+- No tenant switcher and no platform-level screens.
+- Whitelist sortable fields. Rate-limit login and password endpoints. Provide consistent 403/404/419/500 pages that never leak debug details.
+- Store the logo with Laravel Storage as a path (never base64). The favicon stays a bundled static asset.
+- Never cache stock. Keep receipt print layouts separate from the app shell.
+
+## Frontend and Blade conventions
+
+- Build a shared shell once (layout, sidebar, topbar, footer, toasts, table/form/pagination/modal components). Never duplicate the shell per view. Reuse → extend → refactor → create new.
+- Discounts are out of the MVP. If the frozen POS prototype still renders a Discount row, remove it as the smallest documented UI change and list it in the phase summary. Do not build discount logic.
+- Colors, radii and shadows come from the existing centralized CSS variables. Do not scatter one-off colors.
+- Page titles follow `[Page Name] | JOCINA Pharmacy`. Keep the logo, favicon and organization branding behaviour.
+- Footer stays: `Developed with love by BaCorn Tech` with the subtle heart Lucide icon.
+- Toasts are top-right, and a success toast only appears after the backend operation actually succeeds.
+- Feedback and validation follow `AGENTS.md` §57: Form Requests are authoritative; forms POST then redirect; success/error toasts come from a `toast` session flash read by one shared toast partial that calls the existing `showToast()`; validation errors show inline with old input plus one error toast; a failed modal form reopens the same modal; no `fetch`/JSON submission unless a phase prompt approves it; no `alert()`.
+- Use modals only where the frozen UI already does (small category/supplier/customer forms, confirmations). Never turn POS, receiving, multi-item purchases or reports into oversized modals.
+- Forms: CSRF, method spoofing, visible validation errors, old input retained, no server-controlled ownership fields as trusted inputs.
+- Replace mock/localStorage logic gradually. Don't remove working UI behaviour before its Laravel replacement works. Never import the prototype's mock data while doing so.
+- Validate uploads (logo, profile image) for type, size, extension and storage path. Never trust client filenames or MIME types.
+
+## Explicitly deferred (do not build)
+
+Subscriptions and billing, tenant onboarding, Platform Administrator UI, payment gateway, accounting, payroll, insurance, hospital/lab modules, e-commerce, delivery, supplier portal, customer mobile app, advanced CRM, loyalty, complex warehouse management, enterprise procurement, **inter-branch stock transfers**, credit sales, split payments, discounts/promotions, refunds, sales and purchase returns, a stored batch status. Also not among the 19 approved tables: an audit-log table (the plan says to consider one before commercial launch, not for the pilot). `organizations` and `branches` are **included now**.
+
+## Build order (one phase at a time)
+
+Phases follow `LARAVEL_BACKEND_INTEGRATION_PLAN.md`:
+
+L0 Laravel foundation and frontend preservation → L1 Organization/Branch foundation → L2 Authentication and authorization → L3 Shared Blade shell → L4 Categories → L5 Medicines → L6 Suppliers → L7 Customers → L8 Users & Staff → L9 Purchases → L10 Receiving/Batches → L11 Stock Movements/Current Stock → L12 POS/Sales/FEFO → L13 Receipts → L14 Prescriptions/Dispensing → L15 Alerts → L16 Dashboard → L17 Reports → L18 Profile & Password → L19 System Settings/Branding → L20 Cross-module integration audit → L21 Pilot hardening.
+
+- Start with L0–L3. Do not begin Medicines or POS first, and do not start POS before receiving and inventory are stable. Reports and dashboard come after their source modules; never create independent totals.
+- **Phase gate:** do not move to the next critical dependency while the current one has unresolved critical failures. **Module freeze:** once a module passes its audit, do not casually change it while integrating later modules.
+- Per-module pattern: documentation review → database/model review → route/controller/service → validation → authorization → Blade data binding → CRUD/workflow tests → cross-module reconciliation → Playwright audit → freeze.
+- Blade structure (plan §16): `resources/views/layouts/app.blade.php` plus `partials/` (sidebar, topbar, footer, toast, breadcrumbs) and folders per area. Move static assets into the appropriate `public`/build location without duplicating copies.
+- Per phase: context audit → plan → implement → tests → browser verification → review → sign-off. Touch only the files the phase needs. Record unrelated discoveries and report them instead of fixing them silently.
+
+## Testing
+
+- Pest feature tests are the default; unit tests for FEFO, stock calculations and reference generation. Create tests with `php artisan make:test --pest`. Use model factories. Tests must not depend on seeded or prototype data.
+- Keep the Playwright suite for real workflows, responsive behaviour, modals, toasts, printing and role-specific UI.
+- **Mandatory high-risk coverage:** cross-branch stock cannot be consumed; cross-organization access is blocked; unauthorized roles are blocked; duplicate receiving is blocked; expired stock cannot be sold; FEFO ordering is correct; one sale can span multiple batches; double submission never double-decrements; no negative batch balances; a batch that expires between cart and checkout is excluded, a batch expiring today is still saleable and one that expired yesterday is not; expired write-off creates an `EXPIRED` movement and reduces the balance exactly once; references are unique per organization under concurrent creation; receipts keep their original branch; prescription creation leaves stock unchanged and dispensing reduces it exactly once; user reassignment and price changes never rewrite history.
+- After generating migrations: migrate a clean database, verify foreign keys, run the approved seeders (§48), inspect the seeded roles, organization, initial branch and test users (and confirm nothing else was seeded), verify relationships, run tests — only then build higher-level workflows.
+- Data integrity checks to test: allocations sum to sale item quantity; completed sale ⇒ receipt + stock movements + reduced batches; received purchase ⇒ batches + stock movements.
+
+## Seed data (clean by default — full rule in `AGENTS.md` §48)
+
+- **Always seeded:** the three roles only.
+- **Local/testing only (refuse to run in production):** one organization (`JOCINA Pharmacy`) with its `system_settings` row, ONE initial branch (`Main Branch`), and one fake `.test` user per role for testing authentication and role dashboards. Passwords come from `.env` or are generated; never hardcoded.
+- **Not seeded:** categories, medicines, batches, suppliers, customers, purchases, sales, prescriptions, extra branches or extra users. No sample data unless the developer explicitly asks for it in the current phase, and then only through a separate, never-default `DemoDataSeeder` built from factories.
+- "Ntinda Branch" in the prototype is fictional and must not appear in backend code.
+- Branch management (Administration → Branches: add, edit, activate/deactivate; Administrator-only) is an approved feature. Extra branches are created through it once built, never seeded. Until then, create no extra branch unless the developer asks in the current phase.
+
+## Working agreements
+
+- Never commit `.env`, secrets, keys or `vendor/`, `node_modules/`, `test-results/`, `playwright-report/` or `*.log`. Document configuration names in `.env.example`.
+- Check `git status` before major phases, commit stable work with descriptive messages, avoid destructive resets, and never force-push without explicit approval.
+- Don't add Composer or npm dependencies without approval, and never one that Laravel already covers.
+- Never disable authorization, bypass branch or organization filters, decrement stock outside a controlled workflow, or delete historical records to make something work.
+- End each meaningful phase with a summary: what changed, files changed, business rules implemented, tests run, browser checks performed, known issues, documentation assumptions, recommended next phase. Do not claim tests or browser checks that weren't run.
+- Priority order when trade-offs appear: correctness → security → data integrity → authorization → historical traceability → UI preservation → maintainability → performance.
+
+</project-context>
+
+<laravel-boost-guidelines>
+=== foundation rules ===
+
+# Laravel Boost Guidelines
+
+The Laravel Boost guidelines are specifically curated by Laravel maintainers for this application. These guidelines should be followed closely to ensure the best experience when building Laravel applications.
+
+## Foundational Context
+
+This application is a Laravel application running on PHP 8.5. You are an expert with the Laravel ecosystem. Always use the APIs that match the installed major version of each package — do not assume a version.
+
+Before relying on a package's API, confirm its installed version:
+- PHP packages: run `composer show --direct` to list direct dependencies with versions, or `composer show <vendor/package>` for a single package.
+- JS packages: check `package.json` for the installed versions.
+
+## Conventions
+
+- You must follow all existing code conventions used in this application. When creating or editing a file, check sibling files for the correct structure, approach, and naming.
+- Use descriptive names for variables and methods. For example, `isRegisteredForDiscounts`, not `discount()`.
+- Check for existing components to reuse before writing a new one.
+
+## Verification Scripts
+
+- Do not create verification scripts or tinker when tests cover that functionality and prove they work. Unit and feature tests are more important.
+
+## Application Structure & Architecture
+
+- Stick to existing directory structure; don't create new base folders without approval.
+- Do not change the application's dependencies without approval.
+
+## Frontend Bundling
+
+- If the user doesn't see a frontend change reflected in the UI, it could mean they need to run `npm run build`, `npm run dev`, or `composer run dev`. Ask them.
+
+## Documentation Files
+
+- You must only create documentation files if explicitly requested by the user.
+
+## Replies
+
+- Be concise in your explanations - focus on what's important rather than explaining obvious details.
+
+=== boost rules ===
+
+# Laravel Boost
+
+## Project Rules
+
+- This project contains committed, area-grouped rules in `.ai/rules` when that directory exists (settled decisions, non-obvious traps, standing constraints). Framework and package guidelines that only apply to specific paths (testing, frontend, components) also live there, under `.ai/rules/boost` — this is not just recorded decisions, it is load-bearing guidance you have not seen inline. Before you enter plan mode or create/edit any file, you MUST first: open @.ai/rules/index.md (it maps file globs to rule files), read every rule file whose globs cover the path(s) in scope, and run `grep -rin 'keyword' .ai/rules` to catch what a path match alone misses. Do not write code until you have read and are following every matching rule. If `.ai/rules` does not exist, continue without it.
+
+## Artisan
+
+- Run Artisan commands directly via the command line (e.g., `php artisan route:list`). Use `php artisan list` to discover available commands and `php artisan [command] --help` to check parameters.
+- Inspect routes with `php artisan route:list`. Filter with: `--method=GET`, `--name=users`, `--path=api`, `--except-vendor`, `--only-vendor`.
+- Read configuration values using dot notation: `php artisan config:show app.name`, `php artisan config:show database.default`. Or read config files directly from the `config/` directory.
+
+## Tinker
+
+- Execute PHP in app context for debugging and testing code. Do not create models without user approval, prefer tests with factories instead. Prefer existing Artisan commands over custom tinker code.
+- Always use single quotes to prevent shell expansion: `php artisan tinker --execute 'Your::code();'`
+  - Double quotes for PHP strings inside: `php artisan tinker --execute 'User::where("active", true)->count();'`
+
+=== php rules ===
+
+# PHP
+
+- Always use curly braces for control structures, even for single-line bodies.
+- Use PHP 8 constructor property promotion: `public function __construct(public GitHub $github) { }`. Do not leave empty zero-parameter `__construct()` methods unless the constructor is private.
+- Use explicit return type declarations and type hints for all method parameters: `function isAccessible(User $user, ?string $path = null): bool`
+- Use TitleCase for Enum keys: `FavoritePerson`, `BestLake`, `Monthly`.
+- Prefer PHPDoc blocks over inline comments. Only add inline comments for exceptionally complex logic.
+- Use array shape type definitions in PHPDoc blocks.
+
+=== deployments rules ===
+
+# Deployment
+
+- Laravel can be deployed using [Laravel Cloud](https://cloud.laravel.com/), which is the fastest way to deploy and scale production Laravel applications.
+
+=== laravel/core rules ===
+
+# Do Things the Laravel Way
+
+- Use `php artisan make:` commands to create new files (i.e. migrations, controllers, models, etc.). You can list available Artisan commands using `php artisan list` and check their parameters with `php artisan [command] --help`.
+- If you're creating a generic PHP class, use `php artisan make:class`.
+- Pass `--no-interaction` to all Artisan commands to ensure they work without user input. You should also pass the correct `--options` to ensure correct behavior.
+
+### Model Creation
+
+- When creating new models, create useful factories and seeders for them too. Ask the user if they need any other things, using `php artisan make:model --help` to check the available options.
+
+## APIs & Eloquent Resources
+
+- For APIs, default to using Eloquent API Resources and API versioning unless existing API routes do not, then you should follow existing application convention.
+
+## URL Generation
+
+- When generating links to other pages, prefer named routes and the `route()` function.
+
+## Testing
+
+- When creating models for tests, use the factories for the models. Check if the factory has custom states that can be used before manually setting up the model.
+- Faker: Use methods such as `$this->faker->word()` or `fake()->randomDigit()`. Follow existing conventions whether to use `$this->faker` or `fake()`.
+- When creating tests, make use of `php artisan make:test [options] {name}` to create a feature test, and pass `--unit` to create a unit test. Most tests should be feature tests.
+
+## Vite Error
+
+- If you receive an "Illuminate\Foundation\ViteException: Unable to locate file in Vite manifest" error, you can run `npm run build` or ask the user to run `npm run dev` or `composer run dev`.
+
+=== pint/core rules ===
+
+# Laravel Pint Code Formatter
+
+- If you have modified any PHP files, you must run `vendor/bin/pint --dirty --format agent` before finalizing changes to ensure your code matches the project's expected style.
+- Do not run `vendor/bin/pint --test --format agent`, simply run `vendor/bin/pint --format agent` to fix any formatting issues.
+
+=== pest/core rules ===
+
+# Pest
+
+- This project uses Pest. Create tests with `php artisan make:test --pest {name}`.
+- Do not include the test suite directory in `{name}`. Use `SomeFeatureTest`, not `Feature/SomeFeatureTest`.
+- Read the `testing-best-practices` skill for guidance on coverage, naming, structure, dependency isolation, and review.
+- Do not delete tests or test files without approval. They are part of the application.
+
+## Running Tests
+
+- Run the narrowest set of tests that covers the change. Pass a file path or `--filter=testName` to `php artisan test --compact`.
+- Rerun a test after each change to it.
+- Run `vendor/bin/pest` to call the test runner directly. It accepts the same file path and `--filter=testName` arguments.
+- After the feature tests pass, ask the user to run the complete suite with `php artisan test --compact`.
+
+</laravel-boost-guidelines>

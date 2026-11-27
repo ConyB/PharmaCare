@@ -1,5 +1,8 @@
 # ARCHITECTURAL_CONSISTENCY_AUDIT.md
 
+> **HISTORICAL DOCUMENT.** This audit is a pre-branch, pre-Laravel snapshot (single pharmacy, 17 entities, backend not yet approved). It is superseded by `AGENTS.md`, `DATABASE_DESIGN.md` and `LARAVEL_BACKEND_INTEGRATION_PLAN.md`. Do not use it as a source of truth for the Laravel phase.
+
+
 ## Pharmacy Management System
 
 **Audit Type:** Cross-Document Architectural Consistency Audit  

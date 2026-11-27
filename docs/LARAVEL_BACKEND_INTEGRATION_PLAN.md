@@ -1137,7 +1137,7 @@ Purchase
 → Purchase Items
 → Receive
 → Medicine Batch
-→ PURCHASE / IN Stock Movement
+→ PURCHASE_RECEIPT (direction IN) Stock Movement
 → Current Stock changes
 ```
 
@@ -1187,7 +1187,7 @@ Expired is derived from:
 expiry_date
 ```
 
-Do not persist a manual `expired = true/false` flag unless specifically required by final design.
+Do not persist a manual `expired = true/false` flag or an `Expired` batch status. Depleted state is derived from `quantity_remaining = 0`. The MVP has no stored batch status column.
 
 ---
 
@@ -1198,10 +1198,11 @@ Implement immutable movement ledger.
 Examples:
 
 ```text
-PURCHASE / IN
-SALE / OUT
+PURCHASE_RECEIPT (IN)
+SALE (OUT)
 ADJUSTMENT_IN
 ADJUSTMENT_OUT
+EXPIRED / DAMAGED (write-off, OUT)
 ```
 
 Current Stock should be derived from controlled inventory state.
@@ -1280,7 +1281,7 @@ lock required rows
 create Sale
 create Sale Items
 create sale_item_batches
-create SALE / OUT movements
+create SALE (OUT) movements
 create Receipt
 commit atomically
 ```
@@ -1485,7 +1486,7 @@ Prescription
 → Sale
 → FEFO
 → Sale Item Batches
-→ SALE / OUT
+→ SALE (OUT)
 → Receipt
 ```
 
@@ -1714,7 +1715,7 @@ Multi-currency accounting is deferred.
 
 # 66. Timezone
 
-Use an explicitly configured application/organization timezone when implemented.
+Use the explicitly configured application timezone, `Africa/Kampala`. Expiry and other date-based rules compare against the current date in that timezone.
 
 Store timestamps consistently.
 
@@ -1939,7 +1940,9 @@ Requirements:
 
 - unique within intended scope;
 - safe under concurrency;
-- not based solely on browser logic.
+- not based solely on browser logic;
+- unique per organization (composite unique index with `organization_id`), with one sequence per organization, reference type and calendar year;
+- no separate counter table in the MVP.
 
 Do not rely on JavaScript to create final references.
 
@@ -2330,8 +2333,6 @@ Not every database migration can be safely reversed after production data transf
 ---
 
 # 100. Pilot Data Migration
-
-The approved frontend CSV contract covers only categories (`name,description,status`), medicines (`name,generic_name,category_name,dosage_form,strength,unit,selling_price,reorder_level,description,status`), suppliers (`name,contact_person,phone,email,address,notes,status`), and customers (`name,phone,email,address,notes`). Future server import must retain these column names. Resolve `category_name` to `medicine_category_id` within the organization; reject unknown or inactive categories. Server validation is authoritative and must enforce module permissions, field rules, duplicates, limits, and secure upload handling. Execute each import in one database transaction. Enforce Organization isolation while keeping these four master-data types shared across branches. Stock and batch import is deferred; if later approved, it must go through an approved stock operation.
 
 If existing pharmacy records need importing, create deliberate import routines.
 
@@ -2926,7 +2927,7 @@ This saves rework.
 
 # 139. Pilot Readiness Gate
 
-Before launching with the user's father:
+Before launching with JOCINA Pharmacy:
 
 ```text
 Authentication stable

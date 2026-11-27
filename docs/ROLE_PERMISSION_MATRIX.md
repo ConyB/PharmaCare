@@ -169,7 +169,7 @@ Examples include:
 - finalized stock receiving;
 - finalized receipts.
 
-Correction workflows should eventually use controlled cancellation, reversal, refund, or adjustment rules rather than arbitrary edits.
+Correction workflows should eventually use controlled cancellation, reversal, or adjustment rules (refunds are deferred beyond the MVP) rather than arbitrary edits.
 
 ---
 
@@ -179,11 +179,11 @@ Correction workflows should eventually use controlled cancellation, reversal, re
 |---|---|---|---|
 | Login | Access | Access | Access |
 | Dashboard | Full overview | Relevant operational view | Sales-focused view |
-| Medicine Categories | Full | View | View |
+| Medicine Categories | Full | View | Contextual filter only (no standalone page) |
 | Medicines | Full | Add/Edit/View | View |
 | Medicine Batches | Full | View | Limited View |
 | Current Stock | Full | View | View |
-| Stock Movements | Full | View | Limited View |
+| Stock Movements | Full | View | Contextual only (no standalone page) |
 | Suppliers | Full | View | No Access |
 | Purchases | Full | View / Receive where authorized | No Access |
 | Stock Receiving | Full | Process / View | No Access |
@@ -194,7 +194,7 @@ Correction workflows should eventually use controlled cancellation, reversal, re
 | Receipts | Full | View | Relevant View |
 | Low Stock Alerts | Full | View | View |
 | Expiry Alerts | Full | Full View | View |
-| Reports | Full | Relevant Reports | Limited Sales Reports |
+| Reports | Full | Relevant Reports | No standalone Reports workspace |
 | Users | Full | No Access | No Access |
 | Profile | Own | Own | Own |
 | System Settings | Full | No Access | No Access |
@@ -341,8 +341,6 @@ The Cashier should not see:
 
 # 8. Medicine Categories Permissions
 
-CSV import and template download follow Add permission: Administrator only.
-
 ## Administrator
 
 Allowed:
@@ -387,8 +385,6 @@ Not allowed:
 ---
 
 # 9. Medicines Permissions
-
-CSV import and template download follow Add permission: Administrator and Pharmacist. Only Administrator may set imported medicine status; Pharmacist imports create Active medicines.
 
 ## Administrator
 
@@ -616,7 +612,7 @@ Default MVP assumption:
 
 Allowed:
 
-- Limited view of movements created by sales where useful
+- No standalone Stock Movements page; sale-related stock effects may appear contextually within transaction views
 
 Not allowed:
 
@@ -627,8 +623,6 @@ Not allowed:
 ---
 
 # 13. Suppliers Permissions
-
-CSV import and template download follow Add permission: Administrator only.
 
 ## Administrator
 
@@ -761,8 +755,6 @@ No Access.
 ---
 
 # 16. Customers Permissions
-
-CSV import and template download follow Add permission: Administrator, Pharmacist, and Cashier. Cashier imports do not set customer notes, matching the Cashier add form.
 
 ## Administrator
 
@@ -989,7 +981,7 @@ The preferred MVP rule is:
 
 ---
 
-# 21. Sales Cancellation / Refund Permissions
+# 21. Sales Cancellation Permissions
 
 Version 1 should be conservative.
 
@@ -998,7 +990,6 @@ Version 1 should be conservative.
 May be allowed to:
 
 - cancel a transaction under controlled rules;
-- review refund information;
 - perform authorized correction workflows.
 
 ## Pharmacist
@@ -1011,9 +1002,9 @@ Default:
 
 Default:
 
-- Cannot independently cancel or refund finalized sales.
+- Cannot independently cancel finalized sales.
 
-Refund and reversal logic should not be casually simulated as normal Edit functionality.
+Reversal logic should not be casually simulated as normal Edit functionality. Refunds are deferred beyond the MVP.
 
 ---
 
@@ -1181,13 +1172,9 @@ Default excluded report:
 
 ## Cashier
 
-Allowed access to limited sales-focused reporting.
+No standalone Reports workspace.
 
-Suggested access:
-
-- own sales summary;
-- own sales history;
-- receipt-related reporting.
+Sales-related information remains available through Sales History and Receipts (own sales and receipts).
 
 Cashier should not access:
 

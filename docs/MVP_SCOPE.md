@@ -256,8 +256,6 @@ Detailed visibility will be defined in `ROLE_PERMISSION_MATRIX.md`.
 
 # 9. Medicine Categories Module
 
-The included category workflow also supports CSV bulk import with a downloadable, headers-only template.
-
 ## Included
 
 - category listing;
@@ -285,8 +283,6 @@ The included category workflow also supports CSV bulk import with a downloadable
 ---
 
 # 10. Medicines Module
-
-The included medicine catalog workflow also supports CSV bulk import with a downloadable, headers-only template.
 
 ## Included
 
@@ -339,7 +335,7 @@ Medicine batches may be presented as a dedicated page or as a strongly integrate
 - purchase cost;
 - manufacture date where recorded;
 - expiry date;
-- batch status;
+- derived batch state (available / depleted / expired);
 - expiry status.
 
 ## Included Actions
@@ -426,8 +422,6 @@ The exact editable movement types may be restricted during implementation.
 ---
 
 # 14. Suppliers Module
-
-The included supplier workflow also supports CSV bulk import with a downloadable, headers-only template.
 
 ## Included
 
@@ -535,10 +529,6 @@ Receiving must not be represented as a disconnected visual action with no relati
 
 # 17. Customers Module
 
-The included customer workflow also supports CSV bulk import with a downloadable, headers-only template.
-
-CSV import is limited to these four shared master-data modules. It does not include medicine batches, stock, purchases, sales, prescriptions, users, or branches.
-
 ## Included
 
 - customer listing;
@@ -633,7 +623,6 @@ The POS should support:
 - update quantity;
 - cart summary;
 - subtotal;
-- discount where later approved within MVP;
 - grand total;
 - customer selection where required;
 - payment information;
@@ -678,9 +667,8 @@ The POS should not imply that unavailable or expired stock can be sold without w
 
 - Completed
 - Cancelled
-- Refunded
 
-Refund functionality itself may be deferred unless separately approved.
+Refunds and discounts are deferred beyond the MVP.
 
 ---
 
@@ -1646,9 +1634,8 @@ The design system should later standardize labels such as:
 
 - Completed
 - Cancelled
-- Refunded
 
-Final status names must be reconciled with the database and SRS.
+Final status names are frozen in `DATABASE_DESIGN.md`. Batch expiry and depleted state are derived, not stored.
 
 ---
 
