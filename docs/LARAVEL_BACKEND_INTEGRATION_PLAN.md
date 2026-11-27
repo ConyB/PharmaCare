@@ -6,7 +6,7 @@
 **Frontend Status:** HTML/CSS/JavaScript UI/UX officially frozen after Phase 18  
 **Architecture Direction:** SaaS-ready single-organization pilot → multi-tenant SaaS later  
 **Initial Organization:** JOCINA Pharmacy  
-**Initial Branches:** Main Branch, Ntinda Branch  
+**Initial Branch:** Main Branch (further branches are added later through Branch management)\
 **Pilot Strategy:** Internal / Founding Pilot before commercial rollout  
 **Document Purpose:** Define the safest implementation order for converting the frozen frontend into a working Laravel application without breaking the approved workflows or painting the project into an architectural corner.
 
@@ -121,12 +121,13 @@ Initial Organization:
 JOCINA Pharmacy
 ```
 
-Initial Branches:
+Initial Branch:
 
 ```text
 Main Branch
-Ntinda Branch
 ```
+
+Further branches are added later through Branch management (Phase L3B). They are never seeded.
 
 Current roles:
 
@@ -164,7 +165,7 @@ During the pilot only:
 Organization
 └── JOCINA Pharmacy
     ├── Main Branch
-    └── Ntinda Branch
+    └── Second Branch (added later through Branch management)
 ```
 
 Future unrelated pharmacy organizations are deferred.
@@ -689,6 +690,7 @@ Phase L0  Laravel Foundation & Frontend Preservation
 Phase L1  Organization / Branch Foundation
 Phase L2  Authentication & Authorization
 Phase L3  Shared Blade Shell
+Phase L3B Branch Management
 Phase L4  Categories
 Phase L5  Medicines
 Phase L6  Suppliers
@@ -710,6 +712,8 @@ Phase L21 Pilot Hardening
 ```
 
 This order may be adjusted slightly if the actual database dependencies require it, but do not integrate POS before inventory foundations are reliable.
+
+Phase L3B was added after L3 without renumbering the other phases. The separate task "Remove Breeze, Tailwind and Alpine" runs after L0 and **before L1** (see "Open items from L0"); it is a task, not a phase.
 
 ---
 
@@ -750,14 +754,23 @@ No frozen UI regression
 
 ## Open items from L0
 
-Found while completing L0. All are **undecided**; each needs a decision or approval before the phase noted.
+Found while completing L0. Decided items carry their answer; open items name the phase that needs the decision.
 
-- The development server is MariaDB 10.4.32, while the documents say MySQL. Decide the connection driver and server version before writing migrations (L1).
-- The `pharmacare` database holds the 9 default Laravel tables. Check them for data and get approval before dropping anything.
-- Tests must move to a separate `pharmacare_test` database on the same engine as development (L1).
-- Before L2: decide what to do with `password_reset_tokens`, and remove Breeze, Tailwind and Alpine as a separate approved task.
-- `npm audit` reported vulnerabilities. Review them; do not run `npm audit fix` without approval.
-- The old prototype Playwright specs in `tests/e2e` cannot run because the prototype HTML files moved to `resources/prototype/`.
+**Decided**
+
+- Database engine: MySQL 8.4 LTS for development, testing and production, using Laravel's `mysql` connection. SQLite and MariaDB are not used (decision log, section 135).
+- Existing default tables in the old local MariaDB `pharmacare` database: left untouched. L1 starts on a fresh MySQL 8.4 database with the same name.
+- Test database: `pharmacare_test` on the same MySQL 8.4 server. Tests must refuse to run against the development database (L1).
+- `password_reset_tokens`: not created. Password reset email delivery is outside the MVP; the forgot-password screen stays presentation only.
+
+**Open**
+
+- **Before L1 (own task):** remove Breeze, Tailwind and Alpine. The Breeze code and tests depend on the default users table that L1 removes, so this must be finished first. It needs separate approval.
+- `npm audit` reported vulnerabilities. Review them; do not run `npm audit fix` without approval. Not tied to a phase.
+- The old prototype Playwright specs in `tests/e2e` cannot run because the prototype HTML files moved to `resources/prototype/`. Not tied to a phase.
+- Cashier access to Reports and to prescriptions: the prototype and the documents differ. Decide **before L3** (it changes the sidebar).
+- No screen or phase exists for stock adjustments and write-offs. Decide **before L11**.
+- No screen or phase exists for sale cancellation and draft purchase cancellation. Decide **before L12**.
 
 ---
 
@@ -770,15 +783,21 @@ Implement:
 ```text
 organizations
 branches
+system_settings
 ```
 
-Seed:
+`system_settings` is created in L1 because the organization and its settings row are created together and `system_settings` depends only on `organizations` (see `DATABASE_DESIGN.md` section 52).
 
-```text
-JOCINA Pharmacy
-Main Branch
-Ntinda Branch
-```
+Deliver:
+
+- migrations, models and factories for the three tables;
+- a local/testing-only setup seeder that creates `JOCINA Pharmacy`, its `system_settings` row and `Main Branch` (nothing else). It refuses to run when `APP_ENV` is `production` (`AGENTS.md` section 48);
+- switch the application to MySQL 8.4 (`mysql` connection), with the `pharmacare` and `pharmacare_test` databases;
+- `SESSION_DRIVER=database` and `CACHE_STORE=database` in every non-test environment, with the framework migrations for `sessions`, `cache` and `cache_locks`;
+- a test safeguard: tests refuse to run if the connected database is not `pharmacare_test`;
+- remove the default Laravel users migration (below). No roles, users or test accounts are created in L1.
+
+**Default users migration.** `database/migrations/0001_01_01_000000_create_users_table.php` creates `users`, `password_reset_tokens` and `sessions` in one file. It sorts before `organizations`, has no organization, branch or role columns, and creates the unapproved `password_reset_tokens`. L1 therefore deletes that file (git history keeps it; it has not been run against the new MySQL database) and adds a separate `sessions` migration. The approved `users` table is created in L2 in the `DATABASE_DESIGN.md` section 52 order. Because the Breeze code and tests depend on the default users table, the separate task "Remove Breeze, Tailwind and Alpine" must be finished before L1.
 
 Key rules:
 
@@ -787,13 +806,17 @@ Branch belongs to Organization
 Inactive Branch cannot be operational context
 Main Branch designation remains valid
 No fake "All Branches" Branch
+Organization and branch scoping uses explicit query scopes (section 74)
 ```
 
 Acceptance:
 
 ```text
-JOCINA exists as one Organization
-Both Branches belong to JOCINA
+Clean migrate on pharmacare_test succeeds
+JOCINA exists as one Organization with its settings row
+Main Branch belongs to JOCINA, and no other branch exists
+The setup seeder refuses to run in production
+Tests refuse to run against the development database
 Branch relationships are enforced
 ```
 
@@ -836,15 +859,18 @@ Implement:
 - protected routes;
 - role policies/middleware.
 
+Create the approved `roles` and `users` tables (the default Laravel users migration was removed in L1).
+
 Seed:
 
 ```text
-Administrator
-Pharmacist
-Cashier
-```
+Every environment:
+  Administrator, Pharmacist and Cashier roles
 
-for pilot testing.
+Local development and testing only (refuse to run in production):
+  one fake .test user per role, attached to Main Branch.
+  Passwords come from .env or are generated; never hardcoded.
+```
 
 Acceptance:
 
@@ -912,12 +938,84 @@ Preserve:
 - favicon;
 - page titles.
 
+Build the feedback contract of `AGENTS.md` section 57 once, in the shell:
+
+- the shared toast partial (`partials/toast.blade.php`), which reads the `toast` session flash and calls the existing `showToast()`;
+- the shared mechanism that reopens a modal (same record, errors and old input) after failed validation.
+
+Add Pest tests for both: a `toast` flash renders the toast call and no flash renders nothing; a failed modal form reopens the right modal with errors and old input.
+
 Acceptance:
 
 ```text
+Toast flash renders through the single shared partial
+Failed modal validation reopens the same modal
 All representative routes render through shared shell
 No duplicated shell markup
 Frozen responsive behavior preserved
+```
+
+---
+
+# 32A. PHASE L3B — Branch Management
+
+Added after L3 without renumbering other phases. It needs the shared shell, modal and feedback mechanisms from L3.
+
+Scope: `Administration → Branches` at `/branches`, Administrator only, enforced server-side (middleware and policy; a hidden sidebar item is not security). Take the behaviour from `FRONTEND_INVENTORY.md` section 1.3 and the validation from section 10.3, with no mock values:
+
+- list (main branch first, then by name), search, status filter, reset, empty states;
+- view (Branch Details modal);
+- add and edit (modal);
+- activate / deactivate (confirm modal);
+- main-branch transfer.
+
+Rules:
+
+```text
+There is always exactly one main branch.
+The main branch cannot be deactivated.
+A branch with active assigned staff cannot be deactivated.
+Status is changed only by Activate/Deactivate, not in the edit form.
+Branch is always scoped to the authenticated user's organization.
+A branch is never deleted; the historical branch on transactions is never rewritten.
+If the Administrator's active branch is deactivated, the active branch falls back to the active main branch.
+```
+
+Branch field rules (decided):
+
+```text
+name     required, max 150
+code     required, stored upper case, max 20, unique within the organization
+phone    optional, max 30, same pattern as the prototype (/^[+\d][\d\s-]{5,29}$/)
+email    optional, lower case, max 150
+address  required, max 500
+```
+
+These are Form Request rules. The column definitions in `DATABASE_DESIGN.md` are unchanged (`code` is `VARCHAR(50)`, `address` is nullable `TEXT`); the Form Request is deliberately stricter than the column.
+
+Tests:
+
+```text
+Administrator can list, view, add, edit, activate, deactivate and transfer main
+Pharmacist and Cashier get 403 on every /branches route
+Code is upper-cased and unique per organization (the same code is allowed in another organization)
+Field rules above, including required address and the maximum lengths
+A second main branch cannot exist; a transfer leaves exactly one main
+The main branch cannot be deactivated
+A branch with active assigned staff cannot be deactivated
+Another organization's branch returns 404
+Submitted organization_id and status values are not trusted
+Editing or deactivating a branch never changes existing transactions' branch
+Success toast appears only after the change is saved
+Failed validation reopens the same modal with errors and old input
+```
+
+Acceptance:
+
+```text
+Administrator manages branches through /branches
+Exactly one main branch at all times
+Non-administrators are blocked server-side
 ```
 
 ---
@@ -1851,16 +1949,18 @@ Do not manually create production-only database columns outside migrations.
 
 # 70. Seeder Strategy
 
-Use seeders for:
+`AGENTS.md` section 48 is the rule. In summary:
 
 ```text
-roles
-JOCINA organization
-Main Branch
-Ntinda Branch
-controlled development accounts
-development reference data
+Every environment:
+  roles (Administrator, Pharmacist, Cashier)                      - L2
+
+Local development and testing only (refuse to run in production):
+  JOCINA Pharmacy, its system_settings row and Main Branch        - L1
+  one fake .test user per role, passwords from .env or generated  - L2
 ```
+
+Not seeded: categories, medicines, batches, suppliers, customers, purchases, sales, receipts, prescriptions, stock movements, extra branches or extra users. Extra branches are created through Branch management. Sample data exists only in a separate, never-default `DemoDataSeeder` built from factories, and only when the developer asks for it in the current phase.
 
 Do not seed fake production sales/purchases into the pilot environment.
 
@@ -1951,6 +2051,8 @@ Sale::findOrFail($id);
 without subsequent authorization/scoping.
 
 Use consistent scoped queries/policies.
+
+**Scoping mechanism (decided):** explicit Eloquent query scopes, for example `forOrganization()`, together with policies. No hidden global scopes. Every tenant-owned query visibly calls its scope, and the high-risk tests prove that cross-organization and cross-branch access is blocked. The scope helpers are introduced in L1 and used by every later module.
 
 ---
 
@@ -2135,6 +2237,8 @@ For logo and future attachments:
 - never trust original filename;
 - prevent executable upload abuse.
 
+Laravel Cloud's filesystem is not persistent and is not shared between replicas. Read and write uploaded files (including temporary CSV files) only through Laravel's `Storage` facade and a configured disk, never a hard-coded local path. Production uses Laravel Cloud object storage. The S3 Flysystem package it needs is added only with approval, in the first phase that uploads a file (L4).
+
 ---
 
 # 87. CSRF
@@ -2308,6 +2412,8 @@ Configure:
 - scheduler if used;
 - logging.
 
+On Laravel Cloud (decided): MySQL 8.4, `SESSION_DRIVER=database`, `CACHE_STORE=database`, `QUEUE_CONNECTION=sync` (no jobs table), uploads through the `Storage` facade on object storage. Roles must exist in production (the roles seeder runs in every environment); the local/testing setup seeder and test users must not run there. The first production administrator is still decided in L21.
+
 ---
 
 # 95. HTTPS
@@ -2344,6 +2450,8 @@ Restore test
 
 A successful restore test is mandatory before commercial onboarding.
 
+On Laravel Cloud, use the platform's managed database backups and object-storage durability as the starting point, then prove a restore. Do not rely on the application filesystem for anything that must survive a deploy.
+
 ---
 
 # 98. Deployment Workflow
@@ -2365,6 +2473,8 @@ Develop
 ```
 
 Do not edit production source files manually as normal practice.
+
+On Laravel Cloud, migrations run as a deploy command (`php artisan migrate --force`). The roles seeder must have run in production before the first login. The seeders that create the organization, branch and test users never run there.
 
 ---
 
@@ -2922,6 +3032,77 @@ SaaS impact
 ```
 
 This can be a lightweight ADR/decision log.
+
+## Decision log
+
+**D1 — Hosting, database and filesystem (approved)**
+
+```text
+Decision:   Host on Laravel Cloud. MySQL 8.4 LTS for development, testing and production
+            (mysql connection; local databases pharmacare and pharmacare_test; no SQLite or
+            MariaDB). SESSION_DRIVER=database and CACHE_STORE=database in every non-test
+            environment. Queue stays sync (no jobs table). Files only through the Storage
+            facade and a configured disk; production uses Laravel Cloud object storage.
+Reason:     Laravel Cloud's filesystem is not persistent and is not shared between replicas.
+            MySQL matches production, and SQLite ignores lockForUpdate().
+Affected:   L1 (migrations, config, test safeguard), L4 and later uploads, CSV import,
+            L19 logo, L21 deployment and backups.
+Migration:  Adds the framework tables sessions, cache and cache_locks in L1. They are
+            infrastructure, not business tables; the 19 approved tables are unchanged.
+            The default Laravel users migration is removed in L1; users is created in L2.
+Frontend:   None.
+SaaS:       None. Object storage and database sessions suit multiple replicas.
+```
+
+**D2 — password_reset_tokens is not created (approved)**
+
+```text
+Decision:   No password_reset_tokens table. The forgot-password screen stays presentation only.
+Reason:     Password reset email delivery is outside the MVP (MVP_SCOPE.md; SRS.md says
+            delivery may be implemented later).
+Affected:   L2, L8, L18.
+Migration:  None.   Frontend: None.   SaaS: revisit when reset delivery is approved.
+```
+
+**D3 — Scoping mechanism (approved)**
+
+```text
+Decision:   Explicit Eloquent query scopes (for example forOrganization()) plus policies.
+            No hidden global scopes.
+Reason:     Visible, testable scoping; no query silently changes behaviour.
+Affected:   Every tenant-owned model, from L1.
+Migration:  None.   Frontend: None.   SaaS: the same scopes carry into the multi-tenant phase.
+```
+
+**D4 — Branch Management phase L3B and field rules (approved)**
+
+```text
+Decision:   Add Phase L3B (Branches at /branches, Administrator only). Field rules:
+            name required max 150; code required, upper case, max 20, unique per
+            organization; phone optional max 30 with the prototype pattern; email optional,
+            lower case, max 150; address required max 500.
+Reason:     Branch management is an approved feature that had no phase, route or permission row.
+Affected:   L3B, INFORMATION_ARCHITECTURE.md, ROLE_PERMISSION_MATRIX.md, FRONTEND_INVENTORY.md.
+Migration:  None. Form Request rules are stricter than the columns (code VARCHAR(50),
+            address nullable).   Frontend: as the prototype.   SaaS: None.
+```
+
+**D5 — Clean seeding and one initial branch (approved)**
+
+```text
+Decision:   Seed only what AGENTS.md section 48 allows. The fictional second branch is removed
+            from every description of seeded or initial data.
+Affected:   L1, L2, section 70, README, ROADMAP, SAAS_EVOLUTION_PLAN, PILOT_EVALUATION_PLAN.
+Migration:  None.   Frontend: None.   SaaS: None.
+```
+
+**D6 — Breeze, Tailwind and Alpine removal moves before L1 (approved)**
+
+```text
+Decision:   Remove them as a separate approved task before L1.
+Reason:     The Breeze code and tests depend on the default users table that L1 removes.
+Affected:   L1, L2.   Migration: None.   Frontend: None.   SaaS: None.
+```
 
 ---
 

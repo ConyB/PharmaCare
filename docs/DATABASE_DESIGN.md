@@ -288,6 +288,10 @@ The approved MVP/Laravel database consists of:
 
 Future SaaS tables such as subscriptions are **not part of the current implementation**.
 
+### Framework infrastructure tables (not counted)
+
+Laravel Cloud's filesystem is not persistent and is not shared between replicas, so sessions and cache use the database. The framework tables `sessions`, `cache` and `cache_locks` are created by L1. They are Laravel infrastructure, not business tables, hold no business data and do not change the list of 19 approved tables. `password_reset_tokens` is not created (password reset email delivery is outside the MVP) and there is no `jobs` table (the queue stays `sync`). The default `migrations` table is also framework-owned.
+
 ---
 
 # 7. High-Level Relationship Map
@@ -2041,6 +2045,8 @@ Dependency-safe Laravel migration order:
 ```
 
 The final migration timestamps must preserve dependency order.
+
+`system_settings` stays at position 19 in this list, but its migration, model and factory are created in L1 together with `organizations` and `branches`, because the organization and its settings row are created together and `system_settings` depends only on `organizations`. The `roles` and `users` tables follow in L2. The framework tables `sessions`, `cache` and `cache_locks` (not counted among the 19) are also created in L1.
 
 ---
 

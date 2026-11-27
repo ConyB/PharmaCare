@@ -20,7 +20,9 @@ Repository: https://github.com/ConyB/PharmaCare
 |---|---|
 | Product | Branch-aware Pharmacy Management System, primary market Uganda |
 | Pilot | JOCINA Pharmacy — starts with Main Branch; further branches are added later |
-| Backend | Laravel 13, PHP 8.5, relational database, Pest |
+| Backend | Laravel 13, PHP 8.5, Pest |
+| Hosting | Laravel Cloud (non-persistent filesystem: database sessions and cache, files only through the Storage facade, queue `sync`) |
+| Database | MySQL 8.4 LTS (`mysql` connection) for development, testing and production; local databases `pharmacare` and `pharmacare_test`. No SQLite, no MariaDB |
 | Frontend | Blade + Bootstrap 5 + Lucide icons + vanilla JS (migrating from frozen static HTML) |
 | Browser tests | Playwright + Chromium (`tests/e2e`, `playwright.config.cjs`) — keep and reuse |
 | Currency / timezone | UGX, `DECIMAL(15,2)`; application timezone `Africa/Kampala` |
@@ -29,7 +31,7 @@ Repository: https://github.com/ConyB/PharmaCare
 
 **Phase:** the frontend is frozen (Phase 18 audit passed). This is backend integration, **not a redesign**. The existing HTML/CSS/JS is the visual, interaction, navigation and workflow reference.
 
-Current repo state: static prototype at the repo root (`index.html`, `login.html`, `forgot-password.html`, `assets/`), plus `docs/`, `tests/e2e/` and `.github/workflows/`. Check whether a Laravel skeleton already exists before generating one. Phase L0 creates or verifies it; where it lives relative to this layout (and how `assets/` maps to Laravel's public/build paths) needs the developer's approval before creating any new base folder.
+Current repo state: Phase L0 is complete. The Laravel 13 app lives at the repository root (`app/`, `routes/`, `resources/`, `database/`, `public/`, `tests/`). The static prototype pages are in `resources/prototype/` (`index.html`, `login.html`, `forgot-password.html`) and its assets in `public/assets/`; the only Laravel pages so far are a temporary foundation-check page and the starter Breeze views. `tests/e2e/` holds the old prototype Playwright specs (they cannot run, because the prototype pages moved), `tests/e2e-laravel/` holds the Laravel smoke spec, and `.github/workflows/` holds the workflow. Breeze, Tailwind and Alpine are still installed until their separate removal task, which comes before L1. Tests still use SQLite in memory (`phpunit.xml`) until L1 moves them to MySQL 8.4 and `pharmacare_test`. No business migrations, models or seeders exist yet.
 
 ## Non-negotiables
 
@@ -55,7 +57,7 @@ Do not add Super Admin, Branch Manager, Storekeeper, Accountant, Procurement Off
 
 ## Database (`docs/DATABASE_DESIGN.md` is authoritative)
 
-The 19 approved tables. Migration order (`DATABASE_DESIGN.md` §52, dependency-safe):
+The 19 approved tables (the framework tables `sessions`, `cache` and `cache_locks` are Laravel infrastructure, not business tables, and are not counted). Migration order (`DATABASE_DESIGN.md` §52, dependency-safe):
 
 `organizations` → `branches` → `roles` → `users` → `medicine_categories` → `medicines` → `suppliers` → `customers` → `purchases` → `purchase_items` → `medicine_batches` → `prescriptions` → `prescription_items` → `sales` → `sale_items` → `sale_item_batches` → `receipts` → `stock_movements` → `system_settings`
 
@@ -126,7 +128,7 @@ Subscriptions and billing, tenant onboarding, Platform Administrator UI, payment
 
 Phases follow `LARAVEL_BACKEND_INTEGRATION_PLAN.md`:
 
-L0 Laravel foundation and frontend preservation → L1 Organization/Branch foundation → L2 Authentication and authorization → L3 Shared Blade shell → L4 Categories → L5 Medicines → L6 Suppliers → L7 Customers → L8 Users & Staff → L9 Purchases → L10 Receiving/Batches → L11 Stock Movements/Current Stock → L12 POS/Sales/FEFO → L13 Receipts → L14 Prescriptions/Dispensing → L15 Alerts → L16 Dashboard → L17 Reports → L18 Profile & Password → L19 System Settings/Branding → L20 Cross-module integration audit → L21 Pilot hardening.
+L0 Laravel foundation and frontend preservation → L1 Organization/Branch foundation → L2 Authentication and authorization → L3 Shared Blade shell → L3B Branch management → L4 Categories → L5 Medicines → L6 Suppliers → L7 Customers → L8 Users & Staff → L9 Purchases → L10 Receiving/Batches → L11 Stock Movements/Current Stock → L12 POS/Sales/FEFO → L13 Receipts → L14 Prescriptions/Dispensing → L15 Alerts → L16 Dashboard → L17 Reports → L18 Profile & Password → L19 System Settings/Branding → L20 Cross-module integration audit → L21 Pilot hardening.
 
 - Start with L0–L3. Do not begin Medicines or POS first, and do not start POS before receiving and inventory are stable. Reports and dashboard come after their source modules; never create independent totals.
 - **Phase gate:** do not move to the next critical dependency while the current one has unresolved critical failures. **Module freeze:** once a module passes its audit, do not casually change it while integrating later modules.

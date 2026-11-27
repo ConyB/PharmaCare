@@ -1771,7 +1771,8 @@ Preserve the existing UI behavior for image previews and fallback images.
    the browser.
 10. Valid rows are saved in one database transaction; invalid rows are skipped and
     reported. The success toast appears only after the commit.
-11. The uploaded file is stored in private storage, never under public/, and the
+11. The uploaded file is stored through the configured private disk (Laravel's
+    Storage facade), never under public/ and never at a hard-coded local path, and the
     session records it together with the user, organization and module. Confirm
     accepts only that recorded file. The file expires after 60 minutes. It is
     deleted after confirm or when the user uploads a replacement, and expired CSV
@@ -2331,6 +2332,17 @@ The following are considered frozen for the current Laravel integration unless p
 35. Feedback and validation follow the §57 contract: Form Requests are authoritative, forms POST then redirect, and toasts are triggered from a `toast` session flash through the existing `showToast()`.
 36. CSV import is limited to the four shared master-data modules and follows the
     CSV Import Contract in section 67.
+37. Hosting is Laravel Cloud and the database is MySQL 8.4 LTS (Laravel's `mysql`
+    connection) for development, testing and production, with local databases
+    `pharmacare` and `pharmacare_test`. SQLite and MariaDB are not used. Laravel
+    Cloud's filesystem is not persistent and not shared between replicas, so
+    `SESSION_DRIVER=database` and `CACHE_STORE=database` in every non-test
+    environment; the framework tables `sessions`, `cache` and `cache_locks` are
+    infrastructure, not business tables, and do not change the 19 approved tables;
+    uploaded files (including temporary CSV files) go only through the `Storage`
+    facade and a configured disk; the queue stays `sync` (no jobs table);
+    `password_reset_tokens` is not created. Organization and branch scoping uses
+    explicit Eloquent query scopes plus policies, never hidden global scopes.
 
 ---
 

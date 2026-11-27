@@ -1230,6 +1230,36 @@ The Users module should not appear in Pharmacist or Cashier navigation.
 
 ---
 
+# 26A. Branch Management Permissions
+
+`Administration → Branches` at `/branches`. Introduced in Phase L3B.
+
+## Administrator
+
+Allowed:
+
+- View branches
+- Search and filter by status
+- View branch details
+- Add branch
+- Edit branch
+- Activate / Deactivate branch
+- Transfer the main-branch designation
+
+Not allowed: deleting a branch, deactivating the main branch, deactivating a branch with active assigned staff, having zero or more than one main branch.
+
+## Pharmacist
+
+No Access.
+
+## Cashier
+
+No Access.
+
+The Branches entry must not appear in Pharmacist or Cashier navigation, and every `/branches` route is blocked server-side for them.
+
+---
+
 # 27. Profile Permissions
 
 All roles may manage their own profile.
@@ -1329,6 +1359,7 @@ Should include:
   - Expiry Alerts
 - Reports
 - Administration
+  - Branches
   - Users
 - Profile
 - System Settings
@@ -1609,6 +1640,7 @@ This distinction should later be reflected in Laravel queries and policies.
 | Prescriptions | CRUD* | CRUD* | Limited R |
 | Sales | CR / Controlled Cancel | CR | CR |
 | Receipts | R / Print | R / Print | R / Print |
+| Branches | CRU / Activate-Deactivate | None | None |
 | Users | CRUD* | None | None |
 | Settings | RU | None | None |
 | Profile | Own RU | Own RU | Own RU |

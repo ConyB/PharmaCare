@@ -1,6 +1,6 @@
 # PharmaCare — JOCINA Pharmacy Management System
 
-A branch-aware Pharmacy Management System for Uganda, built with Laravel and a Bootstrap 5 frontend. The pilot customer is **JOCINA Pharmacy** (Main Branch and Ntinda Branch).
+A branch-aware Pharmacy Management System for Uganda, built with Laravel and a Bootstrap 5 frontend. The pilot customer is **JOCINA Pharmacy** (starting with Main Branch; further branches are added later through Branch management).
 
 **Status:** the frontend UI/UX is complete and frozen. The project is now in **Laravel backend integration**: the static HTML/CSS/JS prototype is being converted to Blade and connected to a real database, without redesigning the interface.
 
@@ -25,7 +25,7 @@ A branch-aware Pharmacy Management System for Uganda, built with Laravel and a B
 
 ## Tech stack
 
-- Laravel 13, PHP 8.5, relational database (configured in `.env`)
+- Laravel 13, PHP 8.5, MySQL 8.4 (local databases `pharmacare` and `pharmacare_test`), hosted on Laravel Cloud
 - Blade, Bootstrap 5, Lucide icons, vanilla JavaScript
 - Pest for backend tests, Playwright for browser tests
 

@@ -2074,6 +2074,8 @@ Do not use:
 - unrelated inline popups;
 - inconsistent notification libraries.
 
+In Laravel, controllers trigger the toast through a `toast` session flash that one shared partial reads and passes to the existing `showToast()` (`AGENTS.md` section 57).
+
 ---
 
 # 114. Global Dropdown Contract

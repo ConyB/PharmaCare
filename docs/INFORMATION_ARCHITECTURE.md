@@ -139,6 +139,7 @@ Alerts
 Reports
 
 Administration
+ ├── Branches
  └── Users
 
 Profile
@@ -1805,6 +1806,36 @@ Role permissions determine which cards are visible.
 
 ---
 
+# 45A. Branches Page
+
+## Route Concept
+
+`/branches`
+
+## Purpose
+
+Administrator-only branch management (`Administration → Branches`). Introduced in Phase L3B.
+
+## Role Visibility
+
+Administrator only. Pharmacists and Cashiers do not see the sidebar entry and are blocked server-side.
+
+## Primary Action
+
+`+ Add Branch`
+
+## Behaviour
+
+- list with search (name, code, address, phone), status filter and reset;
+- branch details, add and edit in modals;
+- activate / deactivate through a confirmation modal;
+- main-branch transfer; there is always exactly one main branch;
+- the main branch, or a branch with active assigned staff, cannot be deactivated.
+
+Details and validation: `FRONTEND_INVENTORY.md` sections 1.3 and 10.3 and the Integration Plan, Phase L3B.
+
+---
+
 # 46. Users Page
 
 ## Route Concept
@@ -2558,6 +2589,8 @@ Suggested conceptual URLs:
 /alerts/expiry
 
 /reports
+
+/branches
 
 /users
 /users/{id}

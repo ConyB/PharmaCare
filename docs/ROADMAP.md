@@ -18,10 +18,31 @@ Practical build roadmap for the JOCINA Pharmacy Management System, from first co
 
 ---
 
-## 2. Decisions to settle before L0
+## 2. Decisions (status)
 
-| Decision | Recommendation | Status |
+| Decision | Answer | Status |
 |---|---|---|
+| Hosting | Laravel Cloud (non-persistent filesystem, not shared between replicas) | [x] decided |
+| Database engine | MySQL 8.4 LTS for development, testing and production, Laravel's `mysql` connection. Local databases `pharmacare` and `pharmacare_test`. No SQLite (it ignores `lockForUpdate()`, so FEFO and concurrency tests would prove nothing) and no MariaDB. The old local MariaDB database is left untouched | [x] decided |
+| Sessions, cache, queue | `SESSION_DRIVER=database` and `CACHE_STORE=database` in every non-test environment (framework tables `sessions`, `cache`, `cache_locks`, added in L1; not among the 19 approved tables). Queue stays `sync`, no jobs table | [x] decided |
+| File storage | Uploaded files (including temporary CSV files) only through the `Storage` facade and a configured disk. Production uses Laravel Cloud object storage. The S3 Flysystem package is added only with approval, in L4 | [x] decided |
+| Password reset table | `password_reset_tokens` is not created; reset email delivery is outside the MVP and the forgot-password screen stays presentation only | [x] decided |
+| Scoping mechanism | Explicit Eloquent query scopes (for example `forOrganization()`) plus policies. No hidden global scopes | [x] decided |
+| Repo layout | Laravel app at the repository root; prototype pages in `resources/prototype/` | [x] settled in L0 |
+| Asset strategy | Prototype assets live under `public/assets` | [x] settled in L0 |
+| Mail driver | `log` (the default; no email is sent in the MVP) | [x] settled in L0 |
+| Timezone | `Africa/Kampala` in application config | [x] settled in L0 |
+| Batch uniqueness | Still unconfirmed against real supplier data. Do not enforce a strict composite constraint without approval | [ ] open |
+
+**Still open (details in the Integration Plan, "Open items from L0"):**
+
+- Before L1, as its own task: remove Breeze, Tailwind and Alpine (the Breeze code and tests depend on the default users table that L1 removes).
+- `npm audit` review, and the old prototype Playwright specs that cannot run.
+- Before L3: Cashier access to Reports and to prescriptions (prototype and documents differ).
+- Before L11: no screen or phase exists for stock adjustments and write-offs.
+- Before L12: no screen or phase exists for sale and draft purchase cancellation.
+
+---|---|---|
 | Database engine | MySQL/MariaDB or PostgreSQL for development **and** tests. Do not use SQLite for FEFO or concurrency tests: it ignores `lockForUpdate()`, so those tests would pass without proving anything | [ ] |
 | Repo layout | Where the Laravel app lives relative to the old static prototype (`index.html`, `assets/`). Record the answer in `CLAUDE.md` | [ ] |
 | Asset strategy | How the existing CSS/JS/Lucide assets map to Laravel `public/` or Vite build paths, without duplicate copies | [ ] |
@@ -71,20 +92,28 @@ The prototype has very few HTML files; most of the UI is rendered by JavaScript 
 - Configure timezone, mail driver, Pint, Pest, Playwright
 
 **Done when:** a placeholder page renders with the prototype styling; `php artisan test` and the Playwright smoke test pass.
-- [ ] L0 complete
+- [x] L0 complete (merged)
+
+### Task before L1 — Remove Breeze, Tailwind and Alpine
+A separate approved task, not a phase. Remove the Breeze starter code, its tests, Tailwind and Alpine. They depend on the default users table that L1 removes, so this is finished first. No other framework is added.
+- [ ] Breeze, Tailwind and Alpine removed
 
 ### L1 — Organization and branch foundation
-**Goal:** the identity tables and seed data that authentication depends on.
-- Migrations in the `DATABASE_DESIGN.md` §52 order: `organizations` → `branches` → `roles` → `users`
-- Models, factories, seeders: JOCINA Pharmacy, Main Branch, Ntinda Branch, one Administrator, one Pharmacist, one Cashier
-- Scoping foundation (per the decision in section 2)
+**Goal:** the organization tables, the MySQL 8.4 switch and the clean seed that later phases build on.
+- Migrations, models and factories for `organizations`, `branches` and `system_settings` (created now because the organization and its settings row are created together and `system_settings` depends only on `organizations`)
+- A local/testing-only setup seeder: `JOCINA Pharmacy`, its `system_settings` row and `Main Branch`, nothing else. It refuses to run in production
+- Switch to MySQL 8.4 with `pharmacare` and `pharmacare_test`; tests refuse to run against the development database
+- `SESSION_DRIVER=database` and `CACHE_STORE=database`, with the `sessions`, `cache` and `cache_locks` migrations
+- Remove the default Laravel users migration (it creates `users`, `password_reset_tokens` and `sessions`, sorts before `organizations` and has no organization, branch or role columns); `users` is created in L2
+- Scoping foundation: explicit query scopes such as `forOrganization()` (see section 2)
 
-**Done when:** clean migrate and seed succeed, foreign keys verified, seeded relationships inspected, tests pass.
+**Done when:** clean migrate on `pharmacare_test` succeeds, foreign keys verified, the seeded organization, settings row and Main Branch inspected (and nothing else seeded), the seeder refuses production, tests pass.
 - [ ] L1 complete
 
 ### L2 — Authentication and authorization
 **Goal:** each role logs in and lands on the right place.
-- Login, logout, forgot-password page (log mail driver)
+- Migrations for `roles` and `users` (§52 order). Seed the three roles in every environment; seed one fake `.test` user per role in local/testing only, attached to Main Branch, with passwords from `.env` or generated
+- Login, logout, forgot-password page (presentation only; no reset email, no `password_reset_tokens`)
 - Block inactive users; regenerate the session on login
 - Role middleware and gates; branch resolution (Administrator may switch among active branches, stored server-side and validated; Pharmacist and Cashier use their assigned branch)
 - Redirect to the single `/dashboard` route; controller renders per role
@@ -104,26 +133,40 @@ The prototype has very few HTML files; most of the UI is rendered by JavaScript 
 - Footer: `Developed with love [Lucide Heart] by BaCorn Tech`
 - Top-right toasts; success toast only after the backend operation succeeds
 - Reusable table, form, pagination and modal components
+- The shared toast partial reads the `toast` session flash and calls the existing `showToast()`
+- The shared mechanism that reopens a modal after failed validation
+- Pest tests for both of the above
 
-**Done when:** no view duplicates the shell; Playwright confirms navigation per role.
+**Done when:** no view duplicates the shell; Playwright confirms navigation per role; toast and modal-reopen tests pass.
 - [ ] L3 complete
 
+### L3B — Branch management
+Added after L3 without renumbering other phases. `Administration → Branches` at `/branches`, Administrator only, enforced server-side. List, search, status filter, view, add, edit, activate/deactivate and main-branch transfer, in modals as the prototype does (`FRONTEND_INVENTORY.md` section 1.3, no mock values).
+- There is always exactly one main branch; the main branch, or a branch with active assigned staff, cannot be deactivated
+- Field rules: name required max 150; code required, upper case, max 20, unique within the organization; phone optional max 30 (prototype pattern); email optional, lower case, max 150; address required max 500
+- Never delete a branch; never rewrite the branch on existing transactions
+
+**Tests:** Administrator-only access (Pharmacist and Cashier get 403); code uniqueness per organization; field rules; exactly one main branch after a transfer; both deactivation guards; another organization's branch returns 404; success toast only after save; a failed modal reopens with errors and old input.
+
+**Done when:** the Administrator manages branches through `/branches` and all tests pass.
+- [ ] L3B complete
+
 ### L4 — Categories
-Categories CRUD, deactivate-not-delete where history exists, organization-scoped.
-**Done when:** CRUD, validation, authorization and scoping tests pass.
+Categories CRUD, deactivate-not-delete where history exists, organization-scoped. Also builds the shared CSV import mechanism (parser, preview, confirm, headers-only template) per the CSV Import Contract in `AGENTS.md` section 67; later phases reuse it. This is the first phase that uploads a file: the files go only through the `Storage` facade and a configured private disk, and the S3 Flysystem package for Laravel Cloud object storage is added only with approval here.
+**Done when:** CRUD, validation, authorization, scoping and shared CSV import tests pass.
 - [ ] L4 complete
 
 ### L5 — Medicines
-Catalog only. **No** batch number, expiry, stock or cost on `medicines`.
+Catalog only. **No** batch number, expiry, stock or cost on `medicines`. A duplicate is the same name, strength and dosage form (case-insensitive) within the organization; validation only, no unique index. CSV import reuses the L4 mechanism.
 **Done when:** CRUD plus search and filters work; price changes never touch history; tests pass.
 - [ ] L5 complete
 
 ### L6 — Suppliers
-Suppliers CRUD with status-based deactivation.
+Suppliers CRUD with status-based deactivation. CSV import reuses the L4 mechanism (Administrator only, like Add Supplier).
 - [ ] L6 complete
 
 ### L7 — Customers
-Customers CRUD. Walk-in sales use `customer_id = NULL`; never create a fake walk-in customer row.
+Customers CRUD. Walk-in sales use `customer_id = NULL`; never create a fake walk-in customer row. CSV import reuses the L4 mechanism; imported customers are Active.
 - [ ] L7 complete
 
 ### L8 — Users and Staff
@@ -148,6 +191,7 @@ Administrator-only. Branch assignment, role assignment, deactivation, password h
 - [ ] L10 complete
 
 ### L11 — Stock Movements and Current Stock
+**Decide before starting:** where stock adjustments and write-offs live (page or modal, and which roles). No screen or phase exists for them yet.
 - Current stock derived from valid batches per branch (never a free-edit field)
 - Movement ledger view (role-restricted; Cashier has no standalone page)
 - Stock adjustments: `ADJUSTMENT_IN` / `ADJUSTMENT_OUT`, Opening Stock reason, and `EXPIRED` / `DAMAGED` write-offs that reduce the batch balance in the same transaction
@@ -157,6 +201,7 @@ Administrator-only. Branch assignment, role assignment, deactivation, password h
 - [ ] L11 complete
 
 ### L12 — POS, Sales and FEFO
+**Decide before starting:** whether to build sale and draft purchase cancellation. No screen or phase exists for them yet.
 Dedicated services: `FefoAllocationService`, `SaleCheckoutService`. Checkout flow:
 validate cart, branch, medicine status and stock → FEFO allocation → lock batch rows → create sale, sale items, `sale_item_batches` → decrement batches → create `SALE` movements → create receipt → commit.
 Use `DB::transaction()`, `lockForUpdate()` and re-check quantity. The `expiry_date >= today` filter sits **inside the locked query**.
@@ -192,7 +237,7 @@ Own profile, own password change, profile image validated for type, size and sto
 - [ ] L18 complete
 
 ### L19 — System Settings and Branding
-Administrator-only. Logo stored with Laravel Storage as a path (never base64); favicon stays a bundled static asset; validate uploads.
+Administrator-only. Logo stored through the Laravel `Storage` facade and a configured disk as a path (never base64); favicon stays a bundled static asset; validate uploads.
 - [ ] L19 complete
 
 ### L20 — Cross-module integration audit
@@ -207,7 +252,7 @@ Run the full Pest and Playwright suites; review role-by-role in the browser.
 - [ ] L20 complete
 
 ### L21 — Pilot hardening
-Backups, error pages, rate limits, logging, seed data clearly separated from production data, no hardcoded credentials, deployment checklist.
+Backups and a proven restore test, error pages, rate limits, logging, seed data clearly separated from production data, no hardcoded credentials, deployment checklist. On Laravel Cloud: migrations run as a deploy command, the roles must exist in production, and the local/testing setup seeder and test users never run there. How the first production organization, branch and administrator are created is decided here.
 - [ ] L21 complete
 
 ---
@@ -215,7 +260,7 @@ Backups, error pages, rate limits, logging, seed data clearly separated from pro
 ## 6. Standing checks for every phase
 
 - [ ] Only files the phase needs were touched; unrelated findings were reported, not silently fixed
-- [ ] Organization and branch scoping applied to every owned query
+- [ ] Organization and branch scoping applied to every owned query through explicit query scopes (no hidden global scopes)
 - [ ] Authorization enforced server-side (middleware, gates, policies), never only by hiding UI
 - [ ] Ownership fields (`organization_id`, `branch_id`, `role_id`, `status`, `created_by`, `user_id`) are not mass-assignable from requests
 - [ ] No new tables, roles, modules, packages or frameworks without approval

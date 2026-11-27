@@ -412,6 +412,7 @@ Descriptive list of facts that will affect conversion. Nothing here is a recomme
 Each item is a question. I did not guess an answer.
 
 1. **Branches route and permission rows.** `INFORMATION_ARCHITECTURE.md` and `ROLE_PERMISSION_MATRIX.md` approve branch management in their branch-context notes but define no route, page structure or sidebar row for Administration → Branches. What route should the Branches page use (for example `/branches`), and should the IA and matrix sidebar sections be updated?
+    **Answered:** `/branches`, Administrator only. The IA and the matrix now carry the route, sidebar entry and permissions. Built in Phase L3B.
 2. **Cashier and Reports.** The prototype gives Cashier an Overview and Sales report tab; the matrix and CLAUDE.md say no standalone Reports workspace. Which is correct for the Laravel build?
 3. **Cashier and Prescriptions.** Matrix §5 and §17 allow Cashier a "Limited View" and linking an existing prescription to a sale; the prototype gives Cashier nothing. What exactly is the Cashier prescription behaviour to build?
 4. **Pharmacist and the Purchases Report.** Should Pharmacist see the Purchases Report tab (which shows purchase values)?
@@ -424,7 +425,9 @@ Each item is a question. I did not guess an answer.
     **Answered:** a duplicate is the same name, strength and dosage form (case-insensitive) within the organization, for both the Add/Edit Form Request and CSV import. It is validation only; no unique index is added (Integration Plan, Phase L5).
 11. **Medicine fields required in JS but nullable in the DB.** The JS requires dosage form, strength and category; the DB makes dosage form and strength nullable. Which wins?
 12. **Required in JS but nullable in the DB (branches).** Branch address is required in the JS form, but `branches.address` is nullable. Should the Form Request follow the JS or the DB?
+    **Answered:** the Form Request follows the JS: address is required, max 500. The column stays nullable (Integration Plan, Phase L3B).
 13. **Length differences between JS and DB.** Branch email `maxlength` is 180 in the form but the column is VARCHAR(150). Branch code is limited to 20 in the form but VARCHAR(50) in the DB. Which limit is authoritative?
+    **Answered:** email max 150, code max 20 (upper case, unique within the organization). Column sizes are unchanged; the Form Request is stricter (Integration Plan, Phase L3B).
 14. **Phone format.** Two different phone patterns are used: `/^[+\d][\d\s-]{5,29}$/` (branches, suppliers) and "digits, +, parentheses, hyphens, spaces with at least 7 digits" (customers, users, profile, settings). Is one pattern intended for all?
 15. **Uniqueness scope.** The JS checks category name, supplier name, branch code, user email and username against the whole in-memory list. The DB design says category names and branch codes are unique "within an organization", while `users.email` and `users.username` are marked UNIQUE without an organization qualifier. Should user email and username uniqueness be global and the others per organization?
 16. **Medicine and customer inactive links.** Prescription and purchase forms keep an inactive customer, supplier or medicine as the "current" option while editing. Should the Laravel forms keep this behaviour?
