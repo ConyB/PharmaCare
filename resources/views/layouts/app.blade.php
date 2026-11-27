@@ -37,6 +37,9 @@
 
     @include('partials.toast')
 
+    <!-- Modal forms pushed by the form-modal component -->
+    @stack('modals')
+
     <!-- Shared Confirmation Dialog Foundation -->
     <div class="modal fade" id="confirmModal" tabindex="-1" aria-labelledby="confirmModalTitle" aria-hidden="true">
       <div class="modal-dialog modal-dialog-centered modal-sm">
@@ -58,6 +61,7 @@
     <script src="{{ asset('assets/vendor/lucide/lucide.min.js') }}"></script>
     <script src="{{ asset('assets/js/components.js') }}"></script>
     <script src="{{ asset('assets/js/shell.js') }}"></script>
+    <script src="{{ asset('assets/js/forms.js') }}"></script>
     @stack('scripts')
   </body>
 </html>
