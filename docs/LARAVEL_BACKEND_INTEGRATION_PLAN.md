@@ -3147,7 +3147,7 @@ Decision:   1. Test users admin/pharmacist/cashier@jocina.test (usernames admin,
             extends it. The /users 403 test uses a test-only route in L2 and must be
             repeated on the real route in L8.
 Reason:     The documents left these open.
-Affected:   L2, L3, L8.   Migration: roles, users.   Frontend: Discount-free; shell and auth
+Affected:   L2, L3, L8.   Migration: roles, users.   Frontend: shell and auth
             pages converted to Blade.   SaaS: guest branding rule avoids showing one tenant's
             brand when several exist.
 ```

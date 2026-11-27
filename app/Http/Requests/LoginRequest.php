@@ -56,8 +56,16 @@ class LoginRequest extends FormRequest
             ->orWhere('username', $identity)
             ->first();
 
-        // Always run one password check so an unknown user costs about the same time.
-        $passwordMatches = Hash::check($this->string('password')->toString(), $user?->password ?? Hash::make(Str::random(16)));
+        // An unknown user must cost the same as a wrong password: one hash operation either way
+        // (hashing the submitted password costs the same as checking it), so timing does not reveal accounts.
+        $submittedPassword = $this->string('password')->toString();
+
+        if ($user === null) {
+            Hash::make($submittedPassword);
+            $passwordMatches = false;
+        } else {
+            $passwordMatches = Hash::check($submittedPassword, $user->password);
+        }
 
         $allowed = $user !== null
             && $passwordMatches
