@@ -4,6 +4,7 @@ namespace App\Providers;
 
 use App\Enums\RoleCode;
 use App\Models\Branch;
+use App\Models\MedicineCategory;
 use App\Models\User;
 use App\View\Composers\ShellComposer;
 use Illuminate\Cache\RateLimiting\Limit;
@@ -42,6 +43,15 @@ class AppServiceProvider extends ServiceProvider
             abort_unless($user instanceof User && $user->isAdministrator(), 403);
 
             return Branch::forOrganization($user->organization_id)->findOrFail($value);
+        });
+
+        // {category} is bound the same way: only the Administrator writes categories, so anyone else gets 403
+        // whether or not the record exists, and another organization's category is a 404.
+        Route::bind('category', function (string $value): MedicineCategory {
+            $user = request()->user();
+            abort_unless($user instanceof User && $user->isAdministrator(), 403);
+
+            return MedicineCategory::forOrganization($user->organization_id)->findOrFail($value);
         });
 
         View::composer('layouts.app', ShellComposer::class);

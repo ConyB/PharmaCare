@@ -4,6 +4,7 @@ use App\Http\Controllers\Auth\ForgotPasswordController;
 use App\Http\Controllers\Auth\LoginController;
 use App\Http\Controllers\BranchController;
 use App\Http\Controllers\BranchSwitchController;
+use App\Http\Controllers\CategoryController;
 use App\Http\Controllers\ComponentPreviewController;
 use App\Http\Controllers\DashboardController;
 use Illuminate\Support\Facades\Route;
@@ -38,6 +39,17 @@ Route::middleware(['auth', 'active', 'no-store'])->group(function () {
         Route::put('/branches/{branch}', 'update')->whereNumber('branch')->name('branches.update');
         Route::patch('/branches/{branch}/activate', 'activate')->whereNumber('branch')->name('branches.activate');
         Route::patch('/branches/{branch}/deactivate', 'deactivate')->whereNumber('branch')->name('branches.deactivate');
+    });
+
+    // Medicine categories. The Pharmacist may look (index only); everything that writes is Administrator only.
+    // There is no delete and no details or edit page: Details, Add and Edit are modals on the list.
+    // The Cashier has no Categories page (ROLE_PERMISSION_MATRIX.md section 8).
+    Route::get('/categories', [CategoryController::class, 'index'])->middleware('role:ADMIN,PHARMACIST')->name('categories.index');
+    Route::middleware('role:ADMIN')->controller(CategoryController::class)->group(function () {
+        Route::post('/categories', 'store')->name('categories.store');
+        Route::put('/categories/{category}', 'update')->whereNumber('category')->name('categories.update');
+        Route::patch('/categories/{category}/activate', 'activate')->whereNumber('category')->name('categories.activate');
+        Route::patch('/categories/{category}/deactivate', 'deactivate')->whereNumber('category')->name('categories.deactivate');
     });
 });
 

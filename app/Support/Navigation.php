@@ -26,7 +26,7 @@ class Navigation
             ['id' => 'dashboard', 'label' => 'Dashboard', 'icon' => 'layout-dashboard', 'route' => 'dashboard', 'roles' => $all],
             ['id' => 'inventory', 'label' => 'Inventory', 'icon' => 'package', 'section' => 'Operations', 'roles' => $all, 'children' => [
                 ['id' => 'medicines', 'label' => 'Medicines', 'icon' => 'pill', 'route' => null, 'roles' => $all],
-                ['id' => 'categories', 'label' => 'Categories', 'icon' => 'tags', 'route' => null, 'roles' => $staff],
+                ['id' => 'categories', 'label' => 'Categories', 'icon' => 'tags', 'route' => 'categories.index', 'roles' => $staff],
                 ['id' => 'stock', 'label' => 'Current Stock', 'icon' => 'boxes', 'route' => null, 'roles' => $all],
                 ['id' => 'movements', 'label' => 'Stock Movements', 'icon' => 'arrow-left-right', 'route' => null, 'roles' => $staff],
             ]],

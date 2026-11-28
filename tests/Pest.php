@@ -105,3 +105,19 @@ function signedInAdministrator(): array
 
     return [$admin, $organization, $main];
 }
+
+/**
+ * A valid Add / Edit Category form body.
+ *
+ * @param  array<string, mixed>  $overrides
+ * @return array<string, mixed>
+ */
+function categoryPayload(array $overrides = []): array
+{
+    return [
+        'name' => 'Antibiotics',
+        'description' => 'Medicines that fight bacteria.',
+        'status' => 'Active',
+        ...$overrides,
+    ];
+}
