@@ -26,7 +26,7 @@
     if (!file) return;
     if (!/\.csv$/i.test(file.name)) { showMessage('Choose a .csv file.'); input.value = ''; return; }
     if (file.size > maxBytes) { showMessage('CSV file must be 2 MB or smaller.'); input.value = ''; return; }
-    input.disabled = true;
+    // The input must stay enabled: a disabled field is not sent with the form.
     result.replaceChildren();
     form.submit();
   });
@@ -36,13 +36,9 @@
     // A fresh start: an older preview or message is cleared, and its Import button cannot be used.
     result.replaceChildren();
     input.value = '';
-    input.disabled = false;
     modal.querySelectorAll('[data-csv-import-button]').forEach(button => { button.disabled = true; });
     bootstrap.Modal.getOrCreateInstance(modal).show();
   });
 
   if (modal.hasAttribute('data-reopen')) bootstrap.Modal.getOrCreateInstance(modal).show();
-
-  // Coming back with the browser Back button must not leave the picker locked.
-  window.addEventListener('pageshow', event => { if (event.persisted) input.disabled = false; });
 })();
