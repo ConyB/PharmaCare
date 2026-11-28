@@ -18,29 +18,59 @@
     form.querySelectorAll('.invalid-feedback').forEach(node => { node.textContent = ''; });
   }
 
+  const isDisplayOnly = field => field.hasAttribute('data-display-only');
+  const isLockable = field => field.hasAttribute('data-lock-when-record-true');
+
+  // A lockable checkbox shows one of two help texts, depending on whether it is locked.
+  function syncHelp(field, locked) {
+    const box = field.closest('.form-check');
+    box?.querySelectorAll('[data-help-locked]').forEach(node => { node.hidden = !locked; });
+    box?.querySelectorAll('[data-help-unlocked]').forEach(node => { node.hidden = locked; });
+  }
+
   // Values are set as field values, never as HTML. A missing value falls back to the field default.
-  function setValues(form, values) {
+  // `record` is the saved record being edited (null for Add). Display-only fields and the lock on a lockable
+  // checkbox come from the record only, never from `values`, so they always match the record.
+  function setValues(form, values, record = values) {
     fieldsOf(form).forEach(field => {
       const own = values && Object.hasOwn(values, field.name) && values[field.name] !== null;
-      field.value = own ? String(values[field.name]) : (field.dataset.default ?? '');
+      const fromRecord = record && Object.hasOwn(record, field.name) && record[field.name] !== null;
+      if (isDisplayOnly(field)) {
+        field.value = fromRecord ? String(record[field.name]) : (field.dataset.default ?? '');
+      } else if (field.type === 'checkbox') {
+        const locked = isLockable(field) && Boolean(fromRecord && record[field.name]);
+        field.checked = locked || (own ? Boolean(values[field.name]) : field.dataset.default === '1');
+        field.disabled = locked;
+        syncHelp(field, locked);
+      } else {
+        field.value = own ? String(values[field.name]) : (field.dataset.default ?? '');
+      }
     });
   }
 
   function takeSnapshot(modal) {
     const form = modal.querySelector('form');
     const values = {};
+    const display = {};
     const errors = {};
     fieldsOf(form).forEach(field => {
-      values[field.name] = field.value;
+      if (isDisplayOnly(field) || isLockable(field)) display[field.name] = { value: field.value, checked: field.checked, disabled: field.disabled };
+      if (!isDisplayOnly(field)) values[field.name] = field.type === 'checkbox' ? field.checked : field.value;
       if (field.classList.contains('is-invalid')) errors[field.name] = feedbackFor(form, field.name)?.textContent ?? '';
     });
-    return { values, errors, record: modal.dataset.failedRecord, action: form.getAttribute('action') };
+    return { values, display, errors, record: modal.dataset.failedRecord, action: form.getAttribute('action') };
   }
 
   function restoreSnapshot(modal, snapshot) {
     const form = modal.querySelector('form');
     clearErrors(form);
-    setValues(form, snapshot.values);
+    setValues(form, snapshot.values, null);
+    // The state the server rendered for the record (status, main lock) wins over anything typed.
+    Object.entries(snapshot.display).forEach(([name, state]) => {
+      const field = form.elements[name];
+      if (!field) return;
+      if (field.type === 'checkbox') { field.checked = state.checked; field.disabled = state.disabled; syncHelp(field, state.disabled); } else { field.value = state.value; }
+    });
     Object.entries(snapshot.errors).forEach(([name, message]) => {
       form.elements[name]?.classList.add('is-invalid');
       const node = feedbackFor(form, name);
@@ -66,7 +96,7 @@
     if (recordId === undefined) {
       // Add always starts clean, even after a failed submit.
       clearErrors(form);
-      setValues(form, null);
+      setValues(form, null, null);
     } else if (snapshot && snapshot.record === recordId) {
       // The record that failed keeps its old input and errors.
       restoreSnapshot(modal, snapshot);

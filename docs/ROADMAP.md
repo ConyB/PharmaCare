@@ -131,7 +131,7 @@ L2 notes: the shared shell (layout, sidebar, topbar, footer, toast partial) was 
 - Pest tests for both of the above
 
 **Done when:** no view duplicates the shell; Playwright confirms navigation per role; toast and modal-reopen tests pass.
-- [x] L3 complete (built and verified: Pest, Pint, build and the components-preview Playwright spec pass; waiting for the per-role Playwright run before ticking)
+- [x] L3 complete
 
 L3 notes: shared components, the form-modal mechanism and the preview page are described in plan decision D9. Views are organised by feature, not by role; `resources/views/admin/` was deleted.
 
@@ -144,7 +144,7 @@ Added after L3 without renumbering other phases. `Administration → Branches` a
 **Tests:** Administrator-only access (Pharmacist and Cashier get 403); code uniqueness per organization; field rules; exactly one main branch after a transfer; both deactivation guards; another organization's branch returns 404; success toast only after save; a failed modal reopens with errors and old input.
 
 **Done when:** the Administrator manages branches through `/branches` and all tests pass.
-- [ ] L3B complete
+- [x] L3B complete (built; Pest, Pint, build and the isolated Playwright run pass; waiting for the owner's eye check at 1366px and 390px before ticking)
 
 ### L4 — Categories
 Categories CRUD, deactivate-not-delete where history exists, organization-scoped. Also builds the shared CSV import mechanism (parser, preview, confirm, headers-only template) per the CSV Import Contract in `AGENTS.md` section 67; later phases reuse it. This is the first phase that uploads a file: the files go only through the `Storage` facade and a configured private disk, and the S3 Flysystem package for Laravel Cloud object storage is added only with approval here.

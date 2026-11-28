@@ -5,15 +5,17 @@
   Extra controls go in the slot (wrap each in <div class="filter-control">). Read the values with
   request('search') and request('status'); sort only by fields you whitelist.
 --}}
-@props(['action', 'placeholder' => 'Search...', 'label' => 'Filters', 'statuses' => true])
+@props(['action', 'placeholder' => 'Search...', 'label' => 'Filters', 'statuses' => true, 'searchLabel' => 'Search'])
 @php
-    $search = (string) request('search', '');
-    $status = (string) request('status', 'all');
-    $filtersActive = $search !== '' || ($status !== 'all' && $status !== '') || collect(request()->query())->except(['search', 'status', 'page'])->filter()->isNotEmpty();
+    // Only plain text counts: `?search[]=a` is treated as no filter.
+    $search = \App\Support\ListFilter::text('search');
+    $status = \App\Support\ListFilter::status()?->value ?? 'all';
+    $filtersActive = $search !== '' || $status !== 'all' || collect(request()->query())->except(['search', 'status', 'page'])->filter()->isNotEmpty();
 @endphp
-<form class="filter-bar mb-3" method="GET" action="{{ $action }}" aria-label="{{ $label }}">
+{{-- Extra classes (for a page's own CSS) go on the form: <x-filter-bar class="branch-filters" search-label="Search branches" ... /> --}}
+<form {{ $attributes->class(['filter-bar', 'mb-3']) }} method="GET" action="{{ $action }}" aria-label="{{ $label }}">
   <div class="filter-control search-control">
-    <label class="form-label" for="filterSearch">Search</label>
+    <label class="form-label" for="filterSearch">{{ $searchLabel }}</label>
     <div class="input-icon"><i data-lucide="search" aria-hidden="true"></i><input class="form-control" id="filterSearch" name="search" type="search" value="{{ $search }}" placeholder="{{ $placeholder }}" maxlength="100" autocomplete="off"></div>
   </div>
   @if ($statuses)

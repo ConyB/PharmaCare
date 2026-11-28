@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Enums\RecordStatus;
 use App\Http\Requests\PreviewItemRequest;
+use App\Support\ListFilter;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Collection;
@@ -22,17 +23,16 @@ class ComponentPreviewController extends Controller
 
     public function show(): View
     {
-        $search = mb_strtolower(trim((string) request('search', '')));
-        $status = (string) request('status', 'all');
+        $search = mb_strtolower(ListFilter::text('search'));
 
         $items = $this->items()
             ->when($search !== '', fn (Collection $rows) => $rows->filter(
                 fn (array $row) => str_contains(mb_strtolower($row['name'].' '.$row['description']), $search),
             ))
-            ->when(RecordStatus::tryFrom($status), fn (Collection $rows, RecordStatus $wanted) => $rows->where('status', $wanted->value))
+            ->when(ListFilter::status(), fn (Collection $rows, RecordStatus $wanted) => $rows->where('status', $wanted->value))
             ->values();
 
-        $page = max(1, (int) request('page', 1));
+        $page = max(1, (int) ListFilter::text('page', 6));
         $paginator = (new LengthAwarePaginator(
             $items->forPage($page, self::PER_PAGE)->values(),
             $items->count(),

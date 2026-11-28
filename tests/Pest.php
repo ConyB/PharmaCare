@@ -73,3 +73,35 @@ function userWithRole(string $role, Organization $organization, ?Branch $branch,
         ...$attributes,
     ]);
 }
+
+/**
+ * A valid Add / Edit Branch form body.
+ *
+ * @param  array<string, mixed>  $overrides
+ * @return array<string, mixed>
+ */
+function branchPayload(array $overrides = []): array
+{
+    return [
+        'name' => 'Test Branch',
+        'code' => 'tb1',
+        'phone' => '+256 700 000000',
+        'email' => 'Test@Example.test',
+        'address' => 'Plot 1, Test Road',
+        ...$overrides,
+    ];
+}
+
+/**
+ * An Administrator signed in to a fresh organization that has only its main branch.
+ *
+ * @return array{0: User, 1: Organization, 2: Branch}
+ */
+function signedInAdministrator(): array
+{
+    [$organization, $main] = organizationWithMainBranch();
+    $admin = userWithRole('admin', $organization, $main);
+    test()->actingAs($admin);
+
+    return [$admin, $organization, $main];
+}

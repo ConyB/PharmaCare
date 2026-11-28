@@ -18,3 +18,14 @@
   .branches-header { display: grid; }
   .branches-header .btn { width: 100%; }
 }
+
+/* Added in L3B for the Blade version. */
+.branch-actions form { display: inline-flex; }
+.branch-main-check { width: 100%; }
+.branch-main-check .form-check-input { float: none; }
+/* Details list: the same styling as the Category details modal. */
+.category-view-list { display: grid; gap: .8rem; }
+.category-view-item { display: grid; gap: .17rem; padding-bottom: .72rem; border-bottom: 1px solid var(--border-color); }
+.category-view-item:last-child { padding-bottom: 0; border-bottom: 0; }
+.category-view-item dt { color: var(--text-muted); font-size: .72rem; font-weight: 700; text-transform: uppercase; letter-spacing: .035em; }
+.category-view-item dd { margin: 0; color: var(--text-primary); font-size: .9rem; }

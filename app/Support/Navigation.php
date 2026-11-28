@@ -49,7 +49,7 @@ class Navigation
             ]],
             ['id' => 'reports', 'label' => 'Reports', 'icon' => 'chart-no-axes-combined', 'section' => 'Management', 'route' => null, 'roles' => $staff],
             ['id' => 'administration', 'label' => 'Administration', 'icon' => 'shield-check', 'roles' => $admin, 'children' => [
-                ['id' => 'branches', 'label' => 'Branches', 'icon' => 'building-2', 'route' => null, 'roles' => $admin],
+                ['id' => 'branches', 'label' => 'Branches', 'icon' => 'building-2', 'route' => 'branches.index', 'roles' => $admin],
                 ['id' => 'users', 'label' => 'Users', 'icon' => 'user-cog', 'route' => null, 'roles' => $admin],
             ]],
             ['id' => 'profile', 'label' => 'Profile', 'icon' => 'circle-user-round', 'section' => 'Account', 'route' => null, 'roles' => $all],
@@ -58,12 +58,16 @@ class Navigation
     }
 
     /**
-     * Whether a sidebar item's route is the current page or a nested page of the same module:
-     * `categories.index` is also active on `categories.show`, `categories.edit` and so on.
+     * Whether a sidebar item's route is the current page or a nested page of the same module.
+     * Only an `.index` route widens, and only to everything before `.index`: `categories.index`
+     * is also active on `categories.show`, but `reports.sales` is not active on `reports.stock`.
+     * A route without a dot, such as `dashboard`, widens to `dashboard.*`.
      */
     public static function isActive(string $route): bool
     {
-        return request()->routeIs($route, str_contains($route, '.') ? Str::before($route, '.').'.*' : $route.'.*');
+        $module = str_ends_with($route, '.index') ? Str::beforeLast($route, '.index') : $route;
+
+        return request()->routeIs($route, $module.'.*');
     }
 
     /**

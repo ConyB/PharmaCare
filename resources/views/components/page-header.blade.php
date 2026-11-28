@@ -4,9 +4,10 @@
   <x-page-header title="Medicine Categories" subtitle="Organize medicines." :crumbs="[['label' => 'Inventory'], ['label' => 'Categories']]">
     <button class="btn btn-primary" type="button">Add Category</button>   (the slot holds the action buttons)
   </x-page-header>
+  Extra classes for a page's own CSS go on the tag: class="branches-header".
 --}}
 @props(['title', 'subtitle' => null, 'crumbs' => []])
-<header class="page-header">
+<header {{ $attributes->class(['page-header']) }}>
   <div>
     @if ($crumbs)
       <nav class="breadcrumbs" aria-label="Breadcrumb">
