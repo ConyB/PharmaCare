@@ -3,12 +3,14 @@
 namespace App\Providers;
 
 use App\Enums\RoleCode;
+use App\Models\Branch;
 use App\Models\User;
 use App\View\Composers\ShellComposer;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\RateLimiter;
+use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\View;
 use Illuminate\Support\ServiceProvider;
 
@@ -31,6 +33,16 @@ class AppServiceProvider extends ServiceProvider
         Gate::define('is-admin', fn (User $user): bool => $user->hasRole(RoleCode::Admin));
         Gate::define('is-pharmacist', fn (User $user): bool => $user->hasRole(RoleCode::Pharmacist));
         Gate::define('is-cashier', fn (User $user): bool => $user->hasRole(RoleCode::Cashier));
+
+        // {branch} in a URL only finds a branch of the signed-in Administrator's own organization:
+        // another organization's branch is a 404, never a record the policy has to catch. Branches are
+        // Administrator-only, so anyone else is refused here before the lookup tells them anything.
+        Route::bind('branch', function (string $value): Branch {
+            $user = request()->user();
+            abort_unless($user instanceof User && $user->isAdministrator(), 403);
+
+            return Branch::forOrganization($user->organization_id)->findOrFail($value);
+        });
 
         View::composer('layouts.app', ShellComposer::class);
 

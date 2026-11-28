@@ -49,7 +49,7 @@ class Navigation
             ]],
             ['id' => 'reports', 'label' => 'Reports', 'icon' => 'chart-no-axes-combined', 'section' => 'Management', 'route' => null, 'roles' => $staff],
             ['id' => 'administration', 'label' => 'Administration', 'icon' => 'shield-check', 'roles' => $admin, 'children' => [
-                ['id' => 'branches', 'label' => 'Branches', 'icon' => 'building-2', 'route' => null, 'roles' => $admin],
+                ['id' => 'branches', 'label' => 'Branches', 'icon' => 'building-2', 'route' => 'branches.index', 'roles' => $admin],
                 ['id' => 'users', 'label' => 'Users', 'icon' => 'user-cog', 'route' => null, 'roles' => $admin],
             ]],
             ['id' => 'profile', 'label' => 'Profile', 'icon' => 'circle-user-round', 'section' => 'Account', 'route' => null, 'roles' => $all],

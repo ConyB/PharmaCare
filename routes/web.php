@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\Auth\ForgotPasswordController;
 use App\Http\Controllers\Auth\LoginController;
+use App\Http\Controllers\BranchController;
 use App\Http\Controllers\BranchSwitchController;
 use App\Http\Controllers\ComponentPreviewController;
 use App\Http\Controllers\DashboardController;
@@ -28,6 +29,16 @@ Route::middleware(['auth', 'active', 'no-store'])->group(function () {
     Route::post('/branch-context', [BranchSwitchController::class, 'update'])
         ->middleware('role:ADMIN')
         ->name('branch-context.update');
+
+    // Branch management. Administrator only (middleware here, policy in the controller). There is no delete
+    // and no details page: Details is a modal filled from the list, and status has its own two actions.
+    Route::middleware('role:ADMIN')->controller(BranchController::class)->group(function () {
+        Route::get('/branches', 'index')->name('branches.index');
+        Route::post('/branches', 'store')->name('branches.store');
+        Route::put('/branches/{branch}', 'update')->whereNumber('branch')->name('branches.update');
+        Route::patch('/branches/{branch}/activate', 'activate')->whereNumber('branch')->name('branches.activate');
+        Route::patch('/branches/{branch}/deactivate', 'deactivate')->whereNumber('branch')->name('branches.deactivate');
+    });
 });
 
 // Developer-only component preview and its demo forms (local and testing). They validate and
