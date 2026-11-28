@@ -3199,6 +3199,41 @@ Affected:   L3, L3B, L4 and every later module screen.   Migration: None.
             SaaS: None.
 ```
 
+**D10 — L3B Branch management decisions (approved)**
+
+```text
+Decision:   1. Branches at /branches, Administrator only (role middleware + BranchPolicy). {branch} is bound
+               to the Administrator's own organization only (Route::bind): another organization's
+               branch is a 404. No delete route, no details page; Details is a modal.
+            2. BranchService locks ALL of the organization's branch rows (id order) inside one
+               transaction and checks the rules under the lock: exactly one main branch, only an active
+               branch can be main, the main branch cannot be deactivated, a branch with active assigned
+               staff cannot be deactivated. A submitted is_main=0 on the main branch is refused; an
+               absent box (disabled) changes nothing. Status changes only through Activate/Deactivate,
+               which are safe to repeat (an "already active/inactive" info toast, never a flip).
+            3. A deactivation refused by a business rule uses a WARNING toast, as the frozen screen does.
+               This is a stated exception to AGENTS.md section 57 (which names an error toast for a
+               failed operation). Unexpected failures still use the error toast. The row button shows
+               the same warning at once (server-rendered data-blocked-message); the server enforces it anyway.
+            4. Shared fixes: x-form.checkbox; display-only fields (status, main lock) always come from the
+               saved record, never from old input; the main box is locked only for the current main branch,
+               otherwise a failed submit keeps what was ticked; ListFilter reads search/status as plain
+               text only and escapes LIKE wildcards; Navigation::isActive() widens only for .index routes;
+               opt-in component props (status-badge :icon, empty-state :card, class on page-header and filter-bar).
+            5. Browser specs that write records run only through scripts/e2e-branches.ps1: it sets its
+               own environment (pharmacare_test, APP_ENV=testing), asks the database server what it is
+               connected to before migrating, starts its own server (artisan serve --no-reload, port 8001),
+               signs in once with random seeded passwords to prove the server uses that database, and
+               restores everything in finally. In that mode Playwright starts no server of its own.
+            6. REQUIREMENT FOR L8 (Users): assigning, moving or reactivating a user must lock the branch
+               row (SELECT ... FOR UPDATE) and re-check that the branch is active inside the same
+               transaction, so it cannot race a branch deactivation. BranchService takes the same
+               locks, which is what makes the two exclude each other.
+Reason:     The rules must hold when two requests arrive at once; the frozen screen's warning behaviour is kept.
+Affected:   L3B, L8, shared components, playwright.config.cjs.   Migration: None.
+            Frontend: branch-details.js added; branches.css gained a few rules.   SaaS: None.
+```
+
 ---
 
 # 136. Recommended Git Strategy

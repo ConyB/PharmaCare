@@ -85,7 +85,7 @@ Hash route ids are internal (`activeId`) and are not the same as the INFORMATION
 | Low Stock alerts | `#low-stock` | `alerts.js` (`lowStock`) | page | `/alerts/low-stock` | `alerts/low-stock.blade.php` |
 | Expiry alerts | `#expiry-alerts` | `alerts.js` (`expiry`) | page | `/alerts/expiry` | `alerts/expiry.blade.php` |
 | Reports (7 tabs) | `#reports` | `reports.js` | one page, tab state in JS | `/reports` | `reports/index.blade.php` (+ tab partials) |
-| **Administration → Branches** | `#branches` | `branches.js` | page + **modal** forms (view/add/edit), confirm dialog for activate/deactivate | **— (no route in IA)** | `administration/branches/index.blade.php` (+ modal partials) |
+| **Administration → Branches** | `#branches` | `branches.js` | page + **modal** forms (view/add/edit), confirm dialog for activate/deactivate | `/branches` (`branches.index`; Administrator only) | `administration/branches/index.blade.php` (+ `_fields.blade.php`; Details, Add and Edit are modals on the same page) |
 | Administration → Users & Staff | `#users` | `users.js` | page + **modal** forms (view/add/edit), confirm dialog | `/users` (IA also lists `/users/create` and `/users/{id}` as pages) | `administration/users/index.blade.php` |
 | Profile (also Change Password) | `#profile` | `profile.js` | page, two forms, password section anchor | `/profile` | `profile/edit.blade.php` |
 | System Settings | `#settings` | `settings.js` | page, four separate forms | `/settings` | `settings/index.blade.php` |
