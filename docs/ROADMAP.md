@@ -131,7 +131,7 @@ L2 notes: the shared shell (layout, sidebar, topbar, footer, toast partial) was 
 - Pest tests for both of the above
 
 **Done when:** no view duplicates the shell; Playwright confirms navigation per role; toast and modal-reopen tests pass.
-- [x] L3 complete (built and verified: Pest, Pint, build and the components-preview Playwright spec pass; waiting for the per-role Playwright run before ticking)
+- [x] L3 complete
 
 L3 notes: shared components, the form-modal mechanism and the preview page are described in plan decision D9. Views are organised by feature, not by role; `resources/views/admin/` was deleted.
 

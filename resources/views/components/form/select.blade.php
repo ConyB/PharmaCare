@@ -1,18 +1,21 @@
 {{--
   Drop-down field. `options` is value => label. Same behaviour as <x-form.input>.
   <x-form.select name="status" label="Status" :options="['Active' => 'Active', 'Inactive' => 'Inactive']" default="Active" />
+  A display-only field (:display-only="true") is shown but never submitted (it is disabled): it always shows the
+  record being edited, never old input. Edit modals fill it from the row's values; on a failed edit the server
+  passes the record's value as `default`, so the reopened modal still matches the record.
 --}}
 @aware(['form' => null])
-@props(['name', 'label', 'options', 'default' => '', 'required' => false, 'help' => null])
+@props(['name', 'label', 'options', 'default' => '', 'required' => false, 'help' => null, 'displayOnly' => false])
 @php
     $own = $form === null || old('_modal') === $form;
-    $value = (string) ($own ? old($name, $default) : $default);
+    $value = (string) ($own && ! $displayOnly ? old($name, $default) : $default);
     $error = $own ? $errors->first($name) : '';
     $id = ($form ? $form.'-' : '').$name;
 @endphp
 <div class="mb-3">
   <label class="form-label" for="{{ $id }}">{{ $label }}@if ($required) <span class="required-mark">*</span>@endif</label>
-  <select {{ $attributes->class(['form-select', 'is-invalid' => $error !== '']) }} id="{{ $id }}" name="{{ $name }}" data-default="{{ $default }}">
+  <select {{ $attributes->class(['form-select', 'is-invalid' => $error !== '']) }} id="{{ $id }}" name="{{ $name }}" data-default="{{ $default }}" @if ($displayOnly) disabled data-display-only @endif>
     @foreach ($options as $optionValue => $optionLabel)
       <option value="{{ $optionValue }}" @selected((string) $optionValue === $value)>{{ $optionLabel }}</option>
     @endforeach

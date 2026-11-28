@@ -47,3 +47,20 @@ test('active matching uses the module prefix of the route name', function () {
     expect(Navigation::isActive('categories.index'))->toBeTrue()
         ->and(Navigation::isActive('medicines.index'))->toBeFalse();
 });
+
+test('only an index route widens to its module; sibling pages are not highlighted together', function () {
+    Route::middleware('web')->group(function () {
+        Route::get('/_test/reports/sales', fn () => 'sales')->name('reports.sales');
+        Route::get('/_test/reports/stock', fn () => 'stock')->name('reports.stock');
+        Route::get('/_test/branches/{id}/x', fn () => 'x')->name('branches.edit');
+        Route::get('/_test/branches', fn () => 'i')->name('branches.index');
+    });
+    Route::getRoutes()->refreshNameLookups();
+
+    $this->get('/_test/reports/stock');
+    expect(Navigation::isActive('reports.sales'))->toBeFalse()
+        ->and(Navigation::isActive('reports.stock'))->toBeTrue();
+
+    $this->get('/_test/branches/3/x');
+    expect(Navigation::isActive('branches.index'))->toBeTrue();
+});
