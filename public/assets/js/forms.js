@@ -130,7 +130,8 @@
     if (button) {
       button.dataset.label = button.textContent;
       button.disabled = true;
-      button.innerHTML = '<span class="spinner-border spinner-border-sm" aria-hidden="true"></span> Saving...';
+      // A button may name its own busy text (the CSV import says "Importing...").
+      button.innerHTML = `<span class="spinner-border spinner-border-sm" aria-hidden="true"></span> ${button.dataset.busyLabel || 'Saving...'}`;
     }
   });
   // Coming back with the browser Back button must not leave the form locked.

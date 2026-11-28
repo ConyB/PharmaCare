@@ -4,6 +4,8 @@ use App\Models\Branch;
 use App\Models\Organization;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Testing\File;
+use Illuminate\Http\UploadedFile;
 use Tests\TestCase;
 
 /*
@@ -120,4 +122,12 @@ function categoryPayload(array $overrides = []): array
         'status' => 'Active',
         ...$overrides,
     ];
+}
+
+/**
+ * A fake uploaded CSV file with this content.
+ */
+function csvUpload(string $content, string $name = 'categories.csv'): File
+{
+    return UploadedFile::fake()->createWithContent($name, $content);
 }

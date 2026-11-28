@@ -6,6 +6,8 @@ use App\Enums\RecordStatus;
 use App\Http\Requests\StoreCategoryRequest;
 use App\Http\Requests\UpdateCategoryRequest;
 use App\Models\MedicineCategory;
+use App\Services\CsvImport\CategoryCsvImport;
+use App\Services\CsvImport\CsvImportService;
 use App\Support\ListFilter;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\UniqueConstraintViolationException;
@@ -22,7 +24,7 @@ class CategoryController extends Controller
 {
     private const PER_PAGE = 5;
 
-    public function index(Request $request): View|RedirectResponse
+    public function index(Request $request, CsvImportService $csvImport, CategoryCsvImport $import): View|RedirectResponse
     {
         Gate::authorize('viewAny', MedicineCategory::class);
 
@@ -60,8 +62,10 @@ class CategoryController extends Controller
             'total' => $active + $inactive,
             'active' => $active,
             'inactive' => $inactive,
-            // The Add button exists only for a user who may add categories.
+            // The Add and import buttons exist only for a user who may add categories.
             'canManage' => $user->can('create', MedicineCategory::class),
+            'import' => $import,
+            'importState' => $user->can('create', MedicineCategory::class) ? $csvImport->pageState($import, $user) : null,
         ]);
     }
 

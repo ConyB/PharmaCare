@@ -6,6 +6,7 @@ use App\Enums\RoleCode;
 use App\Models\Branch;
 use App\Models\MedicineCategory;
 use App\Models\User;
+use App\Services\CsvImport\CsvImportModule;
 use App\View\Composers\ShellComposer;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
@@ -54,7 +55,18 @@ class AppServiceProvider extends ServiceProvider
             return MedicineCategory::forOrganization($user->organization_id)->findOrFail($value);
         });
 
+        // {module} in /imports/{module} is one of the modules registered in config/csv_import.php; anything else is a 404.
+        Route::bind('module', function (string $slug): CsvImportModule {
+            $class = (config('csv_import.modules') ?? [])[$slug] ?? null;
+            abort_unless(is_string($class), 404);
+
+            return app($class);
+        });
+
         View::composer('layouts.app', ShellComposer::class);
+
+        // Every upload checks up to 1,000 rows and every confirm writes them, so both are limited per user.
+        RateLimiter::for('csv-import', fn (Request $request): Limit => Limit::perMinute(20)->by($request->user()?->id ?: $request->ip()));
 
         RateLimiter::for('forgot-password', fn (Request $request): Limit => Limit::perMinute(5)->by($request->ip()));
     }

@@ -9,12 +9,15 @@
 @endpush
 
 {{-- $categories: paginator. $total / $active / $inactive: whole-organization counts. $canManage: the Administrator.
+     $import / $importState: the CSV import module and what its modal shows (Administrator only).
      The Medicines column and Medicine Count show a dash until the Medicines module exists (L5). --}}
 @section('content')
   <section class="categories-page">
     <x-page-header title="Medicine Categories" subtitle="Organize medicines into manageable categories."
       :crumbs="[['label' => 'Inventory'], ['label' => 'Categories']]">
       @if ($canManage)
+        <button type="button" class="btn btn-outline-primary" data-csv-open><i data-lucide="upload" aria-hidden="true"></i>Import CSV</button>
+        <a class="btn btn-outline-primary" href="{{ route('imports.template', $import->slug()) }}"><i data-lucide="download" aria-hidden="true"></i>Download Template</a>
         <x-modal-button target="category-add" class="btn btn-primary"><i data-lucide="plus" aria-hidden="true"></i>Add Category</x-modal-button>
       @endif
     </x-page-header>
@@ -98,6 +101,8 @@
     <x-form-modal form="category-edit" title="Edit Category" method="PUT" update-route="categories.update" submit="Save Changes">
       @include('inventory.categories._fields')
     </x-form-modal>
+
+    <x-csv-import-modal :module="$import" :state="$importState" />
   @endif
 
   @push('modals')

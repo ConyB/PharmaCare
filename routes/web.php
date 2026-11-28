@@ -6,6 +6,7 @@ use App\Http\Controllers\BranchController;
 use App\Http\Controllers\BranchSwitchController;
 use App\Http\Controllers\CategoryController;
 use App\Http\Controllers\ComponentPreviewController;
+use App\Http\Controllers\CsvImportController;
 use App\Http\Controllers\DashboardController;
 use Illuminate\Support\Facades\Route;
 
@@ -50,6 +51,16 @@ Route::middleware(['auth', 'active', 'no-store'])->group(function () {
         Route::put('/categories/{category}', 'update')->whereNumber('category')->name('categories.update');
         Route::patch('/categories/{category}/activate', 'activate')->whereNumber('category')->name('categories.activate');
         Route::patch('/categories/{category}/deactivate', 'deactivate')->whereNumber('category')->name('categories.deactivate');
+    });
+
+    // The shared CSV import for the modules listed in config/csv_import.php (never batches, stock, purchases,
+    // sales, prescriptions, users or branches). The module's own Add permission is checked in the controller.
+    Route::controller(CsvImportController::class)->prefix('imports/{module}')->name('imports.')->group(function () {
+        Route::get('/template', 'template')->name('template');
+        Route::middleware('throttle:csv-import')->group(function () {
+            Route::post('/', 'upload')->name('upload');
+            Route::post('/confirm', 'confirm')->name('confirm');
+        });
     });
 });
 
