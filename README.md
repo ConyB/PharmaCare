@@ -48,6 +48,8 @@ npm run build
 
 For local development, run `composer run dev`.
 
+**CSV import** (Categories now; Medicines, Suppliers and Customers reuse it): uploaded files wait on a private disk between the preview and the confirm. Locally that is the `local` disk (`storage/app/private`). On Laravel Cloud, attach a **private** bucket and set `CSV_IMPORT_DISK` to its disk name; the default disk is not assumed to be private and a public disk is refused. The installed PHP `upload_max_filesize` and `post_max_size` must be at least 2 MB.
+
 ## Testing
 
 ```bash

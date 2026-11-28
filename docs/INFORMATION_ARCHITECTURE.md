@@ -526,7 +526,7 @@ Organize medicines into manageable business categories.
 
 Administrator: Full  
 Pharmacist: View  
-Cashier: View
+Cashier: No access (no standalone Categories page; a category filter on Medicines is contextual and belongs to L5). Corrected in L4 to follow `ROLE_PERMISSION_MATRIX.md` section 8, which ranks higher.
 
 ## Primary Action
 
