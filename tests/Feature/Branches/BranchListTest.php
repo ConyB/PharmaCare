@@ -75,6 +75,21 @@ test('a page past the end goes to the last page', function () {
     $this->get(route('branches.index', ['page' => 9]))->assertRedirect(route('branches.index', ['page' => 1]));
 });
 
+test('the success toast survives the redirect when the only row on the last page is deactivated', function () {
+    foreach (['Alpha', 'Bravo', 'Charlie', 'Delta', 'Zulu'] as $name) {
+        makeBranch($this, ['name' => $name]);
+    }
+    $zulu = Branch::query()->where('name', 'Zulu')->firstOrFail();
+    $page = route('branches.index', ['status' => 'Active', 'page' => 2]);
+    expect(listedNames($this->get($page)->getContent()))->toBe(['Zulu']);
+
+    // PATCH goes back to page 2, which is now past the end, so it redirects again to page 1.
+    $this->from($page)->followingRedirects()->patch(route('branches.deactivate', $zulu))
+        ->assertOk()
+        ->assertSee('Branch deactivated successfully.');
+    expect($zulu->fresh()->status)->toBe(RecordStatus::Inactive);
+});
+
 test('the no-match and no-branches empty states differ', function () {
     $this->get(route('branches.index', ['search' => 'zzz-nothing']))
         ->assertSee('No branches match the selected filters.')->assertDontSee('No branches have been added yet.');

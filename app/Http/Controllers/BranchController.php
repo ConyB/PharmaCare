@@ -53,6 +53,9 @@ class BranchController extends Controller
 
         // A page number past the end (for example after filtering) goes to the last real page.
         if ($branches->isEmpty() && $branches->total() > 0) {
+            // Keep the flashed toast (and old input) alive for the page we are redirected to.
+            $request->session()->reflash();
+
             return redirect()->to($branches->url($branches->lastPage()));
         }
 
