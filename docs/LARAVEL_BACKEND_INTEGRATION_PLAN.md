@@ -765,7 +765,7 @@ Found while completing L0. Decided items carry their answer; open items name the
 
 **Open**
 
-- **Done and merged:** Breeze, Tailwind and Alpine removed, with the Breeze tests and `tailwind.config.js` / `postcss.config.js`. Vite stays. `resources/views/admin/` (five empty files, not Breeze) is untouched and **still open**: decide in L3 whether to reuse or delete it.
+- **Done and merged:** Breeze, Tailwind and Alpine removed, with the Breeze tests and `tailwind.config.js` / `postcss.config.js`. Vite stays. `resources/views/admin/` (five empty files, not Breeze) was **deleted in L3** (decision D9).
 - `npm audit` reported vulnerabilities. Review them; do not run `npm audit fix` without approval. Not tied to a phase. **Still open after the Breeze removal.**
 - The old prototype Playwright specs in `tests/e2e` cannot run because the prototype HTML files moved to `resources/prototype/`. Not tied to a phase.
 - ~~Cashier access to Reports and to prescriptions~~: decided in L2 (D8). The Cashier has neither, following `ROLE_PERMISSION_MATRIX.md` §29.
@@ -3147,9 +3147,56 @@ Decision:   1. Test users admin/pharmacist/cashier@jocina.test (usernames admin,
             extends it. The /users 403 test uses a test-only route in L2 and must be
             repeated on the real route in L8.
 Reason:     The documents left these open.
-Affected:   L2, L3, L8.   Migration: roles, users.   Frontend: Discount-free; shell and auth
+Affected:   L2, L3, L8.   Migration: roles, users.   Frontend: shell and auth
             pages converted to Blade.   SaaS: guest branding rule avoids showing one tenant's
             brand when several exist.
+```
+
+**D9 — L3 shared components, feedback and view folders (approved)**
+
+```text
+Decision:   1. Views are organised by FEATURE, not by role (inventory/, procurement/,
+               sales/, administration/, dashboard/ ...). Role differences use permission
+               checks; genuinely different screens (the dashboards) are separate files in
+               the feature folder. Folders are created only when they hold a file.
+               resources/views/admin/ (five empty files) was deleted.
+            2. Shared anonymous Blade components in resources/views/components: page-header,
+               stat-card, filter-bar, table-card (+ vendor/pagination/app), status-badge,
+               empty-state, form/input, form/select, form/textarea, form-modal,
+               modal-button and confirm-form. Their small vanilla script is
+               public/assets/js/forms.js. No new package or framework.
+            3. The component preview page (/_preview/components) replaces the temporary
+               foundation-check page. It and its demo POST/PUT/PATCH routes exist only in
+               local and testing, require sign-in as Administrator, validate and flash a
+               toast, and never write a record. A middleware also answers 404 anywhere
+               else, before sign-in.
+            4. Modal forms post hidden _modal (form name) and _record (integer id). Field
+               errors and old input show only in the modal whose name matches, so other
+               forms stay clean. A failed edit rebuilds its action with route() from the
+               integer id; the update route still scopes and authorizes the record. Edit
+               buttons carry only the named form fields, escaped, set as field values.
+               Add always opens with defaults and no errors; Edit of another record shows
+               its own values; the failed record keeps its old input and errors.
+            5. The shared toast partial shows the one "Please correct the highlighted
+               fields." error toast whenever a modal form (posting _modal) fails
+               validation, so controllers and Form Requests need no extra code. The sign-in
+               pages post no _modal and keep their own inline errors.
+            6. Filters are normal GET forms. Search submits with Enter or a visible Search
+               button, status submits on change. This is a DELIBERATE difference from the
+               live-updating prototype (a request per keystroke is not wanted). No noscript
+               fallback.
+            7. A sidebar item stays active on nested routes of its module: route
+               `categories.index` is also active on `categories.*`. The sidebar is still
+               defined only in App\Support\Navigation.
+            8. Generic CSS (.page-header, .summary-grid, .filter-actions, .row-actions) was
+               added to components.css; categories.css and branches.css are unchanged.
+               Where they differed, the categories values were kept.
+            9. LoginRequest: an unknown user costs one Hash::make, equal to one Hash::check
+               for a wrong password (was two operations).
+Reason:     One mechanism per concern, built once before L3B and L4 use it.
+Affected:   L3, L3B, L4 and every later module screen.   Migration: None.
+            Frontend: components and forms.js added; foundation-check page removed.
+            SaaS: None.
 ```
 
 ---

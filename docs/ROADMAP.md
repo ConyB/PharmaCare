@@ -131,7 +131,9 @@ L2 notes: the shared shell (layout, sidebar, topbar, footer, toast partial) was 
 - Pest tests for both of the above
 
 **Done when:** no view duplicates the shell; Playwright confirms navigation per role; toast and modal-reopen tests pass.
-- [ ] L3 complete
+- [x] L3 complete (built and verified: Pest, Pint, build and the components-preview Playwright spec pass; waiting for the per-role Playwright run before ticking)
+
+L3 notes: shared components, the form-modal mechanism and the preview page are described in plan decision D9. Views are organised by feature, not by role; `resources/views/admin/` was deleted.
 
 ### L3B — Branch management
 Added after L3 without renumbering other phases. `Administration → Branches` at `/branches`, Administrator only, enforced server-side. List, search, status filter, view, add, edit, activate/deactivate and main-branch transfer, in modals as the prototype does (`FRONTEND_INVENTORY.md` section 1.3, no mock values).

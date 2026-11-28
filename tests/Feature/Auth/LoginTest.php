@@ -252,3 +252,23 @@ test('the user model never exposes the password', function () {
     expect($user->toArray())->not->toHaveKeys(['password', 'remember_token'])
         ->and(User::first()->password)->not->toBe('password');
 });
+
+test('an unknown user costs one hash operation, the same as a wrong password', function () {
+    [$organization, $branch] = organizationWithMainBranch();
+    $user = userWithRole('cashier', $organization, $branch);
+
+    Hash::spy();
+    $this->post('/login', ['identity' => 'nobody@example.test', 'password' => 'wrong']);
+    Hash::shouldHaveReceived('make')->once();
+    Hash::shouldNotHaveReceived('check');
+});
+
+test('a wrong password for a real user costs one hash operation', function () {
+    [$organization, $branch] = organizationWithMainBranch();
+    $user = userWithRole('cashier', $organization, $branch);
+
+    Hash::spy();
+    $this->post('/login', ['identity' => $user->email, 'password' => 'wrong']);
+    Hash::shouldHaveReceived('check')->once();
+    Hash::shouldNotHaveReceived('make');
+});

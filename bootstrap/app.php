@@ -1,8 +1,10 @@
 <?php
 
+use App\Http\Middleware\EnsurePreviewEnvironment;
 use App\Http\Middleware\EnsureRole;
 use App\Http\Middleware\EnsureUserIsActive;
 use App\Http\Middleware\NoStore;
+use Illuminate\Contracts\Auth\Middleware\AuthenticatesRequests;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
@@ -19,7 +21,11 @@ return Application::configure(basePath: dirname(__DIR__))
             'role' => EnsureRole::class,
             'active' => EnsureUserIsActive::class,
             'no-store' => NoStore::class,
+            'preview-env' => EnsurePreviewEnvironment::class,
         ]);
+
+        // The environment check must run before sign-in, so production answers 404 to everyone.
+        $middleware->prependToPriorityList(before: AuthenticatesRequests::class, prepend: EnsurePreviewEnvironment::class);
 
         $middleware->redirectGuestsTo(fn () => route('login'));
         $middleware->redirectUsersTo(fn () => route('dashboard'));

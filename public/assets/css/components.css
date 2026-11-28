@@ -90,3 +90,34 @@
 .phase-placeholder { max-width: 700px; margin: 9vh auto; padding: 2rem; text-align: center; }.phase-placeholder .empty-state { padding: 1.2rem; }.phase-placeholder .empty-state-icon { width: 58px; height: 58px; }.phase-placeholder .empty-state-icon svg { width: 28px; height: 28px; }
 
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; } }
+
+/* L3 shared page patterns: generic versions of the categories.css / branches.css module styles.
+   Where the two differed the categories values were kept (see the L3 report). */
+.page-header { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 1.25rem; margin-bottom: 1.25rem; }
+.page-header .breadcrumbs { display: flex; align-items: center; gap: .38rem; margin-bottom: .4rem; color: var(--text-muted); font-size: .76rem; }
+.page-header .breadcrumbs svg { width: 14px; height: 14px; }
+.page-header .breadcrumbs a { color: inherit; text-decoration: none; }
+.page-header .breadcrumbs a:hover { color: var(--primary); }
+.page-header h1 { margin: 0; color: var(--text-primary); font-size: clamp(1.55rem, 2.1vw, 1.95rem); font-weight: 750; letter-spacing: -.035em; }
+.page-header p { margin: .38rem 0 0; color: var(--text-secondary); font-size: .88rem; }
+.page-header-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: .5rem; }
+.summary-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1rem; margin-bottom: 1.25rem; }
+.summary-grid .stat-card { min-height: 112px; padding: 1rem; }
+.summary-grid .stat-value { font-size: 1.42rem; }
+.filter-actions { display: flex; align-items: center; gap: .5rem; padding-bottom: 1px; }
+.row-actions { display: inline-flex; justify-content: flex-end; gap: .35rem; }
+.row-actions .btn, .row-actions form .btn { min-height: 34px; min-width: 34px; width: 34px; padding: 0; }
+.row-actions .btn svg { width: 15px; height: 15px; }
+.row-actions form { display: inline-flex; }
+@media (max-width: 767.98px) {
+  .page-header { display: block; }
+  .page-header-actions { width: 100%; margin-top: 1rem; }
+  .page-header-actions .btn { flex: 1 1 auto; width: 100%; }
+  .summary-grid { grid-template-columns: 1fr; gap: .75rem; }
+  .summary-grid .stat-card { min-height: 96px; }
+  .filter-bar .filter-control, .filter-bar .search-control { flex-basis: 100%; }
+  .filter-actions { width: 100%; }
+  .filter-actions .btn { flex: 1; }
+  .table-footer { align-items: flex-start; flex-direction: column; }
+  .table-card .app-table { min-width: 760px; }
+}
