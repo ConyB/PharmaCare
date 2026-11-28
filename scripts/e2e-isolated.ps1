@@ -1,6 +1,7 @@
 <#
 .SYNOPSIS
-  Runs the Laravel Playwright specs against a throw-away server and the pharmacare_test database only.
+  Runs ALL the Laravel Playwright specs (every module) against a throw-away server and the pharmacare_test database only.
+  Specs that create or change records run only through this script.
 
 .DESCRIPTION
   Safe by construction:
@@ -17,8 +18,8 @@
   Never run it at the same time as `php artisan test`: both migrate pharmacare_test.
 
 .EXAMPLE
-  powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\e2e-branches.ps1
-  powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\e2e-branches.ps1 -Specs tests/e2e-laravel/branches.spec.cjs
+  powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\e2e-isolated.ps1
+  powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\e2e-isolated.ps1 -Specs tests/e2e-laravel/branches.spec.cjs
 #>
 param(
     [string[]]$Specs = @(),
