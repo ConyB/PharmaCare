@@ -56,9 +56,9 @@ Hash route ids are internal (`activeId`) and are not the same as the INFORMATION
 | Login | `login.html` | `auth.js` | separate HTML | — (auth, not in IA route list) | `auth/login.blade.php` |
 | Forgot password | `forgot-password.html` | `auth.js` | separate HTML, simulated | — | `auth/forgot-password.blade.php` |
 | Dashboard (3 role variants) | `#dashboard` | `dashboard.js` | page | `/dashboard` | `dashboard/index.blade.php` (+ role partials) |
-| Medicines list | `#medicines` | `medicines.js` (`index`) | page | `/medicines` | `inventory/medicines/index.blade.php` |
-| Add Medicine | `#medicine-create` | `medicines.js` (`create`) | full page form | `/medicines/create` | `inventory/medicines/create.blade.php` |
-| Medicine details | `#medicine-details/{id}` | `medicines.js` (`details`) | page | `/medicines/{id}` | `inventory/medicines/show.blade.php` |
+| Medicines list | `#medicines` | `medicines.js` (`index`) | page | `/medicines` | `inventory/medicines/index.blade.php` (built in L5) |
+| Add Medicine | `#medicine-create` | `medicines.js` (`create`) | full page form | `/medicines/create` | `inventory/medicines/create.blade.php` (shares `_form.blade.php` with edit) |
+| Medicine details | `#medicine-details/{id}` | `medicines.js` (`details`) | page | `/medicines/{id}` | `inventory/medicines/show.blade.php` (the Activate/Deactivate button is `_status-button.blade.php`) |
 | Edit Medicine | `#medicine-edit/{id}` | `medicines.js` (`edit`) | full page form | `/medicines/{id}/edit` | `inventory/medicines/edit.blade.php` |
 | Categories | `#categories` | `categories.js` | page + **modal** forms (add/edit/view) | `/categories` | `inventory/categories/index.blade.php` (+ `_fields.blade.php`; Details, Add and Edit are modals on the list; built in L4) |
 | Current Stock list | `#stock` | `stock.js` (`index`) | page | `/stock` | `inventory/stock/index.blade.php` |
@@ -422,8 +422,9 @@ Each item is a question. I did not guess an answer.
 8. **Receiving rule for expiry today.** `purchases.js` rejects a batch whose expiry is today ("Every batch needs a future expiry date."). CLAUDE.md states a batch expiring today is still saleable that day. Should receiving accept an expiry date of today?
 9. **Batch number uniqueness.** `purchases.js` rejects a batch number that already exists anywhere in the (mock) batch list, across all medicines and branches. CLAUDE.md says strict batch uniqueness is not confirmed against real supplier data and must not be enforced without approval. Which rule should the Form Request apply?
 10. **Medicine duplicate rule.** `medicines.js` rejects a medicine with the same name, strength and dosage form (case-insensitive). I found no matching unique constraint in the DB design excerpts I read. Is this uniqueness approved?
-    **Answered:** a duplicate is the same name, strength and dosage form (case-insensitive) within the organization, for both the Add/Edit Form Request and CSV import. It is validation only; no unique index is added (Integration Plan, Phase L5).
+    **Answered:** a duplicate is the same name, strength and dosage form (case-insensitive) within the organization, for both the Add/Edit Form Request and CSV import. It is validation only; no unique index is added (Integration Plan, Phase L5). Built in L5 with a lock inside the save (plan D12); accents are ignored too, as for category names.
 11. **Medicine fields required in JS but nullable in the DB.** The JS requires dosage form, strength and category; the DB makes dosage form and strength nullable. Which wins?
+    **Answered:** the Form Request and the CSV import follow the JS: dosage form, strength, unit and category are required. The two columns stay nullable (plan D12).
 12. **Required in JS but nullable in the DB (branches).** Branch address is required in the JS form, but `branches.address` is nullable. Should the Form Request follow the JS or the DB?
     **Answered:** the Form Request follows the JS: address is required, max 500. The column stays nullable (Integration Plan, Phase L3B).
 13. **Length differences between JS and DB.** Branch email `maxlength` is 180 in the form but the column is VARCHAR(150). Branch code is limited to 20 in the form but VARCHAR(50) in the DB. Which limit is authoritative?
@@ -548,6 +549,8 @@ Toasts: "Supplier added successfully.", "Supplier updated successfully.", "The s
 | status | Administrator: select Active/Inactive. Pharmacist: hidden field plus a read-only input and the note "Medicine status is managed by an Administrator." | — |
 
 Submit is disabled when there is no active category ("No active medicine categories are available."). Toasts: "Medicine added successfully.", "Medicine updated successfully.", "Medicine deactivated successfully.", "Medicine activated successfully.". Confirm: "Deactivate Medicine?" / "Activate Medicine?".
+
+**In Laravel (L5):** the same fields and messages, plus these from `medicines.js` (CSV rows) used by the form too: "Medicine name must not exceed 180 characters.", "Generic name must not exceed 180 characters.", "Choose a valid dosage form.", "Choose a valid unit.", "Strength must not exceed 80 characters.", "Description must not exceed 500 characters.", "Choose a valid status.". Selling price: plain digits, at most two decimals, at most 13 whole digits; reorder level: whole number up to 4,294,967,295. The input keeps the prototype's `step=1` (the form is `novalidate`; the server decides). A saved price of 25000.00 is shown in the edit form as 25000, real cents (25000.50) are kept. There is **no delete** (plan D12): the frozen screen has none, a medicine is retired by Deactivate. The status select is for the Administrator only; the Pharmacist sees it read-only and it is never read from their request.
 
 ### 10.7 Customer (`customers.js`, page form `#customerForm`)
 

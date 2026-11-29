@@ -299,7 +299,7 @@ The included medicine catalog workflow also supports CSV bulk import with a down
 - view medicine details;
 - edit medicine;
 - activate/deactivate medicine;
-- delete medicine where valid;
+- deactivate a medicine instead of deleting it (there is no delete; plan D12);
 - medicine pricing details;
 - reorder level;
 - dosage information;

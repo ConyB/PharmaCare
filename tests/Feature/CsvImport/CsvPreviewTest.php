@@ -113,7 +113,7 @@ test('a preview refuses an upload that belongs to someone else', function () {
 });
 
 /**
- * Not built yet (L5, L7), but the shared mechanism must be able to express their rules: a name that must
+ * Medicines (L5) now do this for real (MedicineCsvImport); this stand-in keeps the shared mechanism covered on its own: a name that must
  * resolve to an ACTIVE category of the user's organization (never creating one), a status the role may
  * not choose, and a column the role may not set. This stand-in module writes categories only to prove it.
  */

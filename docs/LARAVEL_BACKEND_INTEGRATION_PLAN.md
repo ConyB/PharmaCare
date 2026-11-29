@@ -1115,7 +1115,7 @@ Implement:
 - search/filter/pagination;
 - CSV import, reusing the shared mechanism built in L4 (no second parser or preview).
 
-Duplicate medicine rule: a duplicate is the same name, strength and dosage form (case-insensitive) within the organization. It applies to both the Add/Edit Form Request and CSV import. It is validation only; do not add a unique index.
+Duplicate medicine rule: a duplicate is the same name, strength and dosage form (case-insensitive) within the organization. It applies to both the Add/Edit Form Request and CSV import. It is validation only; do not add a unique index. L5 keeps two requests from both saving one by re-checking under a lock on the organization row (decision D12). There is no delete route or button for medicines (D12).
 
 Acceptance:
 
@@ -3297,6 +3297,63 @@ Affected:   L4, L5-L7 (CSV import), plan section 33 and 86, INFORMATION_ARCHITEC
 Migration:  medicine_categories (DATABASE_DESIGN.md section 13); no other table.
 Frontend:   Categories as the prototype (search is a GET form, D9); new csv-import-modal component and csv-upload.js.
 SaaS:       None. Every query is scoped to the user's organization.
+```
+
+**D12 — L5 Medicines (approved)**
+
+```text
+Decision:   1. Medicines at /medicines as FULL PAGES (list, /create, /{medicine}, /{medicine}/edit), as the
+               frozen screen does (the IA allowed a modal for Add). Everyone: list, search, filter, details.
+               Administrator and Pharmacist: add, edit, CSV import and template. Administrator only: activate,
+               deactivate and the status in a form or CSV. A Pharmacist's new medicine is always Active and
+               their edit never reads or changes the status. NO DELETE route or button (the documents allowed
+               "delete where valid"; the frozen screen has none): a medicine is retired by deactivation.
+               MVP_SCOPE, ROLE_PERMISSION_MATRIX and the IA were reworded for the medicine delete only.
+            2. "The same medicine" is name + strength + dosage form within the organization, inactive medicines
+               included. Name and strength are trimmed and whitespace-collapsed (as for categories) and compared
+               by the column collation, so case and accents are ignored (Panadol = PANADOL, Cafe = Café);
+               "500mg" and "500 mg" stay different. Dosage form and unit are saved in the standard spelling.
+               The form, the CSV and the re-check all use Medicine::duplicateExists().
+            3. No unique index, so MedicineService creates and updates inside a transaction whose FIRST statement is
+               SELECT ... FOR UPDATE on the organization row, then re-checks the duplicate and the category, then
+               saves. Under MySQL's default REPEATABLE READ a locking read takes no snapshot, so the first plain
+               SELECT after the lock sees everything the previous lock holder committed. The CSV import takes the
+               same lock at the start of every row's check (the preview and the confirm run in a transaction, so
+               it is held until the rollback or the commit). Other medicine writes of that organization wait; other
+               organizations do not. Proven with two real processes on pharmacare_test (the second waited for the
+               first and was then refused as a duplicate, another organization did not wait); the Pest tests
+               simulate the lost race and check that the lock is the first query.
+            4. EnsureUserIsActive, NoStore and EnsureRole run BEFORE route model binding (bootstrap/app.php, in that
+               order), so a wrong role gets 403 whether or not the record exists, an inactive user is signed out
+               instead of getting 403/404, and 403/404 carry the no-store header. {medicine} is only an
+               organization-scoped lookup (another organization's medicine is a 404). L6 and L7 reuse this.
+            5. Full-page forms post a hidden _page_form; partials/toast.blade.php shows the one "Please correct the
+               highlighted fields." toast for it as it does for _modal. Money is a DECIMAL(15,2) string end to end
+               (App\Support\Money for display and the edit field: 25000.00 shows as 25000, 25000.50 stays). Price: plain
+               digits, at most two decimals, at most 13 whole digits. Reorder level: whole number up to 4,294,967,295.
+               Dosage form, strength, unit and category are required by the Form Request and the CSV although the
+               first two columns are nullable.
+            6. STOCK DOES NOT EXIST until L10/L11: Current Stock, Stock Status and the Low Stock, Out of Stock and
+               Expiring Batches cards show a dash (never 0 or "Out of Stock"), the Stock Status filter is shown
+               disabled, View Stock buttons use the "<Name> is not available yet." toast and the details batch table
+               and stock summary say so. L10/L11/L12/L15 changes are listed in ROADMAP.md.
+            7. Categories: the Medicines column and Medicine Count use one withCount (every status), the Details
+               preview uses an Eloquent eager load limited to 4 per category (name, id order, scoped to the
+               organization), and View Medicines links to the Medicines list. Deactivating a category leaves its
+               medicines unchanged.
+            8. The Administrator and Pharmacist dashboards' "Add Medicine" shortcut links to the form (the other
+               shortcuts wait for L16). The stray "." in public/assets/css/medicines.css (".@media") that made
+               browsers drop all of its phone rules was removed (the only change to that frozen file besides two
+               added rules).
+            9. Measured on pharmacare_test with MySQL 8.4: a 1,000-row medicine CSV takes about 4.8 s to preview and
+               4.3 s to confirm (5 queries per row: lock, category, category re-check, duplicate, insert). No
+               cache was added; revisit in L21 if the hosted database is slower.
+Reason:     The catalog must stay free of duplicates without an index the design does not have, and the frozen
+            screen, the role matrix and the later stock phases must fit together without invented numbers.
+Affected:   L5, L6-L7 (middleware order, the lock pattern), L10-L12 and L15 (the stock placeholders), L16 (dashboard).
+Migration:  medicines (DATABASE_DESIGN.md section 14); no other table, no unique index.
+Frontend:   Medicines as the prototype (search is a GET form, D9); the category details preview; medicines.css fix.
+SaaS:       None. Every query is scoped to the user's organization; the lock is per organization.
 ```
 
 ---
