@@ -3,10 +3,14 @@
 namespace App\Http\Controllers;
 
 use App\Enums\RecordStatus;
+use App\Http\Requests\StoreMedicineRequest;
+use App\Http\Requests\UpdateMedicineRequest;
 use App\Models\Medicine;
 use App\Models\MedicineCategory;
+use App\Services\MedicineService;
 use App\Support\ListFilter;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
@@ -75,5 +79,80 @@ class MedicineController extends Controller
         Gate::authorize('view', $medicine);
 
         return view('inventory.medicines.show', ['medicine' => $medicine->load('category:id,name')]);
+    }
+
+    public function create(Request $request): View
+    {
+        Gate::authorize('create', Medicine::class);
+
+        return view('inventory.medicines.create', ['categories' => $this->selectableCategories($request->user()->organization_id, null)]);
+    }
+
+    public function store(StoreMedicineRequest $request, MedicineService $service): RedirectResponse
+    {
+        // A Pharmacist's new medicine is always Active; only an Administrator's choice is used.
+        $medicine = $service->create($request->user()->organization_id, $request->categoryId(), $request->medicineData(), $request->medicineStatus() ?? RecordStatus::Active);
+
+        return redirect()->route('medicines.show', $medicine)->with('toast', ['type' => 'success', 'message' => 'Medicine added successfully.']);
+    }
+
+    public function edit(Request $request, Medicine $medicine): View
+    {
+        Gate::authorize('update', $medicine);
+
+        return view('inventory.medicines.edit', [
+            'medicine' => $medicine,
+            'categories' => $this->selectableCategories($request->user()->organization_id, $medicine->medicine_category_id),
+        ]);
+    }
+
+    public function update(UpdateMedicineRequest $request, Medicine $medicine, MedicineService $service): RedirectResponse
+    {
+        // The status is null for a Pharmacist, so an edit never changes it.
+        $service->update($medicine, $request->categoryId(), $request->medicineData(), $request->medicineStatus());
+
+        return redirect()->route('medicines.show', $medicine)->with('toast', ['type' => 'success', 'message' => 'Medicine updated successfully.']);
+    }
+
+    public function deactivate(Medicine $medicine): RedirectResponse
+    {
+        return $this->changeStatus($medicine, RecordStatus::Inactive, 'Medicine deactivated successfully.', 'This medicine is already inactive.');
+    }
+
+    public function activate(Medicine $medicine): RedirectResponse
+    {
+        return $this->changeStatus($medicine, RecordStatus::Active, 'Medicine activated successfully.', 'This medicine is already active.');
+    }
+
+    /**
+     * One conditional UPDATE: it changes the row only if it is not already in the wanted status, so repeating the
+     * request (or two at once) can never flip the status back.
+     */
+    private function changeStatus(Medicine $medicine, RecordStatus $wanted, string $success, string $already): RedirectResponse
+    {
+        Gate::authorize('changeStatus', $medicine);
+
+        $changed = Medicine::forOrganization($medicine->organization_id)
+            ->whereKey($medicine->id)
+            ->where('status', '!=', $wanted->value)
+            ->update(['status' => $wanted->value, 'updated_at' => now()]);
+
+        return back()->with('toast', $changed > 0
+            ? ['type' => 'success', 'message' => $success]
+            : ['type' => 'info', 'message' => $already]);
+    }
+
+    /**
+     * The categories the form may offer: the organization's Active ones, plus the medicine's current category when
+     * it has since been deactivated (it stays selectable, labelled as in the prototype).
+     *
+     * @return Collection<int, MedicineCategory>
+     */
+    private function selectableCategories(int $organizationId, ?int $currentCategoryId): Collection
+    {
+        return MedicineCategory::forOrganization($organizationId)
+            ->where(fn (Builder $query) => $query->where('status', RecordStatus::Active)->when($currentCategoryId, fn (Builder $q, int $id) => $q->orWhere('id', $id)))
+            ->orderBy('name')->orderBy('id')
+            ->get(['id', 'name', 'status']);
     }
 }

@@ -16,7 +16,11 @@
   @endphp
   <section class="medicines-page">
     <x-page-header title="Medicines" subtitle="Manage the pharmacy medicine catalog, pricing and availability."
-      :crumbs="[['label' => 'Inventory'], ['label' => 'Medicines']]" />
+      :crumbs="[['label' => 'Inventory'], ['label' => 'Medicines']]">
+      @if ($canManage)
+        <a class="btn btn-primary" href="{{ route('medicines.create') }}"><i data-lucide="plus" aria-hidden="true"></i>Add Medicine</a>
+      @endif
+    </x-page-header>
 
     <div class="medicine-summary-grid" aria-label="Medicine summary">
       <x-stat-card label="Active Medicines" :value="$active" note="Available in catalog" icon="pill" />
@@ -56,7 +60,11 @@
     @if ($medicines->isEmpty())
       @if ($total === 0)
         <x-empty-state icon="pill" title="No medicines have been added yet."
-          :text="$canManage ? 'Add medicines to begin building the pharmacy catalog.' : 'No medicines are currently available.'" />
+          :text="$canManage ? 'Add medicines to begin building the pharmacy catalog.' : 'No medicines are currently available.'">
+          @if ($canManage)
+            <a class="btn btn-primary" href="{{ route('medicines.create') }}"><i data-lucide="plus" aria-hidden="true"></i>Add Medicine</a>
+          @endif
+        </x-empty-state>
       @else
         <x-empty-state icon="search-x" title="No medicines match the selected filters." text="Reset filters to restore the medicine catalog." :reset-url="route('medicines.index')" />
       @endif
@@ -79,6 +87,12 @@
             <td class="table-actions">
               <span class="row-actions">
                 <a class="btn btn-outline-primary" href="{{ route('medicines.show', $medicine) }}" title="View {{ $medicine->name }}" aria-label="View {{ $medicine->name }}"><i data-lucide="eye" aria-hidden="true"></i></a>
+                @can('update', $medicine)
+                  <a class="btn btn-outline-primary" href="{{ route('medicines.edit', $medicine) }}" title="Edit {{ $medicine->name }}" aria-label="Edit {{ $medicine->name }}"><i data-lucide="pencil" aria-hidden="true"></i></a>
+                @endcan
+                @can('changeStatus', $medicine)
+                  @include('inventory.medicines._status-button', ['medicine' => $medicine, 'iconOnly' => true])
+                @endcan
                 <button class="btn btn-outline-primary" type="button" data-unavailable="Current Stock" title="View stock for {{ $medicine->name }}" aria-label="View stock for {{ $medicine->name }}"><i data-lucide="boxes" aria-hidden="true"></i></button>
               </span>
             </td>

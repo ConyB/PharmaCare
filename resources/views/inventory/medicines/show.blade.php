@@ -13,6 +13,12 @@
     <x-page-header :title="$medicine->name" :subtitle="$medicine->generic_name ?: 'Medicine catalog record.'"
       :crumbs="[['label' => 'Inventory'], ['label' => 'Medicines'], ['label' => $medicine->name]]">
       <a class="btn btn-secondary" href="{{ route('medicines.index') }}"><i data-lucide="arrow-left" aria-hidden="true"></i>Back to Medicines</a>
+      @can('update', $medicine)
+        <a class="btn btn-primary" href="{{ route('medicines.edit', $medicine) }}"><i data-lucide="pencil" aria-hidden="true"></i>Edit Medicine</a>
+      @endcan
+      @can('changeStatus', $medicine)
+        @include('inventory.medicines._status-button', ['medicine' => $medicine, 'iconOnly' => false])
+      @endcan
     </x-page-header>
 
     <div class="medicine-detail-layout">
