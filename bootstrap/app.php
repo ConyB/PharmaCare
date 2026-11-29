@@ -9,6 +9,7 @@ use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
 use Illuminate\Http\Request;
+use Illuminate\Routing\Middleware\SubstituteBindings;
 
 return Application::configure(basePath: dirname(__DIR__))
     ->withRouting(
@@ -26,6 +27,13 @@ return Application::configure(basePath: dirname(__DIR__))
 
         // The environment check must run before sign-in, so production answers 404 to everyone.
         $middleware->prependToPriorityList(before: AuthenticatesRequests::class, prepend: EnsurePreviewEnvironment::class);
+
+        // Route model binding runs before ordinary route middleware, so a wrong role would get 404 (missing record)
+        // instead of 403, and an inactive user would be answered before being signed out. These three therefore
+        // run before the binding, in this order: sign out an unusable user, send no-store, check the role.
+        $middleware->prependToPriorityList(before: SubstituteBindings::class, prepend: EnsureUserIsActive::class);
+        $middleware->prependToPriorityList(before: SubstituteBindings::class, prepend: NoStore::class);
+        $middleware->prependToPriorityList(before: SubstituteBindings::class, prepend: EnsureRole::class);
 
         $middleware->redirectGuestsTo(fn () => route('login'));
         $middleware->redirectUsersTo(fn () => route('dashboard'));

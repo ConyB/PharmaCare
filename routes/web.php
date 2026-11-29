@@ -8,6 +8,7 @@ use App\Http\Controllers\CategoryController;
 use App\Http\Controllers\ComponentPreviewController;
 use App\Http\Controllers\CsvImportController;
 use App\Http\Controllers\DashboardController;
+use App\Http\Controllers\MedicineController;
 use Illuminate\Support\Facades\Route;
 
 // Guests go to the sign-in page, signed-in users to their dashboard.
@@ -51,6 +52,13 @@ Route::middleware(['auth', 'active', 'no-store'])->group(function () {
         Route::put('/categories/{category}', 'update')->whereNumber('category')->name('categories.update');
         Route::patch('/categories/{category}/activate', 'activate')->whereNumber('category')->name('categories.activate');
         Route::patch('/categories/{category}/deactivate', 'deactivate')->whereNumber('category')->name('categories.deactivate');
+    });
+
+    // Medicines: full pages (list, details; add and edit follow). Everyone may look; who may add, edit or change
+    // the status is decided by the role middleware first and the policy second. There is no delete route.
+    Route::controller(MedicineController::class)->group(function () {
+        Route::get('/medicines', 'index')->name('medicines.index');
+        Route::get('/medicines/{medicine}', 'show')->whereNumber('medicine')->name('medicines.show');
     });
 
     // The shared CSV import for the modules listed in config/csv_import.php (never batches, stock, purchases,
