@@ -31,7 +31,7 @@ class Navigation
                 ['id' => 'movements', 'label' => 'Stock Movements', 'icon' => 'arrow-left-right', 'route' => null, 'roles' => $staff],
             ]],
             ['id' => 'procurement', 'label' => 'Procurement', 'icon' => 'shopping-cart', 'roles' => $staff, 'children' => [
-                ['id' => 'suppliers', 'label' => 'Suppliers', 'icon' => 'truck', 'route' => null, 'roles' => $staff],
+                ['id' => 'suppliers', 'label' => 'Suppliers', 'icon' => 'truck', 'route' => 'suppliers.index', 'roles' => $staff],
                 ['id' => 'purchases', 'label' => 'Purchases', 'icon' => 'clipboard-list', 'route' => null, 'roles' => $staff],
             ]],
             ['id' => 'sales', 'label' => 'Sales', 'icon' => 'receipt-text', 'roles' => $all, 'children' => [

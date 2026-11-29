@@ -9,6 +9,7 @@ use App\Http\Controllers\ComponentPreviewController;
 use App\Http\Controllers\CsvImportController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\MedicineController;
+use App\Http\Controllers\SupplierController;
 use Illuminate\Support\Facades\Route;
 
 // Guests go to the sign-in page, signed-in users to their dashboard.
@@ -74,6 +75,11 @@ Route::middleware(['auth', 'active', 'no-store'])->group(function () {
             Route::patch('/medicines/{medicine}/deactivate', 'deactivate')->whereNumber('medicine')->name('medicines.deactivate');
         });
     });
+
+    // Suppliers. The Pharmacist may look (index only); everything that writes is Administrator only. There is no delete
+    // and no details, create or edit page: Details, Add and Edit are modals on the list. The Cashier has no Suppliers
+    // page (ROLE_PERMISSION_MATRIX.md section 13). The role middleware answers before the {supplier} lookup.
+    Route::get('/suppliers', [SupplierController::class, 'index'])->middleware('role:ADMIN,PHARMACIST')->name('suppliers.index');
 
     // The shared CSV import for the modules listed in config/csv_import.php (never batches, stock, purchases,
     // sales, prescriptions, users or branches). The module's own Add permission is checked in the controller.
