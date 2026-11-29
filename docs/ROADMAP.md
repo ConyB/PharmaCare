@@ -150,7 +150,7 @@ Added after L3 without renumbering other phases. `Administration → Branches` a
 ### L4 — Categories
 Categories CRUD, deactivate-not-delete where history exists, organization-scoped. Also builds the shared CSV import mechanism (parser, preview, confirm, headers-only template) per the CSV Import Contract in `AGENTS.md` section 67; later phases reuse it. This is the first phase that uploads a file: the files go only through the `Storage` facade and a configured private disk, and the S3 Flysystem package for Laravel Cloud object storage is added only with approval here.
 **Done when:** CRUD, validation, authorization, scoping and shared CSV import tests pass.
-- [x] L4 complete (built; Pest, Pint, build and the isolated Playwright run pass; waiting for the owner's eye check at 1366px and 390px, importing a file saved from Excel as "CSV UTF-8", and the run on `pharmacare` after merge, before ticking)
+- [x] L4 complete.
 
 ### L5 — Medicines
 Catalog only. **No** batch number, expiry, stock or cost on `medicines`. A duplicate is the same name, strength and dosage form (case-insensitive) within the organization; validation only, no unique index. CSV import reuses the L4 mechanism.
