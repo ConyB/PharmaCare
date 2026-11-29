@@ -1,6 +1,6 @@
 const { defineConfig, devices } = require('playwright/test');
 
-// Isolated mode (scripts/e2e-branches.ps1): the script starts its own server on a test-only database and port,
+// Isolated mode (scripts/e2e-isolated.ps1): the script starts its own server on a test-only database and port,
 // so Playwright must neither start nor reuse one. Specs that write records only run in this mode.
 const isolated = process.env.E2E_ISOLATED === '1';
 const baseURL = process.env.E2E_BASE_URL || 'http://127.0.0.1:8000';

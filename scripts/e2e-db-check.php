@@ -1,7 +1,7 @@
 <?php
 
 /*
- * Used by scripts/e2e-branches.ps1 before it migrates anything.
+ * Used by scripts/e2e-isolated.ps1 before it migrates anything.
  * Boots the application with the environment the script set and asks the DATABASE SERVER what it is
  * connected to (not what the configuration says). Prints one line and exits 0 only when it is
  * MySQL, database `pharmacare_test`, environment `testing`. Reads no secrets and writes nothing.

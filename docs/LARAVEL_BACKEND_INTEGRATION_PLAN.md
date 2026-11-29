@@ -769,6 +769,20 @@ Found while completing L0. Decided items carry their answer; open items name the
 - `npm audit` reported vulnerabilities. Review them; do not run `npm audit fix` without approval. Not tied to a phase. **Still open after the Breeze removal.**
 - The old prototype Playwright specs in `tests/e2e` cannot run because the prototype HTML files moved to `resources/prototype/`. Not tied to a phase.
 - ~~Cashier access to Reports and to prescriptions~~: decided in L2 (D8). The Cashier has neither, following `ROLE_PERMISSION_MATRIX.md` §29.
+- **`composer audit` advisories (found in L4; handle in a separate task before deployment, not in L4).** Nothing was upgraded for them. Installed versions on 2026-11-28 and the first fixed version named by each advisory:
+
+  | Package | Installed | Fixed in | Advisory (severity) |
+  |---|---|---|---|
+  | `laravel/framework` | 13.30.1 | 13.40.0 | PKSA-yxbx-3c9s-cjt9, task output injection in the Concurrency process (low) |
+  | `league/commonmark` | 2.10.1 | a release after 2.10.1 (not yet named) | PKSA-m2dq-1fhr-29b1 (medium), PKSA-m4t9-vsgq-8khn (high) |
+  | `symfony/http-foundation` | 8.1.6 | 8.1.11 (8.1.7 for the ReDoS) | PKSA-xmwy-rmx5-m7h4 (high), PKSA-nxjs-s6hn-vb6m, PKSA-7b9s-mkdg-qfhs, PKSA-qgp8-6q73-5w6n, PKSA-mfk7-7n9q-vfyt, PKSA-24ph-xkrh-y79j |
+  | `symfony/http-kernel` | 8.1.6 | 8.1.12 | PKSA-k1tg-4k6j-w4xf, PKSA-3gxv-7xhq-mgmz |
+  | `symfony/mailer` | 8.1.5 | 8.1.12 | PKSA-vqxj-j8fm-1q3k, PKSA-9r8k-3vgs-8f3v |
+  | `symfony/mime` | 8.1.6 | 8.1.10 | PKSA-wtxr-p26d-nn42 (medium) |
+  | `symfony/routing` | 8.1.6 | 8.1.12 | PKSA-pbtx-4qgh-mmkh, PKSA-2vy6-qchn-f13r, PKSA-y8c5-1b7f-r1gj |
+  | `symfony/yaml` | 8.1.6 | 8.1.11 | PKSA-nktx-f1n1-b4yd |
+
+  Re-run `composer audit` before upgrading: the list changes. The MVP sends no email, which lowers the exposure of the mailer advisories.
 - No screen or phase exists for stock adjustments and write-offs. Decide **before L11**.
 - No screen or phase exists for sale cancellation and draft purchase cancellation. Decide **before L12**.
 
@@ -3220,7 +3234,7 @@ Decision:   1. Branches at /branches, Administrator only (role middleware + Bran
                otherwise a failed submit keeps what was ticked; ListFilter reads search/status as plain
                text only and escapes LIKE wildcards; Navigation::isActive() widens only for .index routes;
                opt-in component props (status-badge :icon, empty-state :card, class on page-header and filter-bar).
-            5. Browser specs that write records run only through scripts/e2e-branches.ps1: it sets its
+            5. Browser specs that write records run only through scripts/e2e-isolated.ps1 (named e2e-branches.ps1 until L4, see D11): it sets its
                own environment (pharmacare_test, APP_ENV=testing), asks the database server what it is
                connected to before migrating, starts its own server (artisan serve --no-reload, port 8001),
                signs in once with random seeded passwords to prove the server uses that database, and
@@ -3232,6 +3246,57 @@ Decision:   1. Branches at /branches, Administrator only (role middleware + Bran
 Reason:     The rules must hold when two requests arrive at once; the frozen screen's warning behaviour is kept.
 Affected:   L3B, L8, shared components, playwright.config.cjs.   Migration: None.
             Frontend: branch-details.js added; branches.css gained a few rules.   SaaS: None.
+```
+
+**D11 — L4 Categories and the shared CSV import (approved)**
+
+```text
+Decision:   1. Categories at /categories, view inventory/categories/index.blade.php. Administrator:
+               list, add, edit, activate/deactivate, import CSV, template. Pharmacist: list, search, filter and
+               details only. Cashier: 403 (ROLE_PERMISSION_MATRIX.md section 8 ranks above
+               INFORMATION_ARCHITECTURE.md, which said "Cashier: View" and was corrected). Add, Edit and Details
+               are modals (plan section 33 listed create/edit pages; the frozen screen uses modals). No delete
+               route. {category} is bound like {branch}: 403 for non-administrators before any lookup, 404 for
+               another organization's category. Activate/deactivate is one conditional UPDATE, safe to repeat.
+            2. One set of field rules (App\Support\CategoryFieldRules) is used by the Add/Edit Form Requests and by
+               the CSV import. Names are trimmed and whitespace-collapsed (including non-breaking spaces), a
+               description's line breaks count as one character, and "the same name" is decided by the database
+               unique index (organization_id, name), including case and accents. A duplicate that slips past
+               validation (two requests at once) is caught as a unique-key violation and shown as the normal
+               duplicate message.
+            3. The Medicines column and Medicine Count show a dash until L5; the medicines preview and the View
+               Medicines button are left out until L5 (changes listed under L5 in ROADMAP.md).
+            4. Shared CSV import (app/Services/CsvImport, config/csv_import.php, routes /imports/{module}):
+               - The parser is a port of the prototype's state machine (PHP's fgetcsv()/str_getcsv() accept
+                 malformed quotes). It rejects invalid UTF-8 and NUL bytes, and keeps the prototype's messages.
+                 ROW NUMBERS DIFFER FROM THE PROTOTYPE: blank rows are counted, so the number shown is the row in
+                 Excel (the prototype numbered after dropping blank rows).
+               - File checks: the .csv extension, a text or usual CSV content type (finfo, including
+                 application/vnd.ms-excel), at most 2 MB and 1,000 data rows; the content checks decide.
+               - The preview runs the real import inside a transaction that is ALWAYS rolled back (try/finally),
+                 so duplicates follow the database index and a preview never disagrees with the confirm. Only a
+                 unique-constraint violation is caught per row; deadlocks and other errors are not swallowed.
+                 CsvImportModule::createRecord() must only write to the database. A preview uses up
+                 auto-increment ids (cosmetic).
+               - Confirm sends only the upload's token. It checks the "already imported" marker first, takes a
+                 cache lock, checks the session record (user, organization, module, token, 60 minutes), re-reads
+                 and re-validates the file, saves the valid rows in one transaction (retried on deadlock) and
+                 deletes the file. A stale token (a newer upload) imports nothing.
+               - Files live on a private disk (CSV_IMPORT_DISK, default local); a public disk is refused. File
+                 names carry their upload time, so expired files are found without opening them and are deleted
+                 whenever a new CSV is uploaded. Uploads and confirms are rate limited.
+               - A file over PHP's post_max_size cannot be answered with a redirect (the session has not started),
+                 so errors/413 shows "The file is too large. CSV files must be 2 MB or smaller."
+            5. league/flysystem-aws-s3-v3 ^3.0 was added (5 new packages, no upgrades) for Laravel Cloud object
+               storage; on Cloud attach a PRIVATE bucket and set CSV_IMPORT_DISK to its disk name.
+            6. The details-list styles moved from branches.css to components.css. scripts/e2e-branches.ps1 was
+               renamed scripts/e2e-isolated.ps1 (it runs every module's specs; safety checks unchanged).
+Reason:     Categories are the first master data and the CSV import must be written once for L5-L7.
+Affected:   L4, L5-L7 (CSV import), plan section 33 and 86, INFORMATION_ARCHITECTURE.md section 11,
+            UI_UX_SYSTEM.md (import modal), FRONTEND_INVENTORY.md, ROADMAP.md.
+Migration:  medicine_categories (DATABASE_DESIGN.md section 13); no other table.
+Frontend:   Categories as the prototype (search is a GET form, D9); new csv-import-modal component and csv-upload.js.
+SaaS:       None. Every query is scoped to the user's organization.
 ```
 
 ---

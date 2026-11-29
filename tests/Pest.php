@@ -4,6 +4,8 @@ use App\Models\Branch;
 use App\Models\Organization;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Testing\File;
+use Illuminate\Http\UploadedFile;
 use Tests\TestCase;
 
 /*
@@ -104,4 +106,28 @@ function signedInAdministrator(): array
     test()->actingAs($admin);
 
     return [$admin, $organization, $main];
+}
+
+/**
+ * A valid Add / Edit Category form body.
+ *
+ * @param  array<string, mixed>  $overrides
+ * @return array<string, mixed>
+ */
+function categoryPayload(array $overrides = []): array
+{
+    return [
+        'name' => 'Antibiotics',
+        'description' => 'Medicines that fight bacteria.',
+        'status' => 'Active',
+        ...$overrides,
+    ];
+}
+
+/**
+ * A fake uploaded CSV file with this content.
+ */
+function csvUpload(string $content, string $name = 'categories.csv'): File
+{
+    return UploadedFile::fake()->createWithContent($name, $content);
 }

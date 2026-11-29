@@ -39,6 +39,7 @@ Practical build roadmap for the JOCINA Pharmacy Management System, from first co
 - ~~Before L1: remove Breeze, Tailwind and Alpine~~ — done and merged.
 - `npm audit` review (still open after the removal; do not run `npm audit fix` without approval), and the old prototype Playwright specs that cannot run.
 - ~~Before L3: Cashier access to Reports and to prescriptions~~ — decided in L2 (D8): the Cashier has neither, as in `ROLE_PERMISSION_MATRIX.md` §29.
+- **Before deployment (L21), a separate task:** `composer audit` reports security advisories on the locked packages; L4 upgraded nothing for them (see the plan, "Open items from L0", for the list).
 - Before L11: no screen or phase exists for stock adjustments and write-offs.
 - Before L12: no screen or phase exists for sale and draft purchase cancellation.
 
@@ -144,15 +145,21 @@ Added after L3 without renumbering other phases. `Administration → Branches` a
 **Tests:** Administrator-only access (Pharmacist and Cashier get 403); code uniqueness per organization; field rules; exactly one main branch after a transfer; both deactivation guards; another organization's branch returns 404; success toast only after save; a failed modal reopens with errors and old input.
 
 **Done when:** the Administrator manages branches through `/branches` and all tests pass.
-- [x] L3B complete (built; Pest, Pint, build and the isolated Playwright run pass; waiting for the owner's eye check at 1366px and 390px before ticking)
+- [x] L3B complete
 
 ### L4 — Categories
 Categories CRUD, deactivate-not-delete where history exists, organization-scoped. Also builds the shared CSV import mechanism (parser, preview, confirm, headers-only template) per the CSV Import Contract in `AGENTS.md` section 67; later phases reuse it. This is the first phase that uploads a file: the files go only through the `Storage` facade and a configured private disk, and the S3 Flysystem package for Laravel Cloud object storage is added only with approval here.
 **Done when:** CRUD, validation, authorization, scoping and shared CSV import tests pass.
-- [ ] L4 complete
+- [ ] L4 complete (built; Pest, Pint, build and the isolated Playwright run pass; waiting for the owner's eye check at 1366px and 390px, importing a file saved from Excel as "CSV UTF-8", and the run on `pharmacare` after merge, before ticking)
 
 ### L5 — Medicines
 Catalog only. **No** batch number, expiry, stock or cost on `medicines`. A duplicate is the same name, strength and dosage form (case-insensitive) within the organization; validation only, no unique index. CSV import reuses the L4 mechanism.
+**Changes L5 must make to Categories** (L4 shows dashes because the `medicines` table does not exist yet; no invented numbers):
+- add `MedicineCategory::medicines()` and use `withCount('medicines')`;
+- the **Medicines** column and the **Medicine Count** in Category Details show the real count (the details JSON already carries `medicine_count`, now `null`);
+- restore the "Medicines in this category" preview in Category Details (first 4 names and "+N more") and the **View Medicines** button, which opens the Medicines list;
+- the Add and Edit Medicine category select lists **Active** categories only, and CSV `category_name` resolves to an Active category of the organization (never creating one);
+- add the Cashier's contextual category filter on Medicines (the Cashier still has no Categories page).
 **Done when:** CRUD plus search and filters work; price changes never touch history; tests pass.
 - [ ] L5 complete
 

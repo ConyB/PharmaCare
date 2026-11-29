@@ -48,6 +48,8 @@ npm run build
 
 For local development, run `composer run dev`.
 
+**CSV import** (Categories now; Medicines, Suppliers and Customers reuse it): uploaded files wait on a private disk between the preview and the confirm. Locally that is the `local` disk (`storage/app/private`). On Laravel Cloud, attach a **private** bucket and set `CSV_IMPORT_DISK` to its disk name; the default disk is not assumed to be private and a public disk is refused. The installed PHP `upload_max_filesize` and `post_max_size` must be at least 2 MB.
+
 ## Testing
 
 ```bash
@@ -57,10 +59,10 @@ npx playwright test              # browser tests in tests/e2e-laravel
 
 The signed-in browser specs read passwords from environment variables (`E2E_ADMIN_PASSWORD`, `E2E_PHARMACIST_PASSWORD`, `E2E_CASHIER_PASSWORD`; optional `E2E_*_IDENTITY`) and are skipped when they are not set. In local development the developer-only component preview is at `/_preview/components` (Administrator only; it never saves anything).
 
-Specs that create or change records (Branches) run only through an isolated script: its own server on port 8001, the `pharmacare_test` database, and random passwords it never prints. It stops if the server is connected to any other database.
+Specs that create or change records (Branches, Categories) run only through an isolated script: its own server on port 8001, the `pharmacare_test` database, and random passwords it never prints. It stops if the server is connected to any other database.
 
 ```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\e2e-branches.ps1
+powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\e2e-isolated.ps1
 ```
 
 Do not run it at the same time as `php artisan test` (both use `pharmacare_test`).

@@ -1,7 +1,7 @@
 const { test, expect } = require('playwright/test');
 
 // These specs CREATE and CHANGE branches, and a branch can never be deleted, so they only run through
-// scripts/e2e-branches.ps1: it starts its own server on the throw-away pharmacare_test database, sets
+// scripts/e2e-isolated.ps1: it starts its own server on the throw-away pharmacare_test database, sets
 // E2E_ISOLATED=1 and random passwords, and refuses to run against anything else. Without that they are skipped.
 const identity = process.env.E2E_ADMIN_IDENTITY || 'admin@jocina.test';
 const password = process.env.E2E_ADMIN_PASSWORD;
@@ -48,7 +48,7 @@ async function addBranch(page, { name, code, phone = '+256 700 111222', address 
 }
 
 test.describe('Branches', () => {
-  test.skip(!password || !isolated, 'Run through scripts/e2e-branches.ps1 (isolated test database)');
+  test.skip(!password || !isolated, 'Run through scripts/e2e-isolated.ps1 (isolated test database)');
 
   let problems;
 
@@ -230,7 +230,7 @@ test.describe('Branches', () => {
 });
 
 test.describe('Branches at phone width', () => {
-  test.skip(!password || !isolated, 'Run through scripts/e2e-branches.ps1 (isolated test database)');
+  test.skip(!password || !isolated, 'Run through scripts/e2e-isolated.ps1 (isolated test database)');
   test.use({ viewport: { width: 390, height: 844 } });
 
   test('the page does not scroll sideways, the table scrolls inside its card and the modal fits', async ({ page }) => {

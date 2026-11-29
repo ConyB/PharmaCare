@@ -60,7 +60,7 @@ Hash route ids are internal (`activeId`) and are not the same as the INFORMATION
 | Add Medicine | `#medicine-create` | `medicines.js` (`create`) | full page form | `/medicines/create` | `inventory/medicines/create.blade.php` |
 | Medicine details | `#medicine-details/{id}` | `medicines.js` (`details`) | page | `/medicines/{id}` | `inventory/medicines/show.blade.php` |
 | Edit Medicine | `#medicine-edit/{id}` | `medicines.js` (`edit`) | full page form | `/medicines/{id}/edit` | `inventory/medicines/edit.blade.php` |
-| Categories | `#categories` | `categories.js` | page + **modal** forms (add/edit/view) | `/categories` | `inventory/categories/index.blade.php` (+ modal partials) |
+| Categories | `#categories` | `categories.js` | page + **modal** forms (add/edit/view) | `/categories` | `inventory/categories/index.blade.php` (+ `_fields.blade.php`; Details, Add and Edit are modals on the list; built in L4) |
 | Current Stock list | `#stock` | `stock.js` (`index`) | page | `/stock` | `inventory/stock/index.blade.php` |
 | Stock details (per medicine) | `#stock-details/{medicineId}` | `stock.js` (`details`) | page | `/stock/{medicineId}` | `inventory/stock/show.blade.php` |
 | Batch details | `#batch-details/{batchId}` | `batch-details.js` | **modal** over stock details | — (batch is contextual per IA §3) | modal partial included by stock, movements, alerts, purchases, sale views |
@@ -90,7 +90,7 @@ Hash route ids are internal (`activeId`) and are not the same as the INFORMATION
 | Profile (also Change Password) | `#profile` | `profile.js` | page, two forms, password section anchor | `/profile` | `profile/edit.blade.php` |
 | System Settings | `#settings` | `settings.js` | page, four separate forms | `/settings` | `settings/index.blade.php` |
 
-**CSV import controls.** The index pages of Categories, Medicines, Suppliers and Customers (and only those four) show "Import CSV" and "Download Template" buttons beside the Add button, inside a `.csv-header-actions` wrapper. Visibility follows each module's Add permission in the prototype: Categories and Suppliers, `ADMIN`; Medicines, `ADMIN` and `PHARMACIST`; Customers, all three roles. The import opens the shared `#appModal` as `modal-lg` (see Section 2). `csv-import.js` is loaded by `index.html`.
+**CSV import controls.** The index pages of Categories, Medicines, Suppliers and Customers (and only those four) show "Import CSV" and "Download Template" buttons beside the Add button, inside a `.csv-header-actions` wrapper. Visibility follows each module's Add permission in the prototype: Categories and Suppliers, `ADMIN`; Medicines, `ADMIN` and `PHARMACIST`; Customers, all three roles. The import opens the shared `#appModal` as `modal-lg` (see Section 2). `csv-import.js` is loaded by `index.html`. **In Laravel (L4)** the import is the `<x-csv-import-modal>` component with the server routes `imports.template|upload|confirm` (`/imports/{module}`), and the browser no longer parses the file.
 
 ### 1.3 Administration → Branches (`branches.js`)
 

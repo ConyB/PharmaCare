@@ -1,0 +1,5 @@
+@extends('errors.layout')
+@section('code', '413')
+@section('icon', 'file-warning')
+@section('heading', 'File too large')
+@section('message', 'The file is too large. CSV files must be 2 MB or smaller.')
