@@ -161,7 +161,7 @@ Catalog only. **No** batch number, expiry, stock or cost on `medicines`. A dupli
 - **L12:** the POS must refuse an Inactive medicine.
 - **L15:** fill the Expiring Batches card.
 **Done when:** CRUD plus search and filters work; price changes never touch history; tests pass.
-- [ ] L5 complete
+- [x] L5 complete
 
 ### L6 — Suppliers
 Suppliers CRUD with status-based deactivation. CSV import reuses the L4 mechanism (Administrator only, like Add Supplier).
