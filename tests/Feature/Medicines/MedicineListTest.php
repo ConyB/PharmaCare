@@ -166,6 +166,10 @@ test('the list runs the same number of queries for one medicine and for five', f
     expect(count(DB::getQueryLog()))->toBe($one);
 });
 
+test('the form grid spacing rule is important, because Bootstrap margin utilities are', function () {
+    expect(file_get_contents(public_path('assets/css/medicines.css')))->toContain('.medicine-form-grid .mb-3 { margin-bottom:0 !important; }');
+});
+
 test('the frozen medicines stylesheet no longer has the stray dot that disabled its phone rules', function () {
     expect(file_get_contents(public_path('assets/css/medicines.css')))->not->toContain('.@media');
 });

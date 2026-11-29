@@ -62,7 +62,8 @@ class MedicineFieldRules
             'unit' => ['required', 'string', Rule::in(self::UNITS)],
             // Plain digits with at most two decimals, kept as text so no float ever touches the money.
             'selling_price' => ['required', 'regex:'.self::PRICE_PATTERN],
-            'reorder_level' => ['bail', 'required', 'regex:/^\d{1,10}$/', 'integer', 'max:'.self::MAX_REORDER_LEVEL],
+            // `numeric`, not `integer`: "007" is a valid reorder level (as in the prototype), and with `numeric` the `max` compares the number.
+            'reorder_level' => ['bail', 'required', 'regex:/^\d{1,10}$/', 'numeric', 'max:'.self::MAX_REORDER_LEVEL],
             'description' => ['nullable', 'string', 'max:500'],
         ];
 
@@ -110,7 +111,7 @@ class MedicineFieldRules
             'selling_price.regex' => 'Enter a valid non-negative selling price.',
             'reorder_level.required' => 'Enter a whole non-negative reorder level.',
             'reorder_level.regex' => 'Enter a whole non-negative reorder level.',
-            'reorder_level.integer' => 'Enter a whole non-negative reorder level.',
+            'reorder_level.numeric' => 'Enter a whole non-negative reorder level.',
             'reorder_level.max' => 'Enter a whole non-negative reorder level.',
             'description.string' => 'Description must not exceed 500 characters.',
             'description.max' => 'Description must not exceed 500 characters.',

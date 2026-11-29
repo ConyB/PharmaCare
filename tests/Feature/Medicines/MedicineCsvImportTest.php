@@ -135,10 +135,19 @@ test('a row error is the first failing rule with the Add forms message', functio
     'three decimals' => [['selling_price' => '1.001'], 'Enter a valid non-negative selling price.'],
     'blank price' => [['selling_price' => ''], 'Enter a valid non-negative selling price.'],
     'fractional reorder level' => [['reorder_level' => '2.5'], 'Enter a whole non-negative reorder level.'],
+    'reorder level above the maximum' => [['reorder_level' => '4294967296'], 'Enter a whole non-negative reorder level.'],
     'blank reorder level' => [['reorder_level' => ''], 'Enter a whole non-negative reorder level.'],
     'long description' => [['description' => str_repeat('d', 501)], 'Description must not exceed 500 characters.'],
     'unknown status' => [['status' => 'banana'], 'Choose a valid status.'],
 ]);
+
+test('a reorder level with leading zeros is imported as the number', function () {
+    $token = uploadMedicines($this, MEDICINE_HEADER.medicineRow(['name' => 'Seven', 'reorder_level' => '007']));
+
+    confirmMedicines($this, $token)->assertSessionHas('toast.message', '1 medicine imported; 0 invalid rows skipped.');
+
+    expect(Medicine::where('name', 'Seven')->sole()->reorder_level)->toBe(7);
+});
 
 test('category_name matches an active category without regard to case or accents and a category is never created', function () {
     MedicineCategory::factory()->create(['organization_id' => $this->organization->id, 'name' => 'Café Care']);

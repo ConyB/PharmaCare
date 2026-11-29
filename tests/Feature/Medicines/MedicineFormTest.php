@@ -122,6 +122,16 @@ test('boundary values are accepted: the longest texts, a free medicine and the l
     expect(Medicine::count())->toBe(2)->and($big->selling_price)->toBe('9999999999999.99')->and($big->reorder_level)->toBe(4294967295);
 });
 
+test('a reorder level with leading zeros is accepted and saved as the number, but a value above the maximum is still refused', function () {
+    addMedicine($this, ['name' => 'Seven', 'reorder_level' => '007'])->assertSessionHasNoErrors();
+    addMedicine($this, ['name' => 'Zero', 'reorder_level' => '0000000000'])->assertSessionHasNoErrors();
+    addMedicine($this, ['name' => 'Too Many', 'reorder_level' => '04294967296'])->assertSessionHasErrors(['reorder_level' => 'Enter a whole non-negative reorder level.']);
+
+    expect(Medicine::where('name', 'Seven')->sole()->reorder_level)->toBe(7)
+        ->and(Medicine::where('name', 'Zero')->sole()->reorder_level)->toBe(0)
+        ->and(Medicine::where('name', 'Too Many')->exists())->toBeFalse();
+});
+
 test('the price keeps its cents exactly, with no rounding', function (string $typed, string $stored) {
     addMedicine($this, ['selling_price' => $typed])->assertSessionHasNoErrors();
 
