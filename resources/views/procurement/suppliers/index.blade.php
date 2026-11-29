@@ -13,6 +13,9 @@
   <section class="suppliers-page">
     <x-page-header title="Suppliers" subtitle="Manage pharmacy suppliers and procurement contacts."
       :crumbs="[['label' => 'Procurement'], ['label' => 'Suppliers']]">
+      @if ($canManage)
+        <x-modal-button target="supplier-add" class="btn btn-primary"><i data-lucide="plus" aria-hidden="true"></i>Add Supplier</x-modal-button>
+      @endif
     </x-page-header>
 
     <div class="summary-grid" aria-label="Supplier summary">
@@ -25,7 +28,11 @@
 
     @if ($suppliers->isEmpty())
       @if ($total === 0)
-        <x-empty-state icon="truck" title="No suppliers have been added yet." text="Add your pharmacy suppliers to prepare for procurement." />
+        <x-empty-state icon="truck" title="No suppliers have been added yet." text="Add your pharmacy suppliers to prepare for procurement.">
+          @if ($canManage)
+            <x-modal-button target="supplier-add" class="btn btn-primary"><i data-lucide="plus" aria-hidden="true"></i>Add Supplier</x-modal-button>
+          @endif
+        </x-empty-state>
       @elseif (\App\Support\ListFilter::text('search') !== '')
         <x-empty-state icon="search-x" title="No suppliers match your search." text="Try another supplier name, contact, phone or email." :reset-url="route('suppliers.index')" />
       @else
@@ -63,6 +70,20 @@
               <span class="row-actions">
                 <button class="btn btn-outline-primary" type="button" data-supplier-details="{{ json_encode($details, JSON_UNESCAPED_UNICODE) }}"
                   title="View {{ $supplier->name }}" aria-label="View {{ $supplier->name }}"><i data-lucide="eye" aria-hidden="true"></i></button>
+                @if ($canManage)
+                  <x-modal-button target="supplier-edit" :record="$supplier->id" :action="route('suppliers.update', $supplier)"
+                    :values="['name' => $supplier->name, 'contact_person' => $supplier->contact_person, 'phone' => $supplier->phone, 'email' => $supplier->email, 'address' => $supplier->address, 'notes' => $supplier->notes, 'status' => $supplier->status->value]"
+                    class="btn btn-outline-primary" title="Edit {{ $supplier->name }}" aria-label="Edit {{ $supplier->name }}"><i data-lucide="pencil" aria-hidden="true"></i></x-modal-button>
+                  @if ($supplier->status === \App\Enums\RecordStatus::Active)
+                    <x-confirm-form :action="route('suppliers.deactivate', $supplier)" method="PATCH" title="Deactivate Supplier?"
+                      message="This supplier will no longer be available for new procurement transactions. Existing purchase and stock history will remain unchanged."
+                      confirm-label="Deactivate" :label="'Deactivate '.$supplier->name" class="btn btn-danger"><i data-lucide="circle-pause" aria-hidden="true"></i></x-confirm-form>
+                  @else
+                    <x-confirm-form :action="route('suppliers.activate', $supplier)" method="PATCH" title="Activate Supplier?"
+                      message="This supplier will be available for future procurement transactions."
+                      confirm-label="Activate" :label="'Activate '.$supplier->name" class="btn btn-primary"><i data-lucide="circle-play" aria-hidden="true"></i></x-confirm-form>
+                  @endif
+                @endif
               </span>
             </td>
           </tr>
@@ -70,6 +91,17 @@
       </x-table-card>
     @endif
   </section>
+
+  @if ($canManage)
+    {{-- Add and Edit share the same fields. --}}
+    <x-form-modal form="supplier-add" title="Add Supplier" :action="route('suppliers.store')" submit="Add Supplier" size="lg">
+      @include('procurement.suppliers._fields')
+    </x-form-modal>
+
+    <x-form-modal form="supplier-edit" title="Edit Supplier" method="PUT" update-route="suppliers.update" submit="Save Changes" size="lg">
+      @include('procurement.suppliers._fields')
+    </x-form-modal>
+  @endif
 
   @push('modals')
     <div class="modal fade" id="supplier-details" tabindex="-1" aria-labelledby="supplier-details-title" aria-hidden="true">
@@ -93,6 +125,9 @@
           </div>
           <div class="modal-footer">
             <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Close</button>
+            @if ($canManage)
+              <button type="button" class="btn btn-outline-primary" data-supplier-detail-edit><i data-lucide="pencil" aria-hidden="true"></i>Edit Supplier</button>
+            @endif
           </div>
         </div>
       </div>

@@ -80,6 +80,12 @@ Route::middleware(['auth', 'active', 'no-store'])->group(function () {
     // and no details, create or edit page: Details, Add and Edit are modals on the list. The Cashier has no Suppliers
     // page (ROLE_PERMISSION_MATRIX.md section 13). The role middleware answers before the {supplier} lookup.
     Route::get('/suppliers', [SupplierController::class, 'index'])->middleware('role:ADMIN,PHARMACIST')->name('suppliers.index');
+    Route::middleware('role:ADMIN')->controller(SupplierController::class)->group(function () {
+        Route::post('/suppliers', 'store')->name('suppliers.store');
+        Route::put('/suppliers/{supplier}', 'update')->whereNumber('supplier')->name('suppliers.update');
+        Route::patch('/suppliers/{supplier}/activate', 'activate')->whereNumber('supplier')->name('suppliers.activate');
+        Route::patch('/suppliers/{supplier}/deactivate', 'deactivate')->whereNumber('supplier')->name('suppliers.deactivate');
+    });
 
     // The shared CSV import for the modules listed in config/csv_import.php (never batches, stock, purchases,
     // sales, prescriptions, users or branches). The module's own Add permission is checked in the controller.

@@ -145,3 +145,23 @@ function signedInAs(string $role): array
 
     return [$user, $organization, $main];
 }
+
+/**
+ * A valid Add / Edit Supplier form body.
+ *
+ * @param  array<string, mixed>  $overrides
+ * @return array<string, mixed>
+ */
+function supplierPayload(array $overrides = []): array
+{
+    return [
+        'name' => 'Acme Pharma Supplies',
+        'contact_person' => 'Jane Doe',
+        'phone' => '+256 700 000000',
+        'email' => 'info@acme.test',
+        'address' => 'Plot 1, Test Road',
+        'notes' => 'Delivers on Mondays.',
+        'status' => 'Active',
+        ...$overrides,
+    ];
+}

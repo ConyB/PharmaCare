@@ -3,7 +3,10 @@
 namespace App\Http\Controllers;
 
 use App\Enums\RecordStatus;
+use App\Http\Requests\StoreSupplierRequest;
+use App\Http\Requests\UpdateSupplierRequest;
 use App\Models\Supplier;
+use App\Services\SupplierService;
 use App\Support\ListFilter;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
@@ -63,5 +66,54 @@ class SupplierController extends Controller
             // The Add, Edit and status buttons exist only for a user who may change suppliers.
             'canManage' => $user->can('create', Supplier::class),
         ]);
+    }
+
+    public function store(StoreSupplierRequest $request, SupplierService $service): RedirectResponse
+    {
+        // A duplicate that slips past validation is refused inside the service and comes back as the normal name error.
+        $service->create($request->user()->organization_id, $request->supplierData(), $request->supplierStatus());
+
+        return $this->done('Supplier added successfully.');
+    }
+
+    public function update(UpdateSupplierRequest $request, Supplier $supplier, SupplierService $service): RedirectResponse
+    {
+        $service->update($supplier, $request->supplierData(), $request->supplierStatus());
+
+        return $this->done('Supplier updated successfully.');
+    }
+
+    public function deactivate(Supplier $supplier): RedirectResponse
+    {
+        return $this->changeStatus($supplier, RecordStatus::Inactive, 'Supplier deactivated successfully.', 'This supplier is already inactive.');
+    }
+
+    public function activate(Supplier $supplier): RedirectResponse
+    {
+        return $this->changeStatus($supplier, RecordStatus::Active, 'Supplier activated successfully.', 'This supplier is already active.');
+    }
+
+    /**
+     * One conditional UPDATE: it changes the row only if it is not already in the wanted status, so repeating the
+     * request (or two at once) can never flip the status back.
+     */
+    private function changeStatus(Supplier $supplier, RecordStatus $wanted, string $success, string $already): RedirectResponse
+    {
+        Gate::authorize('changeStatus', $supplier);
+
+        $changed = Supplier::forOrganization($supplier->organization_id)
+            ->whereKey($supplier->id)
+            ->where('status', '!=', $wanted->value)
+            ->update(['status' => $wanted->value, 'updated_at' => now()]);
+
+        return $changed > 0
+            ? $this->done($success)
+            : back()->with('toast', ['type' => 'info', 'message' => $already]);
+    }
+
+    /** Success: the toast is flashed only now, after the row is saved. */
+    private function done(string $message): RedirectResponse
+    {
+        return back()->with('toast', ['type' => 'success', 'message' => $message]);
     }
 }
