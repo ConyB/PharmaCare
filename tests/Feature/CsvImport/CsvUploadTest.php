@@ -5,7 +5,9 @@ use App\Services\CsvImport\CategoryCsvImport;
 use App\Services\CsvImport\CsvImportException;
 use App\Services\CsvImport\CsvImportService;
 use App\Services\CsvImport\CsvParser;
+use Illuminate\Contracts\Filesystem\Filesystem;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Facades\Storage;
 
 beforeEach(function () {
@@ -240,3 +242,44 @@ test('a public disk is refused as the import disk', function (string $disk, arra
     'a disk with public visibility' => ['cloud', ['filesystems.disks.cloud' => ['driver' => 'local', 'root' => '/tmp/x', 'visibility' => 'public']]],
     'a disk that does not exist' => ['nowhere', []],
 ]);
+
+test('a file the disk cannot write is reported, not recorded, and the earlier upload is kept', function (bool $throws) {
+    Exceptions::fake();
+    $real = Storage::disk('local');
+    uploadCategories($this, 'name
+First
+');
+    $first = session('csv_import.categories');
+
+    // The disk now fails to write: put() returns false (or throws, if the disk is set to throw).
+    $broken = Mockery::mock(Filesystem::class);
+    $broken->shouldReceive('files')->andReturn([]);
+    $throws ? $broken->shouldReceive('put')->once()->andThrow(new RuntimeException('disk is full')) : $broken->shouldReceive('put')->once()->andReturn(false);
+    $broken->shouldNotReceive('delete');
+    Storage::shouldReceive('disk')->with('local')->andReturn($broken);
+
+    uploadCategories($this, 'name
+Second
+')->assertRedirect(route('categories.index'));
+
+    expect(importError($this))->toBe('The file could not be uploaded. Please try again.')
+        ->and(session('csv_import.categories'))->toBe($first)
+        ->and($real->exists($first['path']))->toBeTrue();
+    Exceptions::assertReported(RuntimeException::class);
+})->with(['put returns false' => [false], 'put throws' => [true]]);
+
+test('a failed write on a first upload records nothing', function () {
+    Exceptions::fake();
+    $broken = Mockery::mock(Filesystem::class);
+    $broken->shouldReceive('files')->andReturn([]);
+    $broken->shouldReceive('put')->once()->andReturn(false);
+    Storage::shouldReceive('disk')->with('local')->andReturn($broken);
+
+    uploadCategories($this, 'name
+A
+');
+
+    expect(importError($this))->toBe('The file could not be uploaded. Please try again.')->and(session('csv_import.categories'))->toBeNull();
+    Exceptions::assertReported(RuntimeException::class);
+    Exceptions::assertReported(RuntimeException::class);
+});

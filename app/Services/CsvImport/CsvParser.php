@@ -40,15 +40,7 @@ class CsvParser
             throw new CsvImportException('The CSV file must be saved as CSV UTF-8.');
         }
 
-        $records = $this->records(str_starts_with($contents, "\xEF\xBB\xBF") ? substr($contents, 3) : $contents);
-
-        // Blank rows are dropped, but remembered by position so the row numbers match the spreadsheet.
-        $filled = [];
-        foreach ($records as $index => $cells) {
-            if (array_filter($cells, fn (string $cell): bool => Text::trim($cell) !== '') !== []) {
-                $filled[] = [$index + 1, $cells];
-            }
-        }
+        $filled = $this->filledRecords(str_starts_with($contents, "\xEF\xBB\xBF") ? substr($contents, 3) : $contents);
 
         if ($filled === []) {
             throw new CsvImportException('The CSV file is empty.');
@@ -89,19 +81,46 @@ class CsvParser
     }
 
     /**
-     * Splits the text into records of cells, blank ones included.
+     * Splits the text into records of cells and returns only the FILLED ones (a record with some text),
+     * each with its spreadsheet row number. Blank records are counted for the numbering but never kept:
+     * a 2 MB file of line breaks would otherwise hold two million records in memory. Reading stops as soon
+     * as there are more records than the header plus MAX_ROWS rows, because the file is refused anyway
+     * (so a malformed quote after that point is not looked for).
      *
-     * @return list<list<string>>
+     * @return list<array{0: int, 1: list<string>}>
      *
      * @throws CsvImportException
      */
-    private function records(string $text): array
+    private function filledRecords(string $text): array
     {
-        $records = [];
+        $filled = [];
+        $row = 0;
         $record = [];
         $field = '';
         $quoted = false;
         $afterQuote = false;
+
+        // Ends the current record. Returns true when the file already has too many rows to be accepted.
+        $endRecord = function () use (&$filled, &$row, &$record, &$field, &$afterQuote): bool {
+            $record[] = $field;
+            $row++;
+
+            if ($record !== ['']) {
+                foreach ($record as $cell) {
+                    if (Text::trim($cell) !== '') {
+                        $filled[] = [$row, $record];
+                        break;
+                    }
+                }
+            }
+
+            $record = [];
+            $field = '';
+            $afterQuote = false;
+
+            return count($filled) > self::MAX_ROWS + 1;
+        };
+
         $length = strlen($text);
 
         for ($i = 0; $i < $length; $i++) {
@@ -124,13 +143,11 @@ class CsvParser
                     $field = '';
                     $afterQuote = false;
                 } elseif ($char === "\n" || $char === "\r") {
-                    $record[] = $field;
-                    $records[] = $record;
-                    $record = [];
-                    $field = '';
-                    $afterQuote = false;
                     if ($char === "\r" && $next === "\n") {
                         $i++;
+                    }
+                    if ($endRecord()) {
+                        return $filled;
                     }
                 } elseif ($char !== ' ' && $char !== "\t") {
                     throw new CsvImportException('Invalid text after a quoted CSV value.');
@@ -146,12 +163,11 @@ class CsvParser
                 $record[] = $field;
                 $field = '';
             } elseif ($char === "\n" || $char === "\r") {
-                $record[] = $field;
-                $records[] = $record;
-                $record = [];
-                $field = '';
                 if ($char === "\r" && $next === "\n") {
                     $i++;
+                }
+                if ($endRecord()) {
+                    return $filled;
                 }
             } else {
                 $field .= $char;
@@ -163,10 +179,9 @@ class CsvParser
         }
 
         if ($field !== '' || $record !== [] || $afterQuote) {
-            $record[] = $field;
-            $records[] = $record;
+            $endRecord();
         }
 
-        return $records;
+        return $filled;
     }
 }

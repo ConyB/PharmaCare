@@ -129,3 +129,44 @@ test('exactly 2 MB is accepted and one byte more is rejected', function () {
     expect(parseCsv($base.str_repeat(' ', CsvParser::MAX_BYTES - strlen($base))))->toHaveCount(1)
         ->and(csvFileError($base.str_repeat(' ', CsvParser::MAX_BYTES - strlen($base) + 1)))->toBe('CSV file must be 2 MB or smaller.');
 });
+
+/** Peak memory, in MB, used while parsing this text. */
+function peakMegabytesParsing(string $contents): float
+{
+    memory_reset_peak_usage();
+    $before = memory_get_usage();
+    parseCsv($contents);
+
+    return (memory_get_peak_usage() - $before) / 1024 / 1024;
+}
+
+test('a file just under 2 MB of blank lines after the header is parsed with little memory', function (string $lineBreak) {
+    $header = "name\n";
+    $contents = $header.str_repeat($lineBreak, intdiv(CsvParser::MAX_BYTES - strlen($header) - 10, strlen($lineBreak)));
+
+    expect(strlen($contents))->toBeLessThan(CsvParser::MAX_BYTES)->toBeGreaterThan(CsvParser::MAX_BYTES - 20)
+        ->and(parseCsv($contents))->toBe([])
+        ->and(peakMegabytesParsing($contents))->toBeLessThan(32);
+})->with(['LF' => ["\n"], 'CRLF' => ["\r\n"], 'commas only' => [",\n"]]);
+
+test('blank lines before a data row are counted in its row number, with little memory', function (string $lineBreak) {
+    $header = "name\n";
+    $blanks = intdiv(CsvParser::MAX_BYTES - strlen($header) - 10, strlen($lineBreak));
+    $contents = $header.str_repeat($lineBreak, $blanks)."Late\n";
+    $rows = parseCsv($contents);
+
+    expect($rows)->toHaveCount(1)
+        // Row 1 is the header, rows 2 to $blanks + 1 are blank, so the data row is the next one.
+        ->and($rows[0]['number'])->toBe($blanks + 2)
+        ->and($rows[0]['cells']['name'])->toBe('Late')
+        ->and(peakMegabytesParsing($contents))->toBeLessThan(32);
+})->with(['LF' => ["\n"], 'CRLF' => ["\r\n"]]);
+
+test('reading stops once there are more rows than allowed, so the row limit is reported first', function () {
+    $rows = "name\n".implode("\n", array_map(fn (int $number): string => 'Row '.$number, range(1, 1001)))."\n";
+
+    expect(csvFileError($rows."\"never closed\n"))->toBe('CSV files may contain at most 1,000 data rows.');
+    // With exactly 1,000 rows the later quote is still found.
+    expect(csvFileError("name\n".implode("\n", array_map(fn (int $number): string => 'Row '.$number, range(1, 1000)))."\n\"never closed\n"))
+        ->toBe('A quoted CSV value is not closed.');
+});

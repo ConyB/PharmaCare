@@ -11,6 +11,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use LogicException;
+use RuntimeException;
 use Throwable;
 
 /**
@@ -74,11 +75,29 @@ class CsvImportService
         $this->parser->parse($contents, $module->columns());
 
         $this->purgeExpired($disk);
-        $this->discardRecordedUpload($module, $disk);
 
         $token = (string) Str::uuid();
         $path = config('csv_import.directory').'/'.now()->timestamp.'_'.$token.'.csv';
-        $disk->put($path, $contents);
+
+        // put() returns false when the disk could not write the file (and may throw, depending on the disk's
+        // `throw` setting). Either way nothing is recorded, and the earlier pending upload is left untouched.
+        try {
+            $saved = $disk->put($path, $contents);
+        } catch (Throwable $exception) {
+            report($exception);
+            $saved = null;
+        }
+
+        if ($saved !== true) {
+            if ($saved === false) {
+                report(new RuntimeException('The CSV import file could not be written to the import disk.'));
+            }
+
+            throw new CsvImportException('The file could not be uploaded. Please try again.');
+        }
+
+        // The replaced upload is deleted only now that the new file is safely stored.
+        $this->discardRecordedUpload($module, $disk);
 
         session()->put($this->sessionKey($module), [
             'token' => $token,
