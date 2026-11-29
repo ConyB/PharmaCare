@@ -10,7 +10,7 @@
 
 {{-- $categories: paginator. $total / $active / $inactive: whole-organization counts. $canManage: the Administrator.
      $import / $importState: the CSV import module and what its modal shows (Administrator only).
-     The Medicines column and Medicine Count show a dash until the Medicines module exists (L5). --}}
+     Each category carries medicines_count (every status) and its first few medicines for the Details preview. --}}
 @section('content')
   <section class="categories-page">
     <x-page-header title="Medicine Categories" subtitle="Organize medicines into manageable categories."
@@ -55,7 +55,9 @@
                   'name' => $category->name,
                   'description' => $category->description,
                   'status' => $category->status->value,
-                  'medicine_count' => null, // L5 fills this in
+                  'medicine_count' => $category->medicines_count,
+                  'medicines' => $category->medicines->pluck('name')->all(),
+                  'more' => max(0, $category->medicines_count - $previewLimit),
                   'created' => $category->created_at?->format('d M Y'),
                   'updated' => $category->updated_at?->format('d M Y'),
               ];
@@ -63,7 +65,7 @@
           <tr>
             <td><span class="category-name">{{ $category->name }}</span></td>
             <td><span class="category-description" title="{{ $category->description ?: 'No description' }}">{{ $category->description ?: '—' }}</span></td>
-            <td class="text-center"><span class="medicine-count">—</span></td>
+            <td class="text-center"><span class="medicine-count">{{ $category->medicines_count }}</span></td>
             <td><x-status-badge :status="$category->status" /></td>
             <td><span class="last-updated">{{ $category->updated_at?->format('d M Y') }}</span></td>
             <td class="table-actions">
@@ -119,9 +121,16 @@
                 <div class="category-view-item"><dt>{{ $label }}</dt><dd data-detail="{{ $key }}"></dd></div>
               @endforeach
             </dl>
+            <div class="category-medicine-preview">
+              <h3>Medicines in this category</h3>
+              <ul data-detail-list></ul>
+              <p class="small text-secondary mt-2 mb-0" data-detail-more hidden></p>
+              <p class="category-empty-notice mb-0" data-detail-empty hidden>No medicines are currently assigned to this category.</p>
+            </div>
           </div>
           <div class="modal-footer">
             <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Close</button>
+            <a class="btn btn-outline-primary" href="{{ route('medicines.index') }}"><i data-lucide="pill" aria-hidden="true"></i>View Medicines</a>
           </div>
         </div>
       </div>

@@ -10,6 +10,7 @@ use App\Services\CsvImport\CategoryCsvImport;
 use App\Services\CsvImport\CsvImportService;
 use App\Support\ListFilter;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -24,6 +25,9 @@ class CategoryController extends Controller
 {
     private const PER_PAGE = 5;
 
+    /** How many medicine names the Category Details preview lists (the rest is "+N more"). */
+    private const MEDICINE_PREVIEW = 4;
+
     public function index(Request $request, CsvImportService $csvImport, CategoryCsvImport $import): View|RedirectResponse
     {
         Gate::authorize('viewAny', MedicineCategory::class);
@@ -33,7 +37,16 @@ class CategoryController extends Controller
         $search = ListFilter::text('search');
         $status = ListFilter::status();
 
+        // The medicine count (every status) is one extra column of the same query. The preview takes only the first
+        // MEDICINE_PREVIEW names of each category on the page: Eloquent limits the eager load per category, so the
+        // page never loads a whole category and never runs a query per row.
         $categories = MedicineCategory::forOrganization($organizationId)
+            ->withCount(['medicines' => fn (Builder $medicines) => $medicines->where('organization_id', $organizationId)])
+            ->with(['medicines' => fn (HasMany $medicines) => $medicines
+                ->select(['id', 'organization_id', 'medicine_category_id', 'name'])
+                ->where('organization_id', $organizationId)
+                ->orderBy('name')->orderBy('id')
+                ->limit(self::MEDICINE_PREVIEW)])
             ->when($search !== '', function (Builder $query) use ($search) {
                 $like = ListFilter::like($search);
                 $query->where(fn (Builder $match) => $match->where('name', 'like', $like)->orWhere('description', 'like', $like));
@@ -64,6 +77,7 @@ class CategoryController extends Controller
             'inactive' => $inactive,
             // The Add and import buttons exist only for a user who may add categories.
             'canManage' => $user->can('create', MedicineCategory::class),
+            'previewLimit' => self::MEDICINE_PREVIEW,
             'import' => $import,
             'importState' => $user->can('create', MedicineCategory::class) ? $csvImport->pageState($import, $user) : null,
         ]);
