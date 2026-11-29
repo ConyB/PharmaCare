@@ -1,6 +1,7 @@
 <?php
 
 use App\Services\CsvImport\CategoryCsvImport;
+use App\Services\CsvImport\MedicineCsvImport;
 
 return [
 
@@ -20,6 +21,7 @@ return [
     // The modules that offer CSV import: slug => class (App\Services\CsvImport\CsvImportModule).
     'modules' => [
         'categories' => CategoryCsvImport::class,
+        'medicines' => MedicineCsvImport::class,
     ],
 
 ];

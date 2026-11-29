@@ -27,7 +27,7 @@ test('a pharmacist and a cashier get 403 on every import route: import follows t
 test('a module that is not registered is a 404', function () {
     signedInAdministrator();
 
-    foreach (['medicines', 'users', 'branches', 'stock'] as $slug) {
+    foreach (['users', 'branches', 'stock'] as $slug) {
         $this->get('/imports/'.$slug.'/template')->assertNotFound();
         $this->post('/imports/'.$slug, ['file' => csvUpload("name\nA\n")])->assertNotFound();
     }

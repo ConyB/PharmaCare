@@ -7,6 +7,8 @@ use App\Http\Requests\StoreMedicineRequest;
 use App\Http\Requests\UpdateMedicineRequest;
 use App\Models\Medicine;
 use App\Models\MedicineCategory;
+use App\Services\CsvImport\CsvImportService;
+use App\Services\CsvImport\MedicineCsvImport;
 use App\Services\MedicineService;
 use App\Support\ListFilter;
 use Illuminate\Database\Eloquent\Builder;
@@ -24,7 +26,7 @@ class MedicineController extends Controller
 {
     private const PER_PAGE = 5;
 
-    public function index(Request $request): View|RedirectResponse
+    public function index(Request $request, CsvImportService $csvImport, MedicineCsvImport $import): View|RedirectResponse
     {
         Gate::authorize('viewAny', Medicine::class);
 
@@ -69,8 +71,10 @@ class MedicineController extends Controller
             'categoryId' => $categoryId,
             'total' => $active + (int) ($counts[RecordStatus::Inactive->value] ?? 0),
             'active' => $active,
-            // The Add button and the Add-first empty state exist only for a user who may add medicines.
+            // The Add and import buttons and the Add-first empty state exist only for a user who may add medicines.
             'canManage' => $user->can('create', Medicine::class),
+            'import' => $import,
+            'importState' => $user->can('create', Medicine::class) ? $csvImport->pageState($import, $user) : null,
         ]);
     }
 

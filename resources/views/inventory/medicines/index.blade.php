@@ -6,7 +6,8 @@
 @endpush
 
 {{-- $medicines: paginator. $categories: the Active categories for the filter. $categoryId: the chosen one or null.
-     $total / $active: whole-organization counts. $canManage: may add medicines.
+     $total / $active: whole-organization counts. $canManage: may add medicines (and import them).
+     $import / $importState: the CSV import module and what its modal shows (only when $canManage).
      Stock does not exist until L10/L11: every stock figure below is a dash (never 0 or "Out of Stock"). L11 fills the
      Current Stock and Stock Status columns, enables the Stock Status filter and the Low / Out of Stock cards;
      L10 fills the batches on the details page; L15 fills the Expiring Batches card. --}}
@@ -18,6 +19,8 @@
     <x-page-header title="Medicines" subtitle="Manage the pharmacy medicine catalog, pricing and availability."
       :crumbs="[['label' => 'Inventory'], ['label' => 'Medicines']]">
       @if ($canManage)
+        <button type="button" class="btn btn-outline-primary" data-csv-open><i data-lucide="upload" aria-hidden="true"></i>Import CSV</button>
+        <a class="btn btn-outline-primary" href="{{ route('imports.template', $import->slug()) }}"><i data-lucide="download" aria-hidden="true"></i>Download Template</a>
         <a class="btn btn-primary" href="{{ route('medicines.create') }}"><i data-lucide="plus" aria-hidden="true"></i>Add Medicine</a>
       @endif
     </x-page-header>
@@ -101,4 +104,8 @@
       </x-table-card>
     @endif
   </section>
+
+  @if ($canManage)
+    <x-csv-import-modal :module="$import" :state="$importState" />
+  @endif
 @endsection
