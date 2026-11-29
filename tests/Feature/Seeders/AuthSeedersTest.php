@@ -2,6 +2,7 @@
 
 use App\Enums\RoleCode;
 use App\Models\Branch;
+use App\Models\Medicine;
 use App\Models\MedicineCategory;
 use App\Models\Organization;
 use App\Models\Role;
@@ -123,9 +124,9 @@ test('the seeded users can sign in', function () {
 test('nothing else is seeded', function () {
     $this->seed(DatabaseSeeder::class);
 
-    foreach (['medicines', 'medicine_batches', 'suppliers', 'customers', 'purchases', 'sales', 'prescriptions'] as $table) {
+    foreach (['medicine_batches', 'suppliers', 'customers', 'purchases', 'sales', 'prescriptions'] as $table) {
         expect(Schema::hasTable($table))->toBeFalse();
     }
-    // The categories table exists (L4) but no category is seeded.
-    expect(MedicineCategory::count())->toBe(0)->and(Branch::count())->toBe(1)->and(RoleCode::cases())->toHaveCount(3);
+    // The categories (L4) and medicines (L5) tables exist but nothing is seeded into them.
+    expect(MedicineCategory::count())->toBe(0)->and(Medicine::count())->toBe(0)->and(Branch::count())->toBe(1)->and(RoleCode::cases())->toHaveCount(3);
 });

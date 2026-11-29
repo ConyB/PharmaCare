@@ -9,10 +9,11 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 /**
  * A medicine category. `organization_id` and `status` are not fillable: the server sets them.
- * Categories are deactivated, never deleted (medicines will refer to them from L5).
+ * Categories are deactivated, never deleted (medicines refer to them; deactivating a category leaves its medicines unchanged).
  */
 #[Fillable(['name', 'description'])]
 class MedicineCategory extends Model
@@ -36,6 +37,16 @@ class MedicineCategory extends Model
     public function organization(): BelongsTo
     {
         return $this->belongsTo(Organization::class);
+    }
+
+    /**
+     * Every medicine of the category, whatever its status (counts and the Details preview use all of them).
+     *
+     * @return HasMany<Medicine, $this>
+     */
+    public function medicines(): HasMany
+    {
+        return $this->hasMany(Medicine::class);
     }
 
     /**
