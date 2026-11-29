@@ -6,6 +6,8 @@ use App\Enums\RecordStatus;
 use App\Http\Requests\StoreSupplierRequest;
 use App\Http\Requests\UpdateSupplierRequest;
 use App\Models\Supplier;
+use App\Services\CsvImport\CsvImportService;
+use App\Services\CsvImport\SupplierCsvImport;
 use App\Services\SupplierService;
 use App\Support\ListFilter;
 use Illuminate\Database\Eloquent\Builder;
@@ -22,7 +24,7 @@ class SupplierController extends Controller
 {
     private const PER_PAGE = 10;
 
-    public function index(Request $request): View|RedirectResponse
+    public function index(Request $request, CsvImportService $csvImport, SupplierCsvImport $import): View|RedirectResponse
     {
         Gate::authorize('viewAny', Supplier::class);
 
@@ -65,6 +67,8 @@ class SupplierController extends Controller
             'inactive' => $inactive,
             // The Add, Edit and status buttons exist only for a user who may change suppliers.
             'canManage' => $user->can('create', Supplier::class),
+            'import' => $import,
+            'importState' => $user->can('create', Supplier::class) ? $csvImport->pageState($import, $user) : null,
         ]);
     }
 

@@ -2,6 +2,7 @@
 
 use App\Services\CsvImport\CategoryCsvImport;
 use App\Services\CsvImport\MedicineCsvImport;
+use App\Services\CsvImport\SupplierCsvImport;
 
 return [
 
@@ -22,6 +23,7 @@ return [
     'modules' => [
         'categories' => CategoryCsvImport::class,
         'medicines' => MedicineCsvImport::class,
+        'suppliers' => SupplierCsvImport::class,
     ],
 
 ];

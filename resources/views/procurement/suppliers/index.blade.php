@@ -8,12 +8,15 @@
   <script src="{{ asset('assets/js/supplier-details.js') }}"></script>
 @endpush
 
-{{-- $suppliers: paginator. $total / $active / $inactive: whole-organization counts. $canManage: the Administrator. --}}
+{{-- $suppliers: paginator. $total / $active / $inactive: whole-organization counts. $canManage: the Administrator.
+     $import / $importState: the CSV import module and what its modal shows (Administrator only). --}}
 @section('content')
   <section class="suppliers-page">
     <x-page-header title="Suppliers" subtitle="Manage pharmacy suppliers and procurement contacts."
       :crumbs="[['label' => 'Procurement'], ['label' => 'Suppliers']]">
       @if ($canManage)
+        <button type="button" class="btn btn-outline-primary" data-csv-open><i data-lucide="upload" aria-hidden="true"></i>Import CSV</button>
+        <a class="btn btn-outline-primary" href="{{ route('imports.template', $import->slug()) }}"><i data-lucide="download" aria-hidden="true"></i>Download Template</a>
         <x-modal-button target="supplier-add" class="btn btn-primary"><i data-lucide="plus" aria-hidden="true"></i>Add Supplier</x-modal-button>
       @endif
     </x-page-header>
@@ -101,6 +104,8 @@
     <x-form-modal form="supplier-edit" title="Edit Supplier" method="PUT" update-route="suppliers.update" submit="Save Changes" size="lg">
       @include('procurement.suppliers._fields')
     </x-form-modal>
+
+    <x-csv-import-modal :module="$import" :state="$importState" />
   @endif
 
   @push('modals')

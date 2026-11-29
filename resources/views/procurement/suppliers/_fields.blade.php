@@ -7,5 +7,5 @@
   <div class="col-md-6"><x-form.input name="email" label="Email" maxlength="150" inputmode="email" /></div>
   <div class="col-12"><x-form.textarea name="address" label="Address" rows="2" /></div>
   <div class="col-12"><x-form.textarea name="notes" label="Notes" rows="2" /></div>
-  <div class="col-md-6"><x-form.select name="status" label="Status" :options="['Active' => 'Active', 'Inactive' => 'Inactive']" default="Active" /></div>
+  <div class="col-md-6 supplier-form-end"><x-form.select name="status" label="Status" :options="['Active' => 'Active', 'Inactive' => 'Inactive']" default="Active" /></div>
 </div>

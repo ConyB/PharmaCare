@@ -10,3 +10,6 @@
 .supplier-future-context { margin-top: 1.15rem; padding-top: 1rem; border-top: 1px solid var(--border-color); }.supplier-future-context h3 { margin: 0 0 .4rem; color: var(--text-primary); font-size: .9rem; font-weight: 700; }.supplier-future-context p { margin: 0; color: var(--text-secondary); font-size: .84rem; }
 .supplier-permission-card { max-width: 610px; margin: 10vh auto; }
 @media (max-width: 767.98px) { .suppliers-page-header { display: block; }.suppliers-page-header .btn { width: 100%; margin-top: 1rem; }.supplier-summary-grid { grid-template-columns: 1fr; gap: .75rem; }.supplier-summary-grid .stat-card { min-height: 96px; }.suppliers-table .app-table { min-width: 900px; } }
+
+/* L6: the Blade form fields add their own bottom margin (the frozen form used a row gap), so the last field of the Add / Edit modal drops it and the modal ends where the frozen one does. */
+.supplier-form-end > .mb-3 { margin-bottom: 0 !important; }
