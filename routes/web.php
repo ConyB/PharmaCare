@@ -8,6 +8,7 @@ use App\Http\Controllers\CategoryController;
 use App\Http\Controllers\ComponentPreviewController;
 use App\Http\Controllers\CsvImportController;
 use App\Http\Controllers\DashboardController;
+use App\Http\Controllers\MedicineController;
 use Illuminate\Support\Facades\Route;
 
 // Guests go to the sign-in page, signed-in users to their dashboard.
@@ -51,6 +52,27 @@ Route::middleware(['auth', 'active', 'no-store'])->group(function () {
         Route::put('/categories/{category}', 'update')->whereNumber('category')->name('categories.update');
         Route::patch('/categories/{category}/activate', 'activate')->whereNumber('category')->name('categories.activate');
         Route::patch('/categories/{category}/deactivate', 'deactivate')->whereNumber('category')->name('categories.deactivate');
+    });
+
+    // Medicines: full pages. Everyone may look; the Administrator and the Pharmacist add and edit; only the Administrator
+    // activates and deactivates. The role middleware answers 403 before the {medicine} lookup (bootstrap/app.php), the
+    // policy checks again. There is no delete route.
+    Route::controller(MedicineController::class)->group(function () {
+        Route::get('/medicines', 'index')->name('medicines.index');
+
+        Route::middleware('role:ADMIN,PHARMACIST')->group(function () {
+            Route::get('/medicines/create', 'create')->name('medicines.create');
+            Route::post('/medicines', 'store')->name('medicines.store');
+            Route::get('/medicines/{medicine}/edit', 'edit')->whereNumber('medicine')->name('medicines.edit');
+            Route::put('/medicines/{medicine}', 'update')->whereNumber('medicine')->name('medicines.update');
+        });
+
+        Route::get('/medicines/{medicine}', 'show')->whereNumber('medicine')->name('medicines.show');
+
+        Route::middleware('role:ADMIN')->group(function () {
+            Route::patch('/medicines/{medicine}/activate', 'activate')->whereNumber('medicine')->name('medicines.activate');
+            Route::patch('/medicines/{medicine}/deactivate', 'deactivate')->whereNumber('medicine')->name('medicines.deactivate');
+        });
     });
 
     // The shared CSV import for the modules listed in config/csv_import.php (never batches, stock, purchases,

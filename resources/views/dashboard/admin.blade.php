@@ -23,7 +23,7 @@
     <div>
       <x-dashboard.section title="Quick Actions">
         <x-dashboard.quick-actions :actions="[
-          ['label' => 'Add Medicine', 'description' => 'Update catalog', 'icon' => 'plus', 'page' => 'Medicines'],
+          ['label' => 'Add Medicine', 'description' => 'Update catalog', 'icon' => 'plus', 'page' => 'Medicines', 'route' => 'medicines.create'],
           ['label' => 'Add Supplier', 'description' => 'Manage suppliers', 'icon' => 'truck', 'page' => 'Suppliers'],
           ['label' => 'New Purchase', 'description' => 'Record procurement', 'icon' => 'clipboard-plus', 'page' => 'Purchases'],
           ['label' => 'Open POS', 'description' => 'Start a sale', 'icon' => 'monitor-smartphone', 'page' => 'Point of Sale', 'primary' => true],

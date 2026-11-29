@@ -8,13 +8,13 @@ test('the test run is connected to the pharmacare_test database on mysql', funct
         ->and(DB::selectOne('select database() as name')->name)->toBe('pharmacare_test');
 });
 
-test('the l1, l2 and l4 business and framework tables exist', function (string $table) {
+test('the l1, l2, l4 and l5 business and framework tables exist', function (string $table) {
     expect(Schema::hasTable($table))->toBeTrue();
-})->with(['organizations', 'branches', 'system_settings', 'roles', 'users', 'medicine_categories', 'sessions', 'cache', 'cache_locks']);
+})->with(['organizations', 'branches', 'system_settings', 'roles', 'users', 'medicine_categories', 'medicines', 'sessions', 'cache', 'cache_locks']);
 
 test('tables that belong to later phases or are not approved do not exist', function (string $table) {
     expect(Schema::hasTable($table))->toBeFalse();
-})->with(['password_reset_tokens', 'jobs', 'medicines', 'medicine_batches', 'suppliers', 'customers', 'purchases', 'sales', 'prescriptions']);
+})->with(['password_reset_tokens', 'jobs', 'medicine_batches', 'suppliers', 'customers', 'purchases', 'sales', 'prescriptions']);
 
 test('branches and system_settings use restrictive foreign keys to organizations', function (string $table) {
     $foreignKey = collect(Schema::getForeignKeys($table))->firstWhere('columns', ['organization_id']);
@@ -46,4 +46,34 @@ test('medicine_categories uses a restrictive foreign key, a status index and a n
 
 test('medicine_categories has exactly the approved columns', function () {
     expect(Schema::getColumnListing('medicine_categories'))->toBe(['id', 'organization_id', 'name', 'description', 'status', 'created_at', 'updated_at']);
+});
+
+test('medicines has exactly the approved columns, none for stock, batches, expiry or cost', function () {
+    expect(Schema::getColumnListing('medicines'))->toBe(['id', 'organization_id', 'medicine_category_id', 'name', 'generic_name', 'dosage_form', 'strength', 'unit', 'selling_price', 'reorder_level', 'description', 'status', 'created_at', 'updated_at']);
+});
+
+test('medicines uses restrictive foreign keys to organizations and medicine_categories', function (string $column, string $table) {
+    $foreignKey = collect(Schema::getForeignKeys('medicines'))->firstWhere('columns', [$column]);
+
+    expect($foreignKey['foreign_table'])->toBe($table)->and($foreignKey['on_delete'])->toBe('restrict');
+})->with([['organization_id', 'organizations'], ['medicine_category_id', 'medicine_categories']]);
+
+test('medicines has the indexes the design names and no unique index', function () {
+    $indexes = collect(Schema::getIndexes('medicines'));
+
+    foreach (['organization_id', 'medicine_category_id', 'name', 'generic_name', 'status'] as $column) {
+        expect($indexes->contains(fn (array $index) => $index['columns'][0] === $column))->toBeTrue("no index starts with {$column}");
+    }
+    // Duplicates are decided by validation under a lock, never by an index (the primary key is the only unique one).
+    expect($indexes->filter(fn (array $index) => $index['unique'] && ! $index['primary'])->count())->toBe(0);
+});
+
+test('selling_price is DECIMAL(15,2), reorder_level an unsigned integer and dosage form and strength are nullable', function () {
+    $columns = collect(Schema::getColumns('medicines'))->keyBy('name');
+
+    expect($columns['selling_price']['type'])->toBe('decimal(15,2)')
+        ->and($columns['reorder_level']['type'])->toContain('unsigned')
+        ->and($columns['dosage_form']['nullable'])->toBeTrue()
+        ->and($columns['strength']['nullable'])->toBeTrue()
+        ->and($columns['unit']['nullable'])->toBeFalse();
 });

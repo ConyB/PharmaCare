@@ -81,10 +81,10 @@ test('there are three different empty states', function () {
     $this->get(route('categories.index', ['status' => 'Inactive']))->assertSee('No categories match the selected filters.')->assertSee('Reset filters to restore the category list.');
 });
 
-test('the medicines column shows a dash until the medicines module exists', function () {
+test('the medicines column shows the number of medicines, zero for an empty category', function () {
     makeCategory($this, ['name' => 'Only']);
 
-    $this->get(route('categories.index'))->assertSee('<span class="medicine-count">—</span>', false);
+    $this->get(route('categories.index'))->assertSee('<span class="medicine-count">0</span>', false);
 });
 
 test('the pharmacist sees the list and details but no add, edit or status buttons', function () {

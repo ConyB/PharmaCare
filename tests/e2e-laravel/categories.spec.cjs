@@ -92,7 +92,7 @@ test.describe('Categories (Administrator)', () => {
 
     await showOnly(page, name);
     await expect(rowFor(page, name)).toContainText('Added by the browser test');
-    await expect(rowFor(page, name).locator('.medicine-count')).toHaveText('—');
+    await expect(rowFor(page, name).locator('.medicine-count')).toHaveText('0');
     await expect(rowFor(page, name).locator('.badge-status')).toHaveText('Active');
   });
 
@@ -127,7 +127,7 @@ test.describe('Categories (Administrator)', () => {
     await expect(addModal(page).locator('.invalid-feedback', { hasText: 'A category with this name already exists.' })).toBeVisible();
   });
 
-  test('Details shows the saved data and a dash for the medicine count', async ({ page }) => {
+  test('Details shows the saved data, a medicine count of 0 and the empty medicines notice', async ({ page }) => {
     const name = uniqueName('Details');
     await addCategory(page, { name, description: 'Shown in details' });
     await showOnly(page, name);
@@ -138,7 +138,10 @@ test.describe('Categories (Administrator)', () => {
     await expect(detailsModal(page).locator('[data-detail="name"]')).toHaveText(name);
     await expect(detailsModal(page).locator('[data-detail="description"]')).toHaveText('Shown in details');
     await expect(detailsModal(page).locator('[data-detail="status"]')).toHaveText('Active');
-    await expect(detailsModal(page).locator('[data-detail="medicine_count"]')).toHaveText('—');
+    await expect(detailsModal(page).locator('[data-detail="medicine_count"]')).toHaveText('0');
+    await expect(detailsModal(page).locator('[data-detail-empty]')).toBeVisible();
+    await expect(detailsModal(page).locator('[data-detail-list] li')).toHaveCount(0);
+    await expect(detailsModal(page).locator('a', { hasText: 'View Medicines' })).toHaveAttribute('href', /\/medicines$/);
     await expect(detailsModal(page).locator('[data-detail="created"]')).not.toHaveText('—');
   });
 

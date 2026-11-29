@@ -9,6 +9,21 @@
   const slot = key => modal.querySelector(`[data-detail="${key}"]`);
   const text = (key, value) => { slot(key).textContent = value || '—'; };
 
+  // The first few medicine names (set as text, never HTML), then "+N more", or the empty notice.
+  function fillMedicines(category) {
+    const list = modal.querySelector('[data-detail-list]');
+    const more = modal.querySelector('[data-detail-more]');
+    const empty = modal.querySelector('[data-detail-empty]');
+    list.replaceChildren(...category.medicines.map(name => {
+      const item = document.createElement('li');
+      item.textContent = name;
+      return item;
+    }));
+    more.hidden = category.more < 1;
+    more.textContent = `+${category.more} more medicine${category.more === 1 ? '' : 's'}`;
+    empty.hidden = category.medicine_count > 0;
+  }
+
   function fill(category) {
     text('name', category.name);
     text('description', category.description || 'No description');
@@ -16,8 +31,8 @@
     badge.className = `badge-status ${category.status === 'Active' ? 'success' : 'neutral'}`;
     badge.textContent = category.status;
     slot('status').replaceChildren(badge);
-    // The Medicines module (L5) supplies a real count; until then there is nothing to count.
-    text('medicine_count', category.medicine_count === null ? '' : String(category.medicine_count));
+    text('medicine_count', String(category.medicine_count));
+    fillMedicines(category);
     text('created', category.created);
     text('updated', category.updated);
   }

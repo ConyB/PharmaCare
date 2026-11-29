@@ -131,3 +131,17 @@ function csvUpload(string $content, string $name = 'categories.csv'): File
 {
     return UploadedFile::fake()->createWithContent($name, $content);
 }
+
+/**
+ * A user of the given role signed in to a fresh organization with its main branch.
+ *
+ * @return array{0: User, 1: Organization, 2: Branch}
+ */
+function signedInAs(string $role): array
+{
+    [$organization, $main] = organizationWithMainBranch();
+    $user = userWithRole($role, $organization, $main);
+    test()->actingAs($user);
+
+    return [$user, $organization, $main];
+}

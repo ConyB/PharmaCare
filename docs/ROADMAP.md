@@ -153,13 +153,13 @@ Categories CRUD, deactivate-not-delete where history exists, organization-scoped
 - [x] L4 complete.
 
 ### L5 — Medicines
-Catalog only. **No** batch number, expiry, stock or cost on `medicines`. A duplicate is the same name, strength and dosage form (case-insensitive) within the organization; validation only, no unique index. CSV import reuses the L4 mechanism.
-**Changes L5 must make to Categories** (L4 shows dashes because the `medicines` table does not exist yet; no invented numbers):
-- add `MedicineCategory::medicines()` and use `withCount('medicines')`;
-- the **Medicines** column and the **Medicine Count** in Category Details show the real count (the details JSON already carries `medicine_count`, now `null`);
-- restore the "Medicines in this category" preview in Category Details (first 4 names and "+N more") and the **View Medicines** button, which opens the Medicines list;
-- the Add and Edit Medicine category select lists **Active** categories only, and CSV `category_name` resolves to an Active category of the organization (never creating one);
-- add the Cashier's contextual category filter on Medicines (the Cashier still has no Categories page).
+Catalog only. **No** batch number, expiry, stock or cost on `medicines`. A duplicate is the same name, strength and dosage form (case and accents ignored) within the organization; validation only, no unique index (a lock inside the save keeps two requests from both succeeding, plan D12). CSV import reuses the L4 mechanism. No delete: a medicine is deactivated (D12).
+**Changes L5 made to Categories:** the Medicines column and the Medicine Count show the real count (every status), Category Details lists the first four medicine names with "+N more" and the empty notice, and View Medicines opens the Medicines list. The Add and Edit Medicine category select lists Active categories only (the current category stays selectable on edit), CSV `category_name` resolves to an Active category (never created), and the Cashier has the contextual category filter on Medicines.
+**Stock is not tracked until L10/L11, so L5 shows dashes (never 0 or "Out of Stock"). What later phases must change:**
+- **L10:** fill the "Batch / Expiry Context" table on Medicine Details (first 4 batches), "Number of Batches" and "Nearest Valid Expiry".
+- **L11:** fill the Current Stock and Stock Status columns, "Current Saleable Stock" and "Stock Status" on Medicine Details, the Low Stock and Out of Stock cards; enable the disabled Stock Status filter (`#medicineStockFilter`); turn the View Stock buttons (`data-unavailable="Current Stock"`) into links to `/stock`.
+- **L12:** the POS must refuse an Inactive medicine.
+- **L15:** fill the Expiring Batches card.
 **Done when:** CRUD plus search and filters work; price changes never touch history; tests pass.
 - [ ] L5 complete
 
@@ -188,6 +188,7 @@ Administrator-only. Branch assignment, role assignment, deactivation, password h
 - Receiving creates `medicine_batches` and `PURCHASE_RECEIPT` stock movements **atomically**
 - Duplicate receiving is blocked; branch comes from the purchase
 - Batch details appear contextually (medicine details, stock, purchases, expiry alerts), not as a sidebar item
+- Fill the placeholders L5 left on Medicine Details (the batch table, Number of Batches, Nearest Valid Expiry); see the L5 entry
 
 **Done when:** received purchase ⇒ batches + movements; second receive attempt fails; tests pass.
 - [ ] L10 complete
@@ -195,6 +196,7 @@ Administrator-only. Branch assignment, role assignment, deactivation, password h
 ### L11 — Stock Movements and Current Stock
 **Decide before starting:** where stock adjustments and write-offs live (page or modal, and which roles). No screen or phase exists for them yet.
 - Current stock derived from valid batches per branch (never a free-edit field)
+- Fill the placeholders L5 left on Medicines: Current Stock and Stock Status columns, the Low Stock and Out of Stock cards, enable the Stock Status filter, link View Stock to `/stock`, and the stock summary on Medicine Details; see the L5 entry
 - Movement ledger view (role-restricted; Cashier has no standalone page)
 - Stock adjustments: `ADJUSTMENT_IN` / `ADJUSTMENT_OUT`, Opening Stock reason, and `EXPIRED` / `DAMAGED` write-offs that reduce the batch balance in the same transaction
 - Expiry and depleted state are derived; no stored batch status
@@ -204,6 +206,7 @@ Administrator-only. Branch assignment, role assignment, deactivation, password h
 
 ### L12 — POS, Sales and FEFO
 **Decide before starting:** whether to build sale and draft purchase cancellation. No screen or phase exists for them yet.
+The POS must refuse an Inactive medicine (L5 deactivation says it is "no longer available for new sales").
 Dedicated services: `FefoAllocationService`, `SaleCheckoutService`. Checkout flow:
 validate cart, branch, medicine status and stock → FEFO allocation → lock batch rows → create sale, sale items, `sale_item_batches` → decrement batches → create `SALE` movements → create receipt → commit.
 Use `DB::transaction()`, `lockForUpdate()` and re-check quantity. The `expiry_date >= today` filter sits **inside the locked query**.
@@ -222,7 +225,7 @@ Creating a prescription never reduces stock. Dispensing goes through the same sa
 - [ ] L14 complete
 
 ### L15 — Alerts
-Branch-aware, read-only views derived from stock and expiry. No alert tables.
+Branch-aware, read-only views derived from stock and expiry. No alert tables. Fill the Expiring Batches card on Medicines (a dash since L5).
 - [ ] L15 complete
 
 ### L16 — Dashboard

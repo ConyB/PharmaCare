@@ -15,7 +15,7 @@ beforeEach(function () {
     Route::middleware('web')->group(function () {
         Route::get('/_test/categories', fn () => sidebarItemFor('categories.index'))->name('categories.index');
         Route::get('/_test/categories/{id}', fn () => sidebarItemFor('categories.index'))->name('categories.show');
-        Route::get('/_test/medicines', fn () => sidebarItemFor('categories.index'))->name('medicines.index');
+        Route::get('/_test/stock', fn () => sidebarItemFor('categories.index'))->name('stock.index');
         Route::get('/_test/dashboard/nested', fn () => app(DashboardController::class)->show(request()))
             ->middleware(['auth', 'active'])->name('dashboard.nested');
     });
@@ -28,7 +28,7 @@ test('a module item is active on its own page and on its nested pages', function
 });
 
 test('a module item is not active on another module', function () {
-    $this->get('/_test/medicines')
+    $this->get('/_test/stock')
         ->assertSee('nav-link-item', false)
         ->assertDontSee('nav-link-item active', false);
 });
@@ -45,7 +45,7 @@ test('active matching uses the module prefix of the route name', function () {
     $this->get('/_test/categories/5');
 
     expect(Navigation::isActive('categories.index'))->toBeTrue()
-        ->and(Navigation::isActive('medicines.index'))->toBeFalse();
+        ->and(Navigation::isActive('stock.index'))->toBeFalse();
 });
 
 test('only an index route widens to its module; sibling pages are not highlighted together', function () {

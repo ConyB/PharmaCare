@@ -338,15 +338,15 @@ Manage the core medicine catalog.
 
 ## Role Visibility
 
-Administrator: Full  
-Pharmacist: Add/Edit/View  
+Administrator: Add / Edit / View / Activate-Deactivate (no delete)  
+Pharmacist: Add / Edit / View  
 Cashier: View
 
 ## Primary Action
 
 Administrator / Pharmacist:
 
-`+ Add Medicine`
+`+ Add Medicine` (with `Import CSV` and `Download Template`)
 
 Cashier:
 
@@ -358,26 +358,25 @@ Search by:
 
 - medicine name;
 - generic name;
-- code/reference if later used.
+- strength.
 
 ## Filters
 
-- Category
-- Status
-- Stock Status
+- Category (the organization's Active categories; this is the Cashier's only use of categories)
+- Medicine Status
+- Stock Status (shown disabled until stock is tracked, L11)
 - Reset Filters
 
-## Recommended Table Columns
+## Table Columns (as built, following the frozen screen)
 
-- Medicine
-- Generic Name
+- Medicine (name, with the generic name underneath)
 - Category
-- Dosage Form
-- Strength
+- Dosage / Strength
 - Unit
 - Selling Price
-- Stock Status
-- Status
+- Current Stock (a dash until L11)
+- Stock Status (a dash until L11)
+- Medicine Status
 - Actions
 
 ## Row Actions
@@ -386,22 +385,21 @@ Administrator:
 
 - View
 - Edit
+- Activate / Deactivate
 - View Stock
-- View Batches
-- Deactivate
-- Delete where safe
 
 Pharmacist:
 
 - View
 - Edit
 - View Stock
-- View Batches
 
 Cashier:
 
 - View
 - View Stock
+
+There is no Delete (plan D12): a medicine is retired by deactivation. Batches are reached from the details page (L10) and from stock, not from a row button.
 
 ---
 
@@ -449,50 +447,39 @@ because these belong to stock receiving / medicine batch context.
 
 Provide complete contextual information about a medicine.
 
-## Suggested Sections
+## Sections (as built, following the frozen screen)
 
-### Overview
+### Catalog Information
 
-- Medicine name
-- Generic name
 - Category
-- Dosage form
+- Dosage Form
 - Strength
 - Unit
-- Selling price
-- Reorder level
-- Status
+- Selling Price
+- Reorder Level
+- Medicine Status
+- Last Updated
+- Description
+
+### Batch / Expiry Context
+
+The first four batches of the active branch: Batch Number, Quantity Remaining, Expiry Date, Expiry Status. Until L10 the table says batch details are not available yet. There is no Purchase Cost column and no Recent Stock Movements list on this page (movements are on the Stock Movements page).
 
 ### Stock Summary
 
-- Total Available Quantity
+- Current Saleable Stock
 - Stock Status
-- Batch Count
-- Expiring Quantity
+- Number of Batches
+- Nearest Valid Expiry
 
-### Batch Table
-
-Columns:
-
-- Batch Number
-- Quantity Remaining
-- Purchase Cost
-- Expiry Date
-- Expiry Status
-
-### Recent Stock Movements
-
-- Reference
-- Movement Type
-- Quantity
-- Date
-- User
+All four show a dash until stock is tracked (L10/L11).
 
 ## Actions
 
-- Edit Medicine
-- View Full Stock History
-- View Expiry Information
+- Back to Medicines
+- Edit Medicine (Administrator, Pharmacist)
+- Activate / Deactivate (Administrator)
+- View Stock (says the page is not available until L11)
 
 ---
 
@@ -526,7 +513,7 @@ Organize medicines into manageable business categories.
 
 Administrator: Full  
 Pharmacist: View  
-Cashier: No access (no standalone Categories page; a category filter on Medicines is contextual and belongs to L5). Corrected in L4 to follow `ROLE_PERMISSION_MATRIX.md` section 8, which ranks higher.
+Cashier: No access (no standalone Categories page; a category filter on Medicines is contextual and was built in L5). Corrected in L4 to follow `ROLE_PERMISSION_MATRIX.md` section 8, which ranks higher.
 
 ## Primary Action
 

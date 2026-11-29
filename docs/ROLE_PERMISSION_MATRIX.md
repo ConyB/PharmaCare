@@ -403,7 +403,7 @@ Allowed:
 - View related batches
 - View stock
 - View related movement history
-- Delete where the medicine has no restricted dependent records
+- Deactivate instead of delete (there is no medicine delete; plan D12)
 
 Administrator should not directly overwrite current stock quantities through the Medicine Edit form.
 
@@ -424,7 +424,7 @@ Allowed:
 
 Not normally allowed:
 
-- Delete medicines with operational history
+- Delete medicines (nobody can: there is no medicine delete, plan D12)
 - Manage system-wide settings
 
 The Pharmacist may update medicine descriptive information such as:
@@ -1630,7 +1630,7 @@ This distinction should later be reflected in Laravel queries and policies.
 | Module | Admin | Pharmacist | Cashier |
 |---|---|---|---|
 | Categories | CRUD | R | R |
-| Medicines | CRUD* | CRU | R |
+| Medicines | CRU + Activate/Deactivate (no delete) | CRU | R |
 | Batches | R / Controlled U | R | Limited R |
 | Stock | R / Adjust | R | R |
 | Stock Movements | CR | R | Limited R |
