@@ -4,8 +4,8 @@ const { test, expect } = require('playwright/test');
 // Set E2E_ADMIN_PASSWORD, E2E_PHARMACIST_PASSWORD and E2E_CASHIER_PASSWORD (same values as the
 // local SEED_* keys). Without them these tests are skipped.
 const roles = [
-  { name: 'Administrator', identity: process.env.E2E_ADMIN_IDENTITY || 'admin@jocina.test', password: process.env.E2E_ADMIN_PASSWORD, present: ['Users', 'System Settings', 'Branches', 'Reports'], absent: [], switcher: true },
-  { name: 'Pharmacist', identity: process.env.E2E_PHARMACIST_IDENTITY || 'pharmacist@jocina.test', password: process.env.E2E_PHARMACIST_PASSWORD, present: ['Reports', 'Prescriptions', 'Categories'], absent: ['Users', 'System Settings', 'Branches'], switcher: false },
+  { name: 'Administrator', identity: process.env.E2E_ADMIN_IDENTITY || 'admin@jocina.test', password: process.env.E2E_ADMIN_PASSWORD, present: ['Users', 'System Settings', 'Branches', 'Reports', 'Suppliers'], absent: [], switcher: true },
+  { name: 'Pharmacist', identity: process.env.E2E_PHARMACIST_IDENTITY || 'pharmacist@jocina.test', password: process.env.E2E_PHARMACIST_PASSWORD, present: ['Reports', 'Prescriptions', 'Categories', 'Suppliers'], absent: ['Users', 'System Settings', 'Branches'], switcher: false },
   { name: 'Cashier', identity: process.env.E2E_CASHIER_IDENTITY || 'cashier@jocina.test', password: process.env.E2E_CASHIER_PASSWORD, present: ['Point of Sale', 'Receipts', 'Customers'], absent: ['Reports', 'Prescriptions', 'Categories', 'Stock Movements', 'Suppliers', 'Purchases', 'Users', 'System Settings'], switcher: false }
 ];
 

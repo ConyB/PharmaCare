@@ -437,8 +437,8 @@ The included supplier workflow also supports CSV bulk import with a downloadable
 - create supplier;
 - view supplier;
 - edit supplier;
-- activate/deactivate supplier;
-- supplier purchase history access where appropriate.
+- activate/deactivate supplier (there is no delete: a supplier is retired by deactivation, plan D13);
+- supplier purchase history access where appropriate (a notice in the Details modal until purchases exist in L9).
 
 ## Typical Fields
 

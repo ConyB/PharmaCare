@@ -640,8 +640,9 @@ Allowed:
 - Activate / Deactivate
 - Search
 - Filter
-- View purchase history
-- Delete where safe
+- View purchase history (a notice only until L9)
+
+There is no Delete (plan D13): a supplier is retired by deactivation.
 
 ---
 
@@ -1634,7 +1635,7 @@ This distinction should later be reflected in Laravel queries and policies.
 | Batches | R / Controlled U | R | Limited R |
 | Stock | R / Adjust | R | R |
 | Stock Movements | CR | R | Limited R |
-| Suppliers | CRUD* | R | None |
+| Suppliers | CRU + Activate/Deactivate (no delete) | R | None |
 | Purchases | CRUD / Process | R / Process | None |
 | Customers | CRUD* | CRU | CRU |
 | Prescriptions | CRUD* | CRUD* | Limited R |

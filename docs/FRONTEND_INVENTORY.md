@@ -65,7 +65,7 @@ Hash route ids are internal (`activeId`) and are not the same as the INFORMATION
 | Stock details (per medicine) | `#stock-details/{medicineId}` | `stock.js` (`details`) | page | `/stock/{medicineId}` | `inventory/stock/show.blade.php` |
 | Batch details | `#batch-details/{batchId}` | `batch-details.js` | **modal** over stock details | — (batch is contextual per IA §3) | modal partial included by stock, movements, alerts, purchases, sale views |
 | Stock Movements | `#movements` | `stock-movements.js` | page + detail **modal** | `/stock-movements` | `inventory/stock-movements/index.blade.php` (+ modal partial) |
-| Suppliers | `#suppliers` | `suppliers.js` | page + **modal** forms (add/edit/view) | `/suppliers` (and `/suppliers/{id}` as a page in IA) | `procurement/suppliers/index.blade.php` |
+| Suppliers | `#suppliers` | `suppliers.js` | page + **modal** forms (add/edit/view) | `/suppliers` (Details, Add and Edit are modals on the list; there is no `/suppliers/{id}` page) | `procurement/suppliers/index.blade.php` (+ `_fields.blade.php`; built in L6; `supplier-details.js` fills the Details modal) |
 | Purchases list | `#purchases` | `purchases.js` (`index`) | page | `/purchases` | `procurement/purchases/index.blade.php` |
 | New / Edit Draft Purchase | `#purchase-create`, `#purchase-edit/{id}` | `purchases.js` (`form`) | full page form | `/purchases/create` (edit: —) | `procurement/purchases/create.blade.php`, `edit.blade.php` |
 | Purchase details | `#purchase-details/{id}` | `purchases.js` (`details`) | page + batches **modal** | `/purchases/{id}` | `procurement/purchases/show.blade.php` |
@@ -430,12 +430,14 @@ Each item is a question. I did not guess an answer.
 13. **Length differences between JS and DB.** Branch email `maxlength` is 180 in the form but the column is VARCHAR(150). Branch code is limited to 20 in the form but VARCHAR(50) in the DB. Which limit is authoritative?
     **Answered:** email max 150, code max 20 (upper case, unique within the organization). Column sizes are unchanged; the Form Request is stricter (Integration Plan, Phase L3B).
 14. **Phone format.** Two different phone patterns are used: `/^[+\d][\d\s-]{5,29}$/` (branches, suppliers) and "digits, +, parentheses, hyphens, spaces with at least 7 digits" (customers, users, profile, settings). Is one pattern intended for all?
+    **Answered for Suppliers (L6):** the frozen Phone A and E1 patterns are used as they are, written so PHP matches exactly what JavaScript did (`[0-9]` and not `\d`, which accepts non-ASCII digits under `/u`; JavaScript's whitespace listed out; `\z` and not `$`). Branches keep their own L3B rules; Customers, Users, Profile and Settings (Phone B) are still open for L7, L8, L18 and L19.
 15. **Uniqueness scope.** The JS checks category name, supplier name, branch code, user email and username against the whole in-memory list. The DB design says category names and branch codes are unique "within an organization", while `users.email` and `users.username` are marked UNIQUE without an organization qualifier. Should user email and username uniqueness be global and the others per organization?
 16. **Medicine and customer inactive links.** Prescription and purchase forms keep an inactive customer, supplier or medicine as the "current" option while editing. Should the Laravel forms keep this behaviour?
 17. **Receipt content frozen or live.** The receipt takes pharmacy name, logo, header and footer from the current settings and medicine names from the current catalogue. AGENTS.md §59 says changing branding must not change a historical transaction's core identity. Should the receipt use frozen values or live settings for header, footer and logo?
 18. **Receipt page shell.** The prototype prints the receipt inside the app shell with CSS hiding. The plan §17 says receipt print layouts should remain separate. Is the receipt to be its own layout in Blade?
 19. **Topbar branch switcher and POS draft.** On branch change the prototype clears the POS draft with a warning toast. Should Laravel preserve this?
 20. **Modals versus pages for Suppliers and Users detail.** IA lists `/suppliers/{id}`, `/users/create` and `/users/{id}` as pages; the prototype uses modals. AGENTS.md §58 allows modals for small supplier forms. Which form should the Laravel views take for these specific routes?
+    **Answered for Suppliers (L6):** Details, Add and Edit are modals on `/suppliers`, as the prototype and AGENTS.md §58 have them; the IA was corrected (plan D13). Users is still open for L8.
 21. **Customer create/edit routes.** IA defines only `/customers` and `/customers/{id}`; the prototype has separate create and edit pages. Which URLs?
 22. **Prescription edit route.** IA defines `/prescriptions/create` and `/prescriptions/{id}` but no edit URL; the prototype has an edit page.
 23. **Purchase edit route.** Same for `/purchases/{id}/edit`.
@@ -532,6 +534,8 @@ Toasts: "Category added successfully.", "Category updated successfully.", "The s
 | status | Active or Inactive | "Choose a valid status." |
 
 Toasts: "Supplier added successfully.", "Supplier updated successfully.", "The selected supplier is no longer available.", "Supplier deactivated successfully.", "Supplier activated successfully.".
+
+**In Laravel (L6):** the rules and messages above are `App\Support\SupplierFieldRules`, shared by the Add/Edit Form Requests, the lock re-check and the CSV import. The Status select is validated and saved on Add and on Edit. Phone and email over their limits show the format messages. "The selected supplier is no longer available." is not used: a missing or foreign id is a 404 page. No delete (plan D13).
 
 ### 10.6 Medicine (`medicines.js`, page form `#medicineForm`)
 

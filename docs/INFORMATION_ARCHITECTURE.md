@@ -748,29 +748,34 @@ Not visible to:
 
 ## Route Concept
 
-`/suppliers`
+`/suppliers` (`suppliers.index`). Built in L6 as one page: Details, Add and Edit are **modals on the list** (the frozen screen has no supplier page; plan D13).
 
 ## Purpose
 
-Manage supplier records and provide access to supplier purchase history.
+Manage supplier records and provide access to supplier purchase history (the Purchase History section of the Details modal shows only a notice until L9).
 
 ## Role Visibility
 
 Administrator: Full  
 Pharmacist: View  
-Cashier: No Access
+Cashier: No Access (403, no sidebar item)
 
 ## Primary Action
 
 Administrator:
 
-`+ Add Supplier`
+`+ Add Supplier`, `Import CSV` and `Download Template`
+
+## Summary Cards
+
+Total Suppliers, Active Suppliers, Inactive Suppliers (the whole organization, whatever the filters are).
 
 ## Search
 
 - Supplier Name
 - Contact Person
 - Phone
+- Email
 
 ## Filters
 
@@ -778,28 +783,29 @@ Administrator:
 
 ## Table Columns
 
-- Supplier
+- Supplier (name, with the address under it)
 - Contact Person
 - Phone
 - Email
-- Purchase Count
 - Status
+- Last Updated
 - Actions
+
+There is no Purchase Count column until purchases exist (L9). 10 suppliers per page, ordered by name.
 
 ## Actions
 
 Administrator:
 
-- View
-- Edit
-- Purchase History
-- Activate / Deactivate
-- Delete where safe
+- View (Details modal)
+- Edit (Edit modal, also reachable from Details)
+- Activate / Deactivate (confirmation dialog)
 
 Pharmacist:
 
-- View
-- Purchase History
+- View (Details modal)
+
+There is no delete: a supplier is retired by deactivation (plan D13).
 
 ---
 
@@ -807,33 +813,25 @@ Pharmacist:
 
 ## Route Concept
 
-`/suppliers/{id}`
+A modal on `/suppliers` (there is no `/suppliers/{id}` page).
 
 ## Sections
 
 ### Supplier Information
 
-- Name
+- Supplier Name
 - Contact Person
-- Phone
-- Email
+- Phone (a `tel:` link)
+- Email (a `mailto:` link)
 - Address
-- Status
 - Notes
-
-### Purchase Summary
-
-- Total Purchases
-- Recent Purchases
-- Last Purchase Date
-
-### Purchase History Table
-
-- Purchase Reference
-- Date
-- Amount
 - Status
-- Actions
+- Created Date
+- Last Updated
+
+### Purchase History
+
+Until L9 only the notice "Purchase records will appear here as procurement transactions are recorded." is shown. L9 and L10 add the purchase summary and history table (see `ROADMAP.md`).
 
 ---
 
@@ -2053,9 +2051,9 @@ Primary action:
 
 ## Suppliers
 
-“No suppliers found.”
+“No suppliers have been added yet.” (a filtered list says “No suppliers match your search.” or “No suppliers match the selected filters.”)
 
-Primary action:
+Primary action (Administrator only):
 
 `Add Supplier`
 
@@ -2167,8 +2165,8 @@ Medicine Details
 
 ## Supplier → Purchases
 
-Supplier Details  
-→ Purchase History
+Supplier Details (modal)  
+→ Purchase History (from L9; a notice until then)
 
 ## Purchase → Supplier
 
@@ -2550,7 +2548,6 @@ Suggested conceptual URLs:
 /stock-movements
 
 /suppliers
-/suppliers/{id}
 
 /purchases
 /purchases/create

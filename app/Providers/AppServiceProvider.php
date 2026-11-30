@@ -6,6 +6,7 @@ use App\Enums\RoleCode;
 use App\Models\Branch;
 use App\Models\Medicine;
 use App\Models\MedicineCategory;
+use App\Models\Supplier;
 use App\Models\User;
 use App\Services\CsvImport\CsvImportModule;
 use App\View\Composers\ShellComposer;
@@ -60,6 +61,11 @@ class AppServiceProvider extends ServiceProvider
         // Who may use a route is decided before this runs, by the role middleware (see bootstrap/app.php), so a role
         // without permission gets 403 whether or not the medicine exists.
         Route::bind('medicine', fn (string $value): Medicine => Medicine::forOrganization(request()->user()->organization_id)->findOrFail($value));
+
+        // {supplier} only finds a supplier of the signed-in user's own organization (another organization's is a 404).
+        // Who may use a route is decided before this runs, by the role middleware (see bootstrap/app.php), so a role
+        // without permission gets 403 whether or not the supplier exists.
+        Route::bind('supplier', fn (string $value): Supplier => Supplier::forOrganization(request()->user()->organization_id)->findOrFail($value));
 
         // {module} in /imports/{module} is one of the modules registered in config/csv_import.php; anything else is a 404.
         Route::bind('module', function (string $slug): CsvImportModule {

@@ -1160,6 +1160,8 @@ Supplier changes must not rewrite historical Purchase snapshots/relationships im
 
 Also add supplier CSV import, reusing the shared mechanism built in L4 (no second parser or preview). It is Administrator-only, like Add Supplier.
 
+Built in L6 as `Procurement → Suppliers` at `/suppliers`; see decision D13.
+
 ---
 
 # 36. PHASE L7 — Customers
@@ -3353,6 +3355,70 @@ Reason:     The catalog must stay free of duplicates without an index the design
 Affected:   L5, L6-L7 (middleware order, the lock pattern), L10-L12 and L15 (the stock placeholders), L16 (dashboard).
 Migration:  medicines (DATABASE_DESIGN.md section 14); no other table, no unique index.
 Frontend:   Medicines as the prototype (search is a GET form, D9); the category details preview; medicines.css fix.
+SaaS:       None. Every query is scoped to the user's organization; the lock is per organization.
+```
+
+**D13 — L6 Suppliers (approved)**
+
+```text
+Decision:   1. Suppliers at /suppliers (view procurement/suppliers/index.blade.php). Administrator: list, search, filter,
+               details, add, edit, activate/deactivate, CSV import, template. Pharmacist: list, search, filter and
+               details only. Cashier: 403 and no sidebar item (ROLE_PERMISSION_MATRIX.md section 13). Details, Add and
+               Edit are MODALS on the list (the frozen screen; plan section 35 and the IA listed a details page). The
+               Edit Supplier button in Details relays to the row's own Edit button (supplier-details.js). 10 per page,
+               ordered by name. The role middleware answers 403 before the {supplier} lookup (D12 item 4), and
+               {supplier} only finds the signed-in user's organization (another organization's is a 404).
+            2. NO DELETE route or button (the matrix and the IA said "Delete where safe"; the frozen screen has none):
+               a supplier is retired by deactivation, which keeps purchase history intact. The documents were reworded
+               for the supplier delete only.
+            3. One set of field rules (App\Support\SupplierFieldRules) is used by the Add/Edit Form Requests, the re-check
+               under the lock and the CSV import. The Status select is validated ("Choose a valid status.") and saved on
+               Add and on Edit, as for Categories; only the Administrator can write, so status needs no role check.
+               organization_id and status are not mass assignable; status is set explicitly (Supplier::addTo, SupplierService).
+               Name and contact person are trimmed and whitespace-collapsed (non-breaking spaces included); phone and
+               email are trimmed and kept as typed (capitals in an email are kept, unlike Branches, which lower-case);
+               address and notes use single "\n" line breaks; an empty optional value is saved as NULL.
+            4. Phone and email use the FROZEN JavaScript patterns, not Laravel's `email` rule, so the form and the CSV accept
+               what the prototype accepted. Phone: [+0-9][0-9, spaces, hyphen]{5,29}, 6 to 30 characters. [0-9] and not \d,
+               because with PHP's /u flag \d also matches Arabic-Indic and full-width digits, which the prototype refuses.
+               \s is not the same set in PHP and JavaScript, so JavaScript's whitespace is listed out, and \z replaces $
+               (which would allow a final newline). Email: [^\s@]+@[^\s@]+\.[^\s@]+, at most 150 characters. Laravel's
+               `email` rule differs for: a@b and user@localhost (it accepts, the pattern refuses); consecutive dots, a leading
+               or trailing dot in the local part, a@-b.c and a query tail such as a@b.c?x=1 (the pattern accepts, it refuses).
+               Branches use Laravel's `email` rule (L3B), so the two modules differ for those values. Messages for a phone
+               or email over its limit are the format messages, as in the prototype's CSV.
+            5. "The same name" is decided by the database collation (utf8mb4_unicode_ci), inactive suppliers included,
+               exactly as for categories and medicines: case and accents are ignored ("Café" = "Cafe"; the prototype's
+               toLocaleLowerCase kept accents apart). Search is also case and accent insensitive, and matches one column at
+               a time (name, contact person, phone, email; not address or notes), so a phrase that spans two columns does not
+               match (the prototype joined the columns).
+            6. No unique index, so SupplierService creates and updates inside a transaction whose FIRST statement is
+               SELECT ... FOR UPDATE on the organization row (the D12 pattern, repeated in SupplierService on purpose, not
+               shared with MedicineService), re-checks the duplicate, then saves. The CSV import takes the same lock at the
+               start of every row. A supplier write and a medicine write of one organization wait for each other; other
+               organizations do not. Proven with real processes on pharmacare_test (the second waited about 3 s for the
+               first and was then refused as a duplicate; another organization was not blocked). Activate and
+               deactivate are one conditional UPDATE, safe to repeat.
+            7. Supplier CSV import is one class (SupplierCsvImport) and one line in config/csv_import.php; no shared code
+               changed. Blank status means Active, any case is accepted, anything else is "Choose a valid status.".
+               Duplicates are found against saved suppliers and earlier rows because each valid row is created before the
+               next is checked. Measured on pharmacare_test with MySQL 8.4: a 1,000-row file takes about 2.9 s to preview
+               and 2.7 s to confirm (3 queries per row: lock, duplicate check, insert). No cache was added.
+            8. Details links: tel: is the phone with spaces (non-breaking ones included) and hyphens removed, the + kept,
+               nothing encoded; mailto: is the address percent-encoded with the @ kept, so a ? or # in it cannot add mail
+               headers. Both are built in supplier-details.js from the server's escaped data; text is set with textContent.
+            9. Purchase History shows only the prototype's notice until L9 (ROADMAP.md lists what L9/L10 add). The
+               administrator dashboard's Add Supplier shortcut links to the list (the prototype only navigated there).
+           10. Filters follow D9 (a GET form with a Search button), a known difference from the prototype's live search.
+               The last field of the modal form drops the shared margin (one rule in suppliers.css) so the modal is the
+               frozen height; measured against the prototype at 1366px and 390px, the field positions, widths and the
+               modal body height are identical. Dates show "Sep" where the prototype's Intl formatting shows "Sept".
+Reason:     The frozen screen, the role matrix and the later purchase phases must fit together, and the supplier list must
+            stay free of duplicates without an index the design does not have.
+Affected:   L6, L9-L10 (purchase history, supplier on batches), L16 (dashboard), INFORMATION_ARCHITECTURE.md sections 16, 17
+            and 54, ROLE_PERMISSION_MATRIX.md sections 13 and 36, MVP_SCOPE.md section 14, FRONTEND_INVENTORY.md, ROADMAP.md.
+Migration:  suppliers (DATABASE_DESIGN.md section 15); no other table, no unique index.
+Frontend:   Suppliers as the prototype (modals, two-column form, Details with Purchase History notice); supplier-details.js.
 SaaS:       None. Every query is scoped to the user's organization; the lock is per organization.
 ```
 

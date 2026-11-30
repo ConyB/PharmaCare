@@ -164,7 +164,11 @@ Catalog only. **No** batch number, expiry, stock or cost on `medicines`. A dupli
 - [x] L5 complete
 
 ### L6 — Suppliers
-Suppliers CRUD with status-based deactivation. CSV import reuses the L4 mechanism (Administrator only, like Add Supplier).
+Suppliers at `/suppliers`: list, search, filter, Details, Add, Edit (all modals on the list) and status-based deactivation. Administrator: everything, including CSV import and the template; Pharmacist: look only; Cashier: 403. **No delete** (a supplier is retired by deactivation, plan D13). CSV import reuses the L4 mechanism with one class and one config line. A duplicate is the same name (case and accents ignored, inactive included), checked under a lock on the organization row (D13).
+**Purchase history does not exist until purchases do.** The Details modal shows only the prototype's notice. What later phases must change:
+- **L9:** replace the notice in the Supplier Details modal (`procurement/suppliers/index.blade.php`, `.supplier-future-context`) with the purchase summary (Total Purchases, Last Purchase Date) and the history table (reference, date, amount, status), and add a Purchase Count figure only if you want one in the list (the frozen list has none). The purchase form lists Active suppliers plus the purchase's current supplier when editing. Purchases refer to a supplier with a restrictive foreign key; a supplier with history is deactivated, never deleted.
+- **L10:** `medicine_batches.supplier_id` (copied from the purchase) feeds the Supplier line of the batch details; nothing changes on the Suppliers page.
+- **L16:** the Add Supplier dashboard shortcut already links to the list.
 - [ ] L6 complete
 
 ### L7 — Customers
