@@ -3573,6 +3573,11 @@ Decision:   1. Users & Staff at /users, Administrator only (role middleware, whi
                Details' "Last Updated" is not the last sign-in. This is the only change to sign-in.
            10. x-filter-bar got an optional :active prop (default behaviour unchanged for every other module); Users
                passes it so Reset Filters shows only while a filter really narrows the list (unknown values count as "all").
+           10b. Shared shell fix found while checking L8: every page is a new page load, so the sidebar always started
+               scrolled to the top and the active item (for example Users) was out of sight. shell.js now keeps the
+               sidebar's scroll position in sessionStorage (a number only, try/catch), then makes sure the active item is
+               in view with the prototype's 20px margin, instantly, and does nothing in the collapsed desktop sidebar. No
+               markup or look changed.
            11. Problems noticed and NOT fixed: (a) a null character in the password at /login returns a 500 for an unknown
                identity and the normal redirect for a known one (Hash::make throws only on the unknown path), which reveals
                which accounts exist (reproduced on pharmacare_test); for L21. (b) The array-identity 500 of D14 remains.
