@@ -185,3 +185,26 @@ function customerPayload(array $overrides = []): array
         ...$overrides,
     ];
 }
+
+/**
+ * A valid Add User form body, with the hidden marker the real modal posts. `branch_id` is the test's main branch when
+ * the test has set `$this->main`. The password is a throw-away test value.
+ *
+ * @param  array<string, mixed>  $overrides
+ * @return array<string, mixed>
+ */
+function userPayload(array $overrides = []): array
+{
+    return [
+        'name' => 'New Person',
+        'email' => 'new.person@example.test',
+        'phone' => '+256 700 000000',
+        'username' => 'newperson',
+        'role' => 'CASHIER',
+        'branch_id' => test()->main->id ?? null,
+        'status' => 'Active',
+        'password' => 'correct-horse-9',
+        '_modal' => 'user-add',
+        ...$overrides,
+    ];
+}

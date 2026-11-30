@@ -69,8 +69,9 @@ test('the administrator dashboard shortcut Manage Users is a link to the list', 
 });
 
 test('there is no create or details page and no csv import for users', function () {
-    signedInAs('admin');
+    [$admin] = signedInAs('admin');
 
     $this->get('/users/create')->assertNotFound();
+    $this->get('/users/'.$admin->id)->assertStatus(405);
     $this->get('/imports/users/template')->assertNotFound();
 });

@@ -72,6 +72,10 @@ class AppServiceProvider extends ServiceProvider
         // Who may use a route is decided before this runs, by the role middleware (see bootstrap/app.php).
         Route::bind('customer', fn (string $value): Customer => Customer::forOrganization(request()->user()->organization_id)->findOrFail($value));
 
+        // {user} only finds a user of the signed-in Administrator's own organization (another organization's is a 404).
+        // The role middleware runs before this (see bootstrap/app.php), so anyone else gets 403 whether or not the user exists.
+        Route::bind('user', fn (string $value): User => User::forOrganization(request()->user()->organization_id)->findOrFail($value));
+
         // {module} in /imports/{module} is one of the modules registered in config/csv_import.php; anything else is a 404.
         Route::bind('module', function (string $slug): CsvImportModule {
             $class = (config('csv_import.modules') ?? [])[$slug] ?? null;

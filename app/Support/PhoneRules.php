@@ -28,16 +28,17 @@ class PhoneRules
     public const MAX_LENGTH = 30;
 
     /**
+     * @param  string  $message  what the format check says; Customers use the default, Users say "Enter a valid phone number."
      * @return array<int, mixed>
      */
-    public static function rules(): array
+    public static function rules(string $message = self::MESSAGE): array
     {
         return [
             // `bail`: the first problem found is the one shown, as in the prototype.
             'bail', 'nullable', 'string',
-            function (string $attribute, mixed $value, \Closure $fail): void {
+            function (string $attribute, mixed $value, \Closure $fail) use ($message): void {
                 if (! is_string($value) || preg_match(self::PATTERN, $value) !== 1 || preg_match_all('/[0-9]/', $value) < self::MIN_DIGITS) {
-                    $fail(self::MESSAGE);
+                    $fail($message);
                 }
             },
             'max:'.self::MAX_LENGTH,
@@ -47,12 +48,12 @@ class PhoneRules
     /**
      * @return array<string, string>
      */
-    public static function messages(string $field = 'phone'): array
+    public static function messages(string $field = 'phone', string $message = self::MESSAGE, string $lengthMessage = self::LENGTH_MESSAGE): array
     {
         return [
             // Not text at all (for example an array sent by hand): the format message.
-            $field.'.string' => self::MESSAGE,
-            $field.'.max' => self::LENGTH_MESSAGE,
+            $field.'.string' => $message,
+            $field.'.max' => $lengthMessage,
         ];
     }
 }

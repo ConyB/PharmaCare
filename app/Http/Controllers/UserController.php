@@ -3,9 +3,13 @@
 namespace App\Http\Controllers;
 
 use App\Enums\RoleCode;
+use App\Exceptions\UserRuleViolation;
+use App\Http\Requests\StoreUserRequest;
+use App\Http\Requests\UpdateUserRequest;
 use App\Models\Branch;
 use App\Models\Role;
 use App\Models\User;
+use App\Services\UserService;
 use App\Support\ListFilter;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
@@ -72,7 +76,65 @@ class UserController extends Controller
             'selectedBranch' => $branch?->id ?? 'all',
             // The Reset Filters button shows only while a filter really narrows the list.
             'filtersActive' => $search !== '' || $role !== null || $branch !== null || $status !== null,
+            'failedUser' => $this->failedEditUser($organizationId),
         ]);
+    }
+
+    public function store(StoreUserRequest $request, UserService $service): RedirectResponse
+    {
+        try {
+            $service->create(
+                $request->user(), $request->userData(), $request->roleCode(), $request->branchId(), (string) $request->newPassword(), $request->status(),
+            );
+        } catch (UserRuleViolation $violation) {
+            return $this->refuseForm($request, $violation);
+        }
+
+        return $this->done('User added successfully.');
+    }
+
+    public function update(UpdateUserRequest $request, User $user, UserService $service): RedirectResponse
+    {
+        try {
+            $service->update($request->user(), $user, $request->userData(), $request->roleCode(), $request->branchId(), $request->newPassword());
+        } catch (UserRuleViolation $violation) {
+            return $this->refuseForm($request, $violation);
+        }
+
+        return $this->done('User updated successfully.');
+    }
+
+    /** Success: the toast is flashed only now, after the service has committed. */
+    private function done(string $message): RedirectResponse
+    {
+        return back()->with('toast', ['type' => 'success', 'message' => $message]);
+    }
+
+    /**
+     * A rule refused an Add / Edit form: go back to the same modal with what was typed (NEVER the password; a plain
+     * withInput() would flash it). A rule about a field shows under that field; a guard (last Administrator, own
+     * account) is a warning toast, as the frozen screen does (plan decision D10).
+     */
+    private function refuseForm(Request $request, UserRuleViolation $violation): RedirectResponse
+    {
+        $back = back()->withInput($request->except('password'));
+
+        return $violation->field !== null
+            ? $back->withErrors([$violation->field => $violation->getMessage()])
+            : $back->with('toast', ['type' => 'warning', 'message' => $violation->getMessage()]);
+    }
+
+    /**
+     * After a failed Edit the page reopens the edit modal; its display-only status must come from the saved record,
+     * not from what the browser sent back.
+     */
+    private function failedEditUser(int $organizationId): ?User
+    {
+        if (old('_modal') !== 'user-edit' || ! is_numeric(old('_record'))) {
+            return null;
+        }
+
+        return User::forOrganization($organizationId)->find((int) old('_record'));
     }
 
     /**

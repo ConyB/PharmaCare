@@ -111,6 +111,8 @@ Route::middleware(['auth', 'active', 'no-store'])->group(function () {
     // The role middleware answers 403 before the {user} lookup (bootstrap/app.php).
     Route::middleware('role:ADMIN')->controller(UserController::class)->group(function () {
         Route::get('/users', 'index')->name('users.index');
+        Route::post('/users', 'store')->name('users.store');
+        Route::put('/users/{user}', 'update')->whereNumber('user')->name('users.update');
     });
 
     // The shared CSV import for the modules listed in config/csv_import.php (never batches, stock, purchases,

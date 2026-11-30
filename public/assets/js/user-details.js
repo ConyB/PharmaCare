@@ -44,4 +44,13 @@
     const blocked = event.target.closest('[data-blocked-message]');
     if (blocked) ui.showToast('warning', blocked.dataset.blockedMessage);
   });
+
+  // Edit User: close Details, then press that row's own Edit button, so forms.js opens the edit modal as usual.
+  modal.querySelector('[data-user-detail-edit]').addEventListener('click', () => {
+    const id = modal.dataset.userId;
+    modal.addEventListener('hidden.bs.modal', () => {
+      document.querySelector(`[data-modal-open="user-edit"][data-record-id="${CSS.escape(id)}"]`)?.click();
+    }, { once: true });
+    bootstrap.Modal.getOrCreateInstance(modal).hide();
+  });
 })();

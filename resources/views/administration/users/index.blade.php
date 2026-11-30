@@ -6,14 +6,21 @@
 @endpush
 @push('scripts')
   <script src="{{ asset('assets/js/user-details.js') }}"></script>
+  <script src="{{ asset('assets/js/user-form.js') }}"></script>
 @endpush
 
 {{-- $users: paginator (with role and branch). $roles / $branches: the filter options. $selectedRole / $selectedBranch:
-     'all' or the chosen value. $filtersActive: whether a filter really narrows the list (decides Reset Filters). --}}
+     'all' or the chosen value. $filtersActive: whether a filter really narrows the list (decides Reset Filters).
+     $failedUser: the saved record of a failed Edit, so the reopened modal shows its real status. --}}
 @section('content')
+  @php
+    $roleOptions = $roles->mapWithKeys(fn ($role) => [$role->code->value => $role->name])->all();
+    $branchOptions = $branches->where('status', \App\Enums\RecordStatus::Active)->mapWithKeys(fn ($branch) => [$branch->id => $branch->name])->all();
+  @endphp
   <section class="users-page">
     <x-page-header class="users-header" title="Users & Staff" subtitle="Manage pharmacy staff accounts, roles and branch assignments."
       :crumbs="[['label' => 'Administration'], ['label' => 'Users & Staff']]">
+      <x-modal-button target="user-add" class="btn btn-primary" data-testid="user-add"><i data-lucide="user-plus" aria-hidden="true"></i>Add User</x-modal-button>
     </x-page-header>
 
     <x-filter-bar class="user-filters" :action="route('users.index')" placeholder="Search name, email or username" label="User filters"
@@ -78,6 +85,10 @@
             <span class="user-actions">
               <button class="btn btn-outline-primary" type="button" data-user-details="{{ json_encode($details, JSON_UNESCAPED_UNICODE) }}"
                 title="View {{ $user->name }}" aria-label="View {{ $user->name }}"><i data-lucide="eye" aria-hidden="true"></i></button>
+              {{-- Only an active branch is an option in the form, so a staff user on an inactive or missing branch starts on "Select active branch". --}}
+              <x-modal-button target="user-edit" :record="$user->id" :action="route('users.update', $user)"
+                :values="['name' => $user->name, 'email' => $user->email, 'phone' => $user->phone, 'username' => $user->username, 'role' => $user->role->code->value, 'branch_id' => array_key_exists((int) $user->branch_id, $branchOptions) ? $user->branch_id : null, 'status' => $user->status->value]"
+                class="btn btn-outline-primary" title="Edit {{ $user->name }}" aria-label="Edit {{ $user->name }}"><i data-lucide="pencil" aria-hidden="true"></i></x-modal-button>
             </span>
           </td>
         </tr>
@@ -90,6 +101,15 @@
       @endforelse
     </x-table-card>
   </section>
+
+  {{-- Add and Edit share the same fields. On Edit the Status box only displays; status changes through Activate / Deactivate. --}}
+  <x-form-modal form="user-add" title="Add User" :action="route('users.store')" submit="Add User" size="lg">
+    @include('administration.users._fields', ['formName' => 'user-add', 'mode' => 'add', 'failedUser' => null])
+  </x-form-modal>
+
+  <x-form-modal form="user-edit" title="Edit User" method="PUT" update-route="users.update" submit="Save Changes" size="lg">
+    @include('administration.users._fields', ['formName' => 'user-edit', 'mode' => 'edit', 'failedUser' => $failedUser])
+  </x-form-modal>
 
   @push('modals')
     <div class="modal fade" id="user-details" tabindex="-1" aria-labelledby="user-details-title" aria-hidden="true">
@@ -108,6 +128,7 @@
           </div>
           <div class="modal-footer">
             <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Close</button>
+            <button type="button" class="btn btn-outline-primary" data-user-detail-edit><i data-lucide="pencil" aria-hidden="true"></i>Edit User</button>
           </div>
         </div>
       </div>
