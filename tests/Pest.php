@@ -2,6 +2,7 @@
 
 use App\Models\Branch;
 use App\Models\Organization;
+use App\Models\Purchase;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Testing\File;
@@ -207,4 +208,14 @@ function userPayload(array $overrides = []): array
         '_modal' => 'user-add',
         ...$overrides,
     ];
+}
+
+/**
+ * A purchase in this organization and branch (its supplier and creator are made for the same organization).
+ *
+ * @param  array<string, mixed>  $attributes
+ */
+function makePurchase(Organization $organization, Branch $branch, array $attributes = []): Purchase
+{
+    return Purchase::factory()->create(['organization_id' => $organization->id, 'branch_id' => $branch->id, ...$attributes]);
 }

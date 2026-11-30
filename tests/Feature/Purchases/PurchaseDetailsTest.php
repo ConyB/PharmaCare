@@ -1,0 +1,82 @@
+<?php
+
+use App\Enums\PurchaseStatus;
+use App\Enums\RecordStatus;
+use App\Models\Purchase;
+use App\Models\Supplier;
+
+test('the details show the summary, the items, the supplier and the exact totals', function () {
+    [$admin, $organization, $branch] = signedInAs('admin');
+    $supplier = Supplier::factory()->create(['organization_id' => $organization->id, 'name' => 'Kampala Wholesale', 'contact_person' => 'Jane', 'phone' => '+256 700 000000']);
+    $purchase = Purchase::factory()->withItems([[3, '1500.50'], [1, '0.05']])->create([
+        'organization_id' => $organization->id, 'branch_id' => $branch->id, 'supplier_id' => $supplier->id, 'created_by' => $admin->id,
+        'purchase_reference' => 'PUR-2026-000001', 'supplier_invoice_number' => 'INV-77', 'purchase_date' => '2026-03-05',
+    ]);
+
+    $html = $this->get(route('purchases.show', $purchase))->assertOk()->getContent();
+
+    expect($html)->toContain('PUR-2026-000001')
+        ->toContain('Branch: Main Branch')
+        ->toContain('05 Mar 2026')
+        ->toContain('INV-77')
+        ->toContain($admin->name)
+        ->toContain('Not yet received')
+        ->toContain('Kampala Wholesale')
+        ->toContain('Jane · +256 700 000000')
+        ->toContain('UGX 1,500.50')
+        ->toContain('UGX 4,501.50')
+        ->toContain('UGX 0.05')
+        ->toContain('UGX 4,501.55');
+});
+
+test('receiving is not available yet: buttons say so, batches show a dash and no number is invented', function () {
+    [, $organization, $branch] = signedInAs('pharmacist');
+    $purchase = Purchase::factory()->withItems()->create(['organization_id' => $organization->id, 'branch_id' => $branch->id]);
+
+    $html = $this->get(route('purchases.show', $purchase))->getContent();
+
+    expect($html)->toContain('data-unavailable="Receive Stock"')
+        ->toContain('data-unavailable="Batch details"')
+        ->toContain('<td>—</td>')
+        ->not->toContain(' Batches</td>');
+});
+
+test('a received or cancelled purchase has no Receive Stock button', function (PurchaseStatus $status) {
+    [, $organization, $branch] = signedInAs('admin');
+    $purchase = makePurchase($organization, $branch, ['status' => $status]);
+
+    $this->get(route('purchases.show', $purchase))->assertOk()->assertDontSee('data-unavailable="Receive Stock"', false)->assertSee($status->value);
+})->with([PurchaseStatus::Received, PurchaseStatus::Cancelled]);
+
+test('the notes are escaped and keep their line breaks', function () {
+    [, $organization, $branch] = signedInAs('admin');
+    $purchase = makePurchase($organization, $branch, ['notes' => "Line one\nLine <b>two</b>"]);
+
+    $html = $this->get(route('purchases.show', $purchase))->getContent();
+
+    expect($html)->toContain('Line one<br />')->toContain('Line &lt;b&gt;two&lt;/b&gt;')->not->toContain('<b>two</b>');
+});
+
+test('a purchase without notes or invoice shows dashes', function () {
+    [, $organization, $branch] = signedInAs('admin');
+    $purchase = makePurchase($organization, $branch);
+
+    $html = $this->get(route('purchases.show', $purchase))->getContent();
+
+    expect($html)->toContain('<dt>Invoice Number</dt><dd>—</dd>')->toContain('<dt>Notes</dt><dd>—</dd>');
+});
+
+test('a received purchase shows who received it', function () {
+    [$admin, $organization, $branch] = signedInAs('admin');
+    $purchase = makePurchase($organization, $branch, ['status' => PurchaseStatus::Received, 'received_by' => $admin->id, 'received_at' => now()]);
+
+    $this->get(route('purchases.show', $purchase))->assertSee('<dt>Received By</dt><dd>'.e($admin->name).'</dd>', false);
+});
+
+test('the details page opens the purchase of a medicine that was deactivated later, unchanged', function () {
+    [, $organization, $branch] = signedInAs('admin');
+    $purchase = Purchase::factory()->withItems([[2, '1000.00']])->create(['organization_id' => $organization->id, 'branch_id' => $branch->id]);
+    $purchase->items->first()->medicine->forceFill(['status' => RecordStatus::Inactive, 'selling_price' => '99999.00'])->save();
+
+    $this->get(route('purchases.show', $purchase))->assertOk()->assertSee('UGX 1,000')->assertSee('UGX 2,000');
+});

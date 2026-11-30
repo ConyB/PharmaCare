@@ -16,7 +16,7 @@
       <x-dashboard.section title="Recent Sales" action="Sales History" action-label="View All Sales">
         <x-dashboard.empty title="No recent sales." text="Completed sales will appear here." />
       </x-dashboard.section>
-      <x-dashboard.section title="Recent Purchases" action="Purchases" action-label="View All Purchases">
+      <x-dashboard.section title="Recent Purchases" action="Purchases" route="purchases.index" action-label="View All Purchases">
         <x-dashboard.empty title="No recent purchases." text="New receiving activity will appear here." />
       </x-dashboard.section>
     </div>

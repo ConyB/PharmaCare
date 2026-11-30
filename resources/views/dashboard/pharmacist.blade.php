@@ -34,7 +34,7 @@
       <x-dashboard.section title="Low Stock" action="Low Stock" action-label="View Low Stock">
         <x-dashboard.empty title="No stock warnings." text="Stock levels are within their reorder targets." />
       </x-dashboard.section>
-      <x-dashboard.section title="Recent Receiving" action="Purchases" action-label="View Purchases">
+      <x-dashboard.section title="Recent Receiving" action="Purchases" route="purchases.index" action-label="View Purchases">
         <x-dashboard.empty title="No receiving activity." text="Received purchases will appear here." />
       </x-dashboard.section>
     </div>
