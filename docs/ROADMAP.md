@@ -184,7 +184,7 @@ Customers at `/customers` as **full pages** (list, Add, Edit, details), as the f
 - **L13 (Receipts):** the Receipt column of the Sales History table shows the receipt number as a link for a Completed sale and a dash otherwise.
 - **L14 (Prescriptions):** fill the **Prescription History** table (reference, date, prescriber, status) on the details page for the Administrator and the Pharmacist, with the prototype's empty text kept for none. **The Cashier never sees prescription history on this page** (the section is not rendered). `prescriptions.customer_id` refers to `customers` with a restrictive foreign key. The prescription and POS forms keep an inactive customer as the "current" option while editing (FRONTEND_INVENTORY.md question 16, decide then).
 - **L8, L18, L19:** reuse `App\Support\PhoneRules` for the Phone B check (Users, Profile, System Settings).
-- [ ] L7 complete
+- [x] L7 complete
 
 ### L8 — Users and Staff
 Administrator-only. Branch assignment, role assignment, deactivation, password handling. Protect the last active Administrator from deactivation or demotion. Reassigning a user never rewrites historical records.
