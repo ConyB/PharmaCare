@@ -7,6 +7,9 @@
 @php
     $own = $form === null || old('_modal') === $form;
     $value = $own ? old($name, $default) : $default;
+    // A hand-made request can flash an array as old input, and printing an array is a server error: show an empty field
+    // (the validation message is still shown).
+    $value = is_scalar($value) ? $value : '';
     $error = $own ? $errors->first($name) : '';
     $id = ($form ? $form.'-' : '').$name;
 @endphp
