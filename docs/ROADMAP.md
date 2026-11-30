@@ -169,7 +169,7 @@ Suppliers at `/suppliers`: list, search, filter, Details, Add, Edit (all modals 
 - **L9:** replace the notice in the Supplier Details modal (`procurement/suppliers/index.blade.php`, `.supplier-future-context`) with the purchase summary (Total Purchases, Last Purchase Date) and the history table (reference, date, amount, status), and add a Purchase Count figure only if you want one in the list (the frozen list has none). The purchase form lists Active suppliers plus the purchase's current supplier when editing. Purchases refer to a supplier with a restrictive foreign key; a supplier with history is deactivated, never deleted.
 - **L10:** `medicine_batches.supplier_id` (copied from the purchase) feeds the Supplier line of the batch details; nothing changes on the Suppliers page.
 - **L16:** the Add Supplier dashboard shortcut already links to the list.
-- [ ] L6 complete
+- [x] L6 complete
 
 ### L7 — Customers
 Customers CRUD. Walk-in sales use `customer_id = NULL`; never create a fake walk-in customer row. CSV import reuses the L4 mechanism; imported customers are Active.
