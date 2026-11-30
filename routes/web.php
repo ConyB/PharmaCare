@@ -11,6 +11,7 @@ use App\Http\Controllers\CustomerController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\MedicineController;
 use App\Http\Controllers\SupplierController;
+use App\Http\Controllers\UserController;
 use Illuminate\Support\Facades\Route;
 
 // Guests go to the sign-in page, signed-in users to their dashboard.
@@ -103,6 +104,17 @@ Route::middleware(['auth', 'active', 'no-store'])->group(function () {
             Route::patch('/customers/{customer}/activate', 'activate')->whereNumber('customer')->name('customers.activate');
             Route::patch('/customers/{customer}/deactivate', 'deactivate')->whereNumber('customer')->name('customers.deactivate');
         });
+    });
+
+    // Users & Staff. Administrator only (middleware here, policy in the controller). There is no delete, no create or
+    // details page and no CSV import: Details, Add and Edit are modals on the list, and status has its own two actions.
+    // The role middleware answers 403 before the {user} lookup (bootstrap/app.php).
+    Route::middleware('role:ADMIN')->controller(UserController::class)->group(function () {
+        Route::get('/users', 'index')->name('users.index');
+        Route::post('/users', 'store')->name('users.store');
+        Route::put('/users/{user}', 'update')->whereNumber('user')->name('users.update');
+        Route::patch('/users/{user}/activate', 'activate')->whereNumber('user')->name('users.activate');
+        Route::patch('/users/{user}/deactivate', 'deactivate')->whereNumber('user')->name('users.deactivate');
     });
 
     // The shared CSV import for the modules listed in config/csv_import.php (never batches, stock, purchases,

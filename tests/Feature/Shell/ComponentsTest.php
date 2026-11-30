@@ -58,6 +58,14 @@ test('the filter bar is a GET form whose reset button shows only while a filter 
         ->and($filtered)->toContain('<option value="Active" selected>');
 });
 
+test('the filter bar still counts an extra non-empty query value as active when the page gives no answer of its own', function () {
+    [$organization, $branch] = organizationWithMainBranch();
+    $this->actingAs(userWithRole('admin', $organization, $branch));
+
+    // Users passes :active, so this default is what every other module keeps.
+    expect($this->get(route('preview.components', ['extra' => 'all']))->getContent())->toContain('Reset Filters');
+});
+
 test('the filter bar escapes the search text', function () {
     [$organization, $branch] = organizationWithMainBranch();
 

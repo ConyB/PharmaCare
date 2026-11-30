@@ -188,6 +188,13 @@ Customers at `/customers` as **full pages** (list, Add, Edit, details), as the f
 
 ### L8 — Users and Staff
 Administrator-only. Branch assignment, role assignment, deactivation, password handling. Protect the last active Administrator from deactivation or demotion. Reassigning a user never rewrites historical records.
+
+**Built in L8 (plan D15):** `/users` with Details, Add and Edit as modals, activate/deactivate, search, Role, Branch and Status filters, 6 per page; `UserService` (locks: branches, then Administrators, then the target), `UserFieldRules`, `UserPolicy`; sessions and the remember token end on deactivation and on an Administrator's password reset. No delete, no CSV import, no migration.
+
+**What later phases must respect:**
+- **L9-L14 (purchases, batches, movements, sales, receipts, prescriptions):** every foreign key to `users` (`created_by`, `received_by`, `user_id`) is **restrictive**; a user is deactivated, never deleted. The branch of a purchase, batch, movement, sale, receipt or prescription comes from **the record**, never from the user's current branch, so reassigning or demoting a user rewrites nothing. A POS or receiving screen refuses an inactive user through the existing `EnsureUserIsActive`.
+- **L18 (Profile):** your own password is changed there, **with the current password** (the Users screen refuses it); reuse `PhoneRules`, `UserFieldRules::passwordError` (same password rules) and the same username and email rules; a user can never change their own role; on a password change consider ending the user's other sessions (D15 item 8 does it for an Administrator's reset only).
+- **L21 (hardening):** at `/login` a null character in the password returns a 500 for an unknown identity and the normal redirect for a known one (`Hash::make` throws only on the unknown path), which reveals which accounts exist; fix without changing the generic error. Also the known array-identity 500 (D14).
 - [ ] L8 complete
 
 ### L9 — Purchases

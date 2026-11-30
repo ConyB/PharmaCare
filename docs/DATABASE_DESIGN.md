@@ -503,6 +503,10 @@ Stores authenticated application users.
 - Users must not change their own role through profile editing.
 - Branch reassignment affects future scope only.
 - Historical transactions must remain unchanged.
+- `email` and `username` are unique across the whole table, not per organization; the column collation ignores case and accents.
+- An Administrator is saved with `branch_id` NULL; a Pharmacist or Cashier has one active branch (checked under a lock, plan D15).
+- Every foreign key from a later table to `users` is restrictive: a user is deactivated, never deleted.
+- `remember_token` is cycled when a user is deactivated or an Administrator resets their password.
 
 ---
 

@@ -861,7 +861,7 @@ Functions may include:
 - edit user;
 - assign approved role;
 - activate/deactivate user;
-- password reset workflow presentation where appropriate.
+- password reset by an Administrator typing a new password in Edit (no reset email; a user changes their own password from Profile).
 
 ## Supported Roles
 

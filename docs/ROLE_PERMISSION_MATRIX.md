@@ -1215,7 +1215,7 @@ Allowed:
 - Search
 - Filter by role
 - Filter by status
-- Initiate password reset workflow presentation
+- Reset another user's password by typing a new one in Edit (there is no reset email; your own password is changed from Profile)
 - View user details
 
 Administrator should not casually delete users with transaction history.

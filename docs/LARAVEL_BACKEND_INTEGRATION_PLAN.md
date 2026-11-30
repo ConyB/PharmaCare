@@ -3516,6 +3516,82 @@ Frontend:   Customers as the prototype (full pages, two-column form, details car
 SaaS:       None. Every query is scoped to the user's organization; customers are shared by all its branches.
 ```
 
+**D15 — L8 Users & Staff (approved)**
+
+```text
+Decision:   1. Users & Staff at /users, Administrator only (role middleware, which answers 403 before the {user} lookup,
+               plus UserPolicy). Routes: users.index (GET), users.store (POST), users.update (PUT /users/{user}),
+               users.activate and users.deactivate (PATCH). Details, Add and Edit are MODALS on the list (the frozen
+               screen); the IA's /users/create and /users/{id} pages, its Email and Last Login columns, "Reset Password
+               UI", "profile image" and "Delete only where safe" were corrected. NO delete, NO CSV import, no migration.
+               {user} finds only the Administrator's own organization (another organization's user is a 404). 6 per page.
+            2. One set of field rules (App\Support\UserFieldRules). Email lower-cased, frozen pattern, unique across the
+               WHOLE table (answers FRONTEND_INVENTORY question 15). Username optional, stored as typed, unique ignoring
+               case, ASCII letters, digits, dot, hyphen and underscore only (never "@", so it can never look like an
+               email at sign-in, and no look-alike letters). Phone B (PhoneRules, with the Users message "Enter a valid
+               phone number."; Customers are unchanged). role is posted as the role CODE, branch_id as a number;
+               organization_id, role_id, branch_id and status are set by the server.
+            3. PASSWORD. Hashed by the cast; never flashed (every redirect built by hand uses withInput(except password)),
+               never in a toast, URL, data attribute or JSON. It must be signable-in exactly as typed: at least 8
+               characters, at most 72 BYTES (bcrypt silently ignores the rest), not only spaces (LoginRequest's
+               `required` would refuse it), no null character (password_hash throws), valid UTF-8; spaces at either end are
+               kept (sign-in does not trim). Messages are in UserFieldRules::passwordError. The Add help text is "The user
+               signs in with this password. Share it with them privately." You cannot set YOUR OWN password here (the
+               server refuses it, the field is disabled on your own Edit): it is changed from Profile (L18), with the
+               current password, as plan section 24 requires.
+            4. STATUS. Add reads it (an editable Active/Inactive select, default Active, validated, saved); Edit shows it
+               disabled and never reads it, and saves only changed columns, so it cannot undo a deactivation made while
+               the form was open. A staff user added Inactive still needs an active branch. Activate and Deactivate are
+               separate and safe to repeat (an info toast when nothing changed).
+            5. ROLE AND BRANCH. An Administrator is organization-wide: branch_id is saved NULL (the first Edit of an
+               Administrator who has a stored branch clears it). A Pharmacist or Cashier needs one ACTIVE branch of the
+               organization. Activating staff with no active branch is refused. The Branch filter lists staff of that
+               branch only. Nobody can deactivate themselves or change their own role. At least one active Administrator
+               always remains.
+            6. LOCKS (UserService). Every add, edit, activate and deactivate runs in one transaction that locks, in this
+               order: (1) all the organization's branch rows by id (the same lock as BranchService, so a branch cannot be
+               deactivated while a user is assigned to it), (2) all its Administrator rows by id (the acting Administrator
+               is one of them, and the last-Administrator count is made on exactly these rows), (3) the target row. The
+               branch lock is the FIRST statement. The organization-row lock of Suppliers is deliberately NOT used: a
+               branch insert needs a shared lock on that row, which could close a circle with a user transaction. The
+               acting Administrator must still be an active Administrator of the organization under the lock (else 403).
+               The unique indexes decide a double submit (the field message, never a 500). Tests prove the lock order, the
+               stale-data cases and the guards; they cannot prove real parallel interleaving or the absence of deadlocks
+               (RefreshDatabase wraps each test in one transaction).
+            7. GUARDS. Edit: the last-Administrator guard first, then the own-account one ("You cannot deactivate or
+               change the role of your current account."), both warning toasts with the modal reopened with what was typed.
+               Deactivate: the own-account guard first ("You cannot deactivate your current account."), then the
+               last-Administrator one, which stays in the service. An inactive or missing branch is an inline field error.
+            8. SESSIONS (read in vendor SessionGuard, Laravel 13.30.1): a session stores only the user id and every request
+               reloads the user, so a role, branch or name change applies from the next request. No AuthenticateSession
+               middleware is registered, so a password change does not end other sessions, and a deactivated user who never
+               makes another request would keep a session that works again after reactivation. Therefore deactivating and
+               an Administrator's password reset delete that user's rows in the configured session table and connection
+               (database driver only) and cycle remember_token, in the same transaction. A role, branch or email change
+               ends nothing.
+            9. LoginController no longer moves updated_at when it saves last_login_at (User::withoutTimestamps), so
+               Details' "Last Updated" is not the last sign-in. This is the only change to sign-in.
+           10. x-filter-bar got an optional :active prop (default behaviour unchanged for every other module); Users
+               passes it so Reset Filters shows only while a filter really narrows the list (unknown values count as "all").
+           10b. Shared shell fix found while checking L8: every page is a new page load, so the sidebar always started
+               scrolled to the top and the active item (for example Users) was out of sight. shell.js now keeps the
+               sidebar's scroll position in sessionStorage (a number only, try/catch), then makes sure the active item is
+               in view with the prototype's 20px margin, instantly, and does nothing in the collapsed desktop sidebar. No
+               markup or look changed.
+           11. Problems noticed and NOT fixed: (a) a null character in the password at /login returns a 500 for an unknown
+               identity and the normal redirect for a known one (Hash::make throws only on the unknown path), which reveals
+               which accounts exist (reproduced on pharmacare_test); for L21. (b) The array-identity 500 of D14 remains.
+Reason:     The rules must hold when two requests arrive at once, a saved password must always be usable, and the frozen
+            screen's behaviour is kept where it is safe.
+Affected:   L8, L18 (own password, Phone B, Profile must not change role), L21 (sign-in timing and null-character leak),
+            L9-L14 (restrictive foreign keys to users; the branch of a record comes from the record, never the user's
+            current branch), INFORMATION_ARCHITECTURE.md sections 46-48, ROLE_PERMISSION_MATRIX.md section 26,
+            DATABASE_DESIGN.md section 12, MVP_SCOPE.md section 25, FRONTEND_INVENTORY.md, ROADMAP.md, CLAUDE.md, README.md.
+Migration:  None.
+Frontend:   Users as the prototype; Branch field follows the role; Details Edit button; a password show/hide button.
+SaaS:       None. Every query is scoped to the user's organization.
+```
+
 ---
 
 # 136. Recommended Git Strategy
