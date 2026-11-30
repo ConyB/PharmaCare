@@ -34,6 +34,14 @@ use Illuminate\Support\Facades\DB;
  */
 class UserService
 {
+    public const LAST_ADMINISTRATOR_MESSAGE = 'At least one active Administrator must remain.';
+
+    public const OWN_ACCOUNT_EDIT_MESSAGE = 'You cannot deactivate or change the role of your current account.';
+
+    public const OWN_ACCOUNT_DEACTIVATE_MESSAGE = 'You cannot deactivate your current account.';
+
+    public const ACTIVATE_NEEDS_BRANCH_MESSAGE = 'Assign an active branch before activating this user.';
+
     /**
      * @param  array{name: string, email: string, phone: ?string, username: ?string}  $values
      *
@@ -78,11 +86,11 @@ class UserService
 
                 // The prototype's order: the last Administrator first, then the own account.
                 if ($locked->isAdministrator() && $role !== RoleCode::Admin) {
-                    $this->ensureAnotherActiveAdministrator($admins, $locked, 'At least one active Administrator must remain.');
+                    $this->ensureAnotherActiveAdministrator($admins, $locked, self::LAST_ADMINISTRATOR_MESSAGE);
                 }
 
                 if ($locked->is($actor) && $role !== $locked->roleCode()) {
-                    throw new UserRuleViolation('You cannot deactivate or change the role of your current account.');
+                    throw new UserRuleViolation(self::OWN_ACCOUNT_EDIT_MESSAGE);
                 }
 
                 // A password is changed from Profile (L18); the frozen screen let anyone reset their own without the old one.
@@ -106,6 +114,75 @@ class UserService
         } catch (UniqueConstraintViolationException) {
             throw $this->duplicateViolation($values['email']);
         }
+    }
+
+    /**
+     * Activating is safe to repeat: an already active user is left alone (false). Staff come back only onto an
+     * ACTIVE branch (read from the rows locked above); an Administrator needs none.
+     *
+     * @return bool true when the status changed
+     *
+     * @throws UserRuleViolation
+     * @throws AuthorizationException when the acting Administrator may no longer act
+     */
+    public function activate(User $actor, User $target): bool
+    {
+        return DB::transaction(function () use ($actor, $target): bool {
+            ['branches' => $branches, 'target' => $locked] = $this->lockAndCheckActor($actor, $target->id);
+
+            if ($locked->isActive()) {
+                return false;
+            }
+
+            if (! $locked->isAdministrator()) {
+                $branch = $locked->branch_id === null ? null : $branches->firstWhere('id', $locked->branch_id);
+
+                if ($branch === null || $branch->status !== RecordStatus::Active) {
+                    throw new UserRuleViolation(self::ACTIVATE_NEEDS_BRANCH_MESSAGE);
+                }
+            }
+
+            $locked->status = RecordStatus::Active;
+            $locked->save();
+
+            return true;
+        });
+    }
+
+    /**
+     * Deactivating is safe to repeat. The own-account guard comes first, then the last-Administrator guard (which is
+     * kept here even though the first one normally stops the only request that could reach it). The user's stored
+     * sessions and remember-me token are ended in the same transaction, so reactivating later does not bring back an
+     * old session.
+     *
+     * @return bool true when the status changed
+     *
+     * @throws UserRuleViolation
+     * @throws AuthorizationException when the acting Administrator may no longer act
+     */
+    public function deactivate(User $actor, User $target): bool
+    {
+        return DB::transaction(function () use ($actor, $target): bool {
+            ['admins' => $admins, 'target' => $locked] = $this->lockAndCheckActor($actor, $target->id);
+
+            if (! $locked->isActive()) {
+                return false;
+            }
+
+            if ($locked->is($actor)) {
+                throw new UserRuleViolation(self::OWN_ACCOUNT_DEACTIVATE_MESSAGE);
+            }
+
+            if ($locked->isAdministrator()) {
+                $this->ensureAnotherActiveAdministrator($admins, $locked, self::LAST_ADMINISTRATOR_MESSAGE);
+            }
+
+            $locked->status = RecordStatus::Inactive;
+            $this->endSessions($locked);
+            $locked->save();
+
+            return true;
+        });
     }
 
     /**

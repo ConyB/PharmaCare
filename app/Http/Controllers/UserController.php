@@ -104,6 +104,37 @@ class UserController extends Controller
         return $this->done('User updated successfully.');
     }
 
+    public function deactivate(User $user, UserService $service): RedirectResponse
+    {
+        return $this->changeStatus($user, fn () => $service->deactivate(request()->user(), $user), 'User deactivated successfully.', 'This user is already inactive.');
+    }
+
+    public function activate(User $user, UserService $service): RedirectResponse
+    {
+        return $this->changeStatus($user, fn () => $service->activate(request()->user(), $user), 'User activated successfully.', 'This user is already active.');
+    }
+
+    /**
+     * A refusal by a business rule is a warning toast (the frozen screen does this; plan decision D10). Repeating a
+     * request is safe: the service answers false and nothing changes.
+     *
+     * @param  callable(): bool  $change
+     */
+    private function changeStatus(User $user, callable $change, string $success, string $already): RedirectResponse
+    {
+        Gate::authorize('changeStatus', $user);
+
+        try {
+            $changed = $change();
+        } catch (UserRuleViolation $violation) {
+            return back()->with('toast', ['type' => 'warning', 'message' => $violation->getMessage()]);
+        }
+
+        return $changed
+            ? $this->done($success)
+            : back()->with('toast', ['type' => 'info', 'message' => $already]);
+    }
+
     /** Success: the toast is flashed only now, after the service has committed. */
     private function done(string $message): RedirectResponse
     {

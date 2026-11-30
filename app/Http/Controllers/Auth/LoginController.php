@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Auth;
 
 use App\Http\Controllers\Controller;
 use App\Http\Requests\LoginRequest;
+use App\Models\User;
 use App\Support\ActiveBranch;
 use App\Support\Brand;
 use Illuminate\Http\RedirectResponse;
@@ -27,7 +28,8 @@ class LoginController extends Controller
         $request->session()->regenerate();
         $activeBranch->forget($request);
 
-        $user->forceFill(['last_login_at' => now()])->saveQuietly();
+        // Without timestamps: signing in is not an edit, and Users > Details shows `updated_at` as "Last Updated".
+        User::withoutTimestamps(fn () => $user->forceFill(['last_login_at' => now()])->saveQuietly());
 
         return redirect()->intended(route('dashboard'))->with('toast', [
             'type' => 'success',

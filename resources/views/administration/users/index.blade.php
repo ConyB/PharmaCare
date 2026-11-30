@@ -61,6 +61,12 @@
 
       @forelse ($users as $user)
         @php
+          $isActive = $user->status === \App\Enums\RecordStatus::Active;
+          $blockedMessage = match (true) {
+              $isActive && $user->is(auth()->user()) => 'You cannot deactivate your current account.',
+              ! $isActive && ! $user->isAdministrator() && ! array_key_exists((int) $user->branch_id, $branchOptions) => 'Assign an active branch before activating this user.',
+              default => null,
+          };
           $branchText = $user->isAdministrator() ? 'Organization-wide' : ($user->branch?->name ?? 'Assignment required');
           $details = [
               'id' => $user->id,
@@ -89,6 +95,19 @@
               <x-modal-button target="user-edit" :record="$user->id" :action="route('users.update', $user)"
                 :values="['name' => $user->name, 'email' => $user->email, 'phone' => $user->phone, 'username' => $user->username, 'role' => $user->role->code->value, 'branch_id' => array_key_exists((int) $user->branch_id, $branchOptions) ? $user->branch_id : null, 'status' => $user->status->value]"
                 class="btn btn-outline-primary" title="Edit {{ $user->name }}" aria-label="Edit {{ $user->name }}"><i data-lucide="pencil" aria-hidden="true"></i></x-modal-button>
+              @if ($blockedMessage)
+                {{-- The server refuses this too; the button only saves a round trip, as on the frozen screen. --}}
+                <button class="btn {{ $isActive ? 'btn-danger' : 'btn-primary' }}" type="button" data-blocked-message="{{ $blockedMessage }}"
+                  title="{{ $isActive ? 'Deactivate' : 'Activate' }} {{ $user->name }}" aria-label="{{ $isActive ? 'Deactivate' : 'Activate' }} {{ $user->name }}"><i data-lucide="{{ $isActive ? 'circle-off' : 'circle-check' }}" aria-hidden="true"></i></button>
+              @elseif ($isActive)
+                <x-confirm-form :action="route('users.deactivate', $user)" method="PATCH" title="Deactivate User?"
+                  message="This account will no longer be able to sign in. Historical transactions remain unchanged."
+                  confirm-label="Deactivate" :label="'Deactivate '.$user->name" class="btn btn-danger"><i data-lucide="circle-off" aria-hidden="true"></i></x-confirm-form>
+              @else
+                <x-confirm-form :action="route('users.activate', $user)" method="PATCH" title="Activate User?"
+                  message="This account will be able to sign in again."
+                  confirm-label="Activate" :label="'Activate '.$user->name" class="btn btn-primary"><i data-lucide="circle-check" aria-hidden="true"></i></x-confirm-form>
+              @endif
             </span>
           </td>
         </tr>

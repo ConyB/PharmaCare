@@ -113,6 +113,8 @@ Route::middleware(['auth', 'active', 'no-store'])->group(function () {
         Route::get('/users', 'index')->name('users.index');
         Route::post('/users', 'store')->name('users.store');
         Route::put('/users/{user}', 'update')->whereNumber('user')->name('users.update');
+        Route::patch('/users/{user}/activate', 'activate')->whereNumber('user')->name('users.activate');
+        Route::patch('/users/{user}/deactivate', 'deactivate')->whereNumber('user')->name('users.deactivate');
     });
 
     // The shared CSV import for the modules listed in config/csv_import.php (never batches, stock, purchases,
