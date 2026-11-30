@@ -66,14 +66,6 @@ test('the sidebar item stays active on the details page', function () {
     $this->get(route('customers.show', $customer))->assertSee('class="nav-link-item active"', false);
 });
 
-test('there is no delete route and no way to change the data with GET-only roles other than the planned ones', function () {
-    $methodsByUri = collect(Route::getRoutes()->getRoutes())
-        ->filter(fn ($route) => str_starts_with($route->uri(), 'customers'))
-        ->mapWithKeys(fn ($route) => [$route->uri() => $route->methods()]);
-
-    expect($methodsByUri->flatten()->contains('DELETE'))->toBeFalse();
-});
-
 test('the policy follows the permission matrix', function () {
     [$organization, $main] = organizationWithMainBranch();
     $customer = Customer::factory()->create(['organization_id' => $organization->id]);
@@ -94,4 +86,45 @@ test('the policy follows the permission matrix', function () {
     }
 
     expect(User::count())->toBe(3);
+});
+
+test('every role may open the add page and the edit page and add and edit a customer', function (string $role) {
+    [, $organization] = signedInAs($role);
+    $customer = Customer::factory()->create(['organization_id' => $organization->id]);
+
+    $this->get(route('customers.create'))->assertOk()->assertSee('Add Customer');
+    $this->get(route('customers.edit', $customer))->assertOk()->assertSee('Edit Customer');
+    $this->post(route('customers.store'), customerPayload(['name' => 'Added By '.$role]))->assertRedirect();
+    $this->put(route('customers.update', $customer), customerPayload(['name' => 'Edited By '.$role]))->assertRedirect();
+
+    expect(Customer::where('name', 'Added By '.$role)->exists())->toBeTrue()
+        ->and($customer->fresh()->name)->toBe('Edited By '.$role);
+})->with(['admin', 'pharmacist', 'cashier']);
+
+test('the list and the details show Add Customer and Edit for every role', function (string $role) {
+    [, $organization] = signedInAs($role);
+    $customer = Customer::factory()->create(['organization_id' => $organization->id, 'name' => 'Row Person']);
+
+    $this->get(route('customers.index'))->assertSee(route('customers.create'), false)->assertSee('Add Customer')->assertSee('aria-label="Edit Row Person"', false);
+    $this->get(route('customers.show', $customer))->assertSee('Edit Customer')->assertSee(route('customers.edit', $customer), false);
+})->with(['admin', 'pharmacist', 'cashier']);
+
+test('the empty list offers Add Customer', function () {
+    signedInAs('cashier');
+
+    $this->get(route('customers.index'))->assertSee('No customers yet.')->assertSee(route('customers.create'), false);
+});
+
+test('the cashier dashboard shortcut Add Customer links to the add page', function () {
+    signedInAs('cashier');
+
+    $html = $this->get(route('dashboard'))->getContent();
+
+    expect($html)->toMatch('/<a href="'.preg_quote(route('customers.create'), '/').'" class="quick-action[^"]*">\s*<span class="quick-action-icon"><i data-lucide="user-plus"/');
+});
+
+test('there is no route that deletes a customer', function () {
+    $routes = collect(Route::getRoutes()->getRoutes())->filter(fn ($route) => str_starts_with($route->uri(), 'customers'));
+
+    expect($routes->flatMap(fn ($route) => $route->methods())->contains('DELETE'))->toBeFalse();
 });

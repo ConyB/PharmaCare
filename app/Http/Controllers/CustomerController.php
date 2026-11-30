@@ -3,6 +3,8 @@
 namespace App\Http\Controllers;
 
 use App\Enums\RecordStatus;
+use App\Http\Requests\StoreCustomerRequest;
+use App\Http\Requests\UpdateCustomerRequest;
 use App\Models\Customer;
 use App\Support\ListFilter;
 use Illuminate\Database\Eloquent\Builder;
@@ -59,5 +61,64 @@ class CustomerController extends Controller
         Gate::authorize('view', $customer);
 
         return view('customers.show', ['customer' => $customer]);
+    }
+
+    public function create(): View
+    {
+        Gate::authorize('create', Customer::class);
+
+        return view('customers.create');
+    }
+
+    public function store(StoreCustomerRequest $request): RedirectResponse
+    {
+        // organization_id comes from the signed-in user and a new customer is always Active (Customer::addTo).
+        $customer = Customer::addTo($request->user()->organization_id, $request->customerData());
+
+        return redirect()->route('customers.show', $customer)->with('toast', ['type' => 'success', 'message' => 'Customer added successfully.']);
+    }
+
+    public function edit(Customer $customer): View
+    {
+        Gate::authorize('update', $customer);
+
+        return view('customers.edit', ['customer' => $customer]);
+    }
+
+    public function update(UpdateCustomerRequest $request, Customer $customer): RedirectResponse
+    {
+        // Eloquent saves only the columns that changed, so the status is never written by an edit (an Administrator
+        // may have deactivated this customer while the form was open), and a Cashier's data has no notes at all.
+        $customer->fill($request->customerData())->save();
+
+        return redirect()->route('customers.show', $customer)->with('toast', ['type' => 'success', 'message' => 'Customer updated successfully.']);
+    }
+
+    public function deactivate(Customer $customer): RedirectResponse
+    {
+        return $this->changeStatus($customer, RecordStatus::Inactive, 'Customer deactivated successfully.', 'This customer is already inactive.');
+    }
+
+    public function activate(Customer $customer): RedirectResponse
+    {
+        return $this->changeStatus($customer, RecordStatus::Active, 'Customer activated successfully.', 'This customer is already active.');
+    }
+
+    /**
+     * One conditional UPDATE: it changes the row only if it is not already in the wanted status, so repeating the
+     * request (or two at once) can never flip the status back.
+     */
+    private function changeStatus(Customer $customer, RecordStatus $wanted, string $success, string $already): RedirectResponse
+    {
+        Gate::authorize('changeStatus', $customer);
+
+        $changed = Customer::forOrganization($customer->organization_id)
+            ->whereKey($customer->id)
+            ->where('status', '!=', $wanted->value)
+            ->update(['status' => $wanted->value, 'updated_at' => now()]);
+
+        return back()->with('toast', $changed > 0
+            ? ['type' => 'success', 'message' => $success]
+            : ['type' => 'info', 'message' => $already]);
     }
 }

@@ -88,10 +88,21 @@ Route::middleware(['auth', 'active', 'no-store'])->group(function () {
         Route::patch('/suppliers/{supplier}/deactivate', 'deactivate')->whereNumber('supplier')->name('suppliers.deactivate');
     });
 
-    // Customers: full pages. All three roles may look. There is no delete route.
+    // Customers: full pages. All three roles may look, add and edit (the Cashier too); only the Administrator activates
+    // and deactivates. The role middleware answers 403 before the {customer} lookup (bootstrap/app.php), the policy
+    // checks again. /customers/create comes before {customer}. There is no delete route.
     Route::controller(CustomerController::class)->group(function () {
         Route::get('/customers', 'index')->name('customers.index');
+        Route::get('/customers/create', 'create')->name('customers.create');
+        Route::post('/customers', 'store')->name('customers.store');
+        Route::get('/customers/{customer}/edit', 'edit')->whereNumber('customer')->name('customers.edit');
+        Route::put('/customers/{customer}', 'update')->whereNumber('customer')->name('customers.update');
         Route::get('/customers/{customer}', 'show')->whereNumber('customer')->name('customers.show');
+
+        Route::middleware('role:ADMIN')->group(function () {
+            Route::patch('/customers/{customer}/activate', 'activate')->whereNumber('customer')->name('customers.activate');
+            Route::patch('/customers/{customer}/deactivate', 'deactivate')->whereNumber('customer')->name('customers.deactivate');
+        });
     });
 
     // The shared CSV import for the modules listed in config/csv_import.php (never batches, stock, purchases,

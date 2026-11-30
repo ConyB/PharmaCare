@@ -11,13 +11,17 @@
 @section('content')
   <section class="customers-page">
     <x-page-header title="Customers" subtitle="Maintain optional customer records for sales and prescription workflows."
-      :crumbs="[['label' => 'Customers']]" />
+      :crumbs="[['label' => 'Customers']]">
+      <a class="btn btn-primary" href="{{ route('customers.create') }}"><i data-lucide="user-plus" aria-hidden="true"></i>Add Customer</a>
+    </x-page-header>
 
     <x-filter-bar :action="route('customers.index')" placeholder="Search by name, phone, or email..." label="Customer filters" search-label="Search customers" />
 
     @if ($customers->isEmpty())
       @if (! $hasAny)
-        <x-empty-state icon="users-round" title="No customers yet." text="Add a customer when a sale or prescription needs a stored customer record." />
+        <x-empty-state icon="users-round" title="No customers yet." text="Add a customer when a sale or prescription needs a stored customer record.">
+          <a class="btn btn-primary" href="{{ route('customers.create') }}"><i data-lucide="user-plus" aria-hidden="true"></i>Add Customer</a>
+        </x-empty-state>
       @else
         <x-empty-state icon="search-x" :title="$search !== '' ? 'No customers match your search.' : 'No customers match the selected filters.'"
           text="Try another search or reset the current filters." :reset-url="route('customers.index')" />
@@ -39,6 +43,25 @@
             <td class="table-actions">
               <div class="customer-row-actions">
                 <a class="btn btn-outline-primary customer-action" href="{{ route('customers.show', $customer) }}" aria-label="View {{ $customer->name }}"><i data-lucide="eye" aria-hidden="true"></i><span>View</span></a>
+                @can('update', $customer)
+                  <a class="btn btn-outline-primary customer-action" href="{{ route('customers.edit', $customer) }}" aria-label="Edit {{ $customer->name }}"><i data-lucide="pencil" aria-hidden="true"></i><span>Edit</span></a>
+                @endcan
+                {{-- Activate / Deactivate: Administrator only, from the list only. Each is its own action, safe to repeat. --}}
+                @can('changeStatus', $customer)
+                  @if ($customer->status === \App\Enums\RecordStatus::Active)
+                    <x-confirm-form :action="route('customers.deactivate', $customer)" method="PATCH" title="Deactivate Customer?"
+                      message="This customer will not be available for selection in new POS sales. Their existing sales, receipts, and prescriptions remain unchanged."
+                      confirm-label="Deactivate" :label="'Deactivate '.$customer->name" class="btn btn-danger customer-action">
+                      <i data-lucide="circle-pause" aria-hidden="true"></i><span>Deactivate</span>
+                    </x-confirm-form>
+                  @else
+                    <x-confirm-form :action="route('customers.activate', $customer)" method="PATCH" title="Activate Customer?"
+                      message="This customer will be available for selection in new POS sales."
+                      confirm-label="Activate" :label="'Activate '.$customer->name" class="btn btn-primary customer-action">
+                      <i data-lucide="circle-play" aria-hidden="true"></i><span>Activate</span>
+                    </x-confirm-form>
+                  @endif
+                @endcan
               </div>
             </td>
           </tr>

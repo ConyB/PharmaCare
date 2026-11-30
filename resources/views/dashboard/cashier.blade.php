@@ -23,7 +23,7 @@
       <x-dashboard.section title="Quick Actions">
         <x-dashboard.quick-actions :actions="[
           ['label' => 'New Sale', 'description' => 'Open Point of Sale', 'icon' => 'shopping-cart', 'page' => 'Point of Sale', 'primary' => true],
-          ['label' => 'Add Customer', 'description' => 'Create customer record', 'icon' => 'user-plus', 'page' => 'Customers'],
+          ['label' => 'Add Customer', 'description' => 'Create customer record', 'icon' => 'user-plus', 'page' => 'Customers', 'route' => 'customers.create'],
           ['label' => 'Sales History', 'description' => 'Review your sales', 'icon' => 'history', 'page' => 'Sales History'],
           ['label' => 'View Receipts', 'description' => 'Open receipt records', 'icon' => 'receipt', 'page' => 'Receipts'],
         ]" />

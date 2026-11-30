@@ -20,6 +20,9 @@
       :crumbs="[['label' => 'Customers'], ['label' => $customer->name]]">
       <x-slot:title-aside><x-status-badge :status="$customer->status" /></x-slot:title-aside>
       <a class="btn btn-secondary" href="{{ route('customers.index') }}"><i data-lucide="arrow-left" aria-hidden="true"></i>Back to Customers</a>
+      @can('update', $customer)
+        <a class="btn btn-primary" href="{{ route('customers.edit', $customer) }}"><i data-lucide="pencil" aria-hidden="true"></i>Edit Customer</a>
+      @endcan
     </x-page-header>
 
     <div class="customer-summary-grid">
