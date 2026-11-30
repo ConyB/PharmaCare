@@ -11,7 +11,7 @@
      or "No completed sales"), and the "Sales" row button does not exist yet. L12 fills them (see ROADMAP.md). --}}
 @section('content')
   <section class="customers-page">
-    <x-page-header title="Customers" subtitle="Maintain optional customer records for sales and prescription workflows."
+    <x-page-header class="customers-page-header" title="Customers" subtitle="Maintain optional customer records for sales and prescription workflows."
       :crumbs="[['label' => 'Customers']]">
       <button type="button" class="btn btn-outline-primary" data-csv-open><i data-lucide="upload" aria-hidden="true"></i>Import CSV</button>
       <a class="btn btn-outline-primary" href="{{ route('imports.template', $import->slug()) }}"><i data-lucide="download" aria-hidden="true"></i>Download Template</a>

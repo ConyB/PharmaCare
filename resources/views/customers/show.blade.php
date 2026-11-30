@@ -16,7 +16,7 @@
       $mailtoHref = $customer->mailtoHref();
   @endphp
   <section class="customers-page customer-details-page">
-    <x-page-header :title="$customer->name" subtitle="Customer record and permitted sales context."
+    <x-page-header class="customers-page-header" :title="$customer->name" subtitle="Customer record and permitted sales context."
       :crumbs="[['label' => 'Customers'], ['label' => $customer->name]]">
       <x-slot:title-aside><x-status-badge :status="$customer->status" /></x-slot:title-aside>
       <a class="btn btn-secondary" href="{{ route('customers.index') }}"><i data-lucide="arrow-left" aria-hidden="true"></i>Back to Customers</a>
