@@ -8,13 +8,13 @@ test('the test run is connected to the pharmacare_test database on mysql', funct
         ->and(DB::selectOne('select database() as name')->name)->toBe('pharmacare_test');
 });
 
-test('the l1, l2, l4, l5, l6 and l7 business and framework tables exist', function (string $table) {
+test('the l1, l2, l4, l5, l6, l7 and l9 business and framework tables exist', function (string $table) {
     expect(Schema::hasTable($table))->toBeTrue();
-})->with(['organizations', 'branches', 'system_settings', 'roles', 'users', 'medicine_categories', 'medicines', 'suppliers', 'customers', 'sessions', 'cache', 'cache_locks']);
+})->with(['organizations', 'branches', 'system_settings', 'roles', 'users', 'medicine_categories', 'medicines', 'suppliers', 'customers', 'purchases', 'purchase_items', 'sessions', 'cache', 'cache_locks']);
 
 test('tables that belong to later phases or are not approved do not exist', function (string $table) {
     expect(Schema::hasTable($table))->toBeFalse();
-})->with(['password_reset_tokens', 'jobs', 'medicine_batches', 'purchases', 'sales', 'prescriptions']);
+})->with(['password_reset_tokens', 'jobs', 'medicine_batches', 'sales', 'prescriptions']);
 
 test('branches and system_settings use restrictive foreign keys to organizations', function (string $table) {
     $foreignKey = collect(Schema::getForeignKeys($table))->firstWhere('columns', ['organization_id']);

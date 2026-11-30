@@ -8,6 +8,9 @@ namespace App\Support;
  */
 class Money
 {
+    /** The largest amount a DECIMAL(15,2) column holds, in cents: 9,999,999,999,999.99 UGX. */
+    public const MAX_CENTS = 999999999999999;
+
     /** @param  string|int  $amount  a decimal string such as "25000.00", or a whole number */
     public static function ugx(string|int $amount): string
     {
@@ -24,6 +27,34 @@ class Money
         [$whole, $cents] = self::split($amount);
 
         return $cents === '00' ? $whole : $whole.'.'.$cents;
+    }
+
+    /**
+     * "25000.50" becomes 2500050 (cents). Only a validated amount is accepted: digits with at most two decimals and at
+     * most 13 whole digits, so the result always fits a DECIMAL(15,2) column and a 64-bit integer. Purchase maths is done
+     * in cents so no float is ever involved.
+     *
+     * @throws \InvalidArgumentException for anything else
+     */
+    public static function toCents(string $amount): int
+    {
+        if (! preg_match('/^[0-9]{1,13}(\.[0-9]{1,2})?$/', $amount)) {
+            throw new \InvalidArgumentException('Not a valid money amount.');
+        }
+
+        [$whole, $cents] = self::split($amount);
+
+        return (int) $whole * 100 + (int) $cents;
+    }
+
+    /** 2500050 becomes "25000.50" (the DECIMAL(15,2) text). */
+    public static function fromCents(int $cents): string
+    {
+        if ($cents < 0 || $cents > self::MAX_CENTS) {
+            throw new \InvalidArgumentException('Amount out of range.');
+        }
+
+        return intdiv($cents, 100).'.'.str_pad((string) ($cents % 100), 2, '0', STR_PAD_LEFT);
     }
 
     /**
