@@ -8,13 +8,13 @@ test('the test run is connected to the pharmacare_test database on mysql', funct
         ->and(DB::selectOne('select database() as name')->name)->toBe('pharmacare_test');
 });
 
-test('the l1, l2, l4, l5 and l6 business and framework tables exist', function (string $table) {
+test('the l1, l2, l4, l5, l6 and l7 business and framework tables exist', function (string $table) {
     expect(Schema::hasTable($table))->toBeTrue();
-})->with(['organizations', 'branches', 'system_settings', 'roles', 'users', 'medicine_categories', 'medicines', 'suppliers', 'sessions', 'cache', 'cache_locks']);
+})->with(['organizations', 'branches', 'system_settings', 'roles', 'users', 'medicine_categories', 'medicines', 'suppliers', 'customers', 'sessions', 'cache', 'cache_locks']);
 
 test('tables that belong to later phases or are not approved do not exist', function (string $table) {
     expect(Schema::hasTable($table))->toBeFalse();
-})->with(['password_reset_tokens', 'jobs', 'medicine_batches', 'customers', 'purchases', 'sales', 'prescriptions']);
+})->with(['password_reset_tokens', 'jobs', 'medicine_batches', 'purchases', 'sales', 'prescriptions']);
 
 test('branches and system_settings use restrictive foreign keys to organizations', function (string $table) {
     $foreignKey = collect(Schema::getForeignKeys($table))->firstWhere('columns', ['organization_id']);
@@ -105,4 +105,34 @@ test('supplier column sizes follow the design', function () {
         ->and($columns['address']['type'])->toBe('text')
         ->and($columns['name']['nullable'])->toBeFalse()
         ->and($columns['phone']['nullable'])->toBeTrue();
+});
+
+test('customers has exactly the approved columns', function () {
+    expect(Schema::getColumnListing('customers'))->toBe(['id', 'organization_id', 'name', 'phone', 'email', 'address', 'notes', 'status', 'created_at', 'updated_at']);
+});
+
+test('customers uses a restrictive foreign key to organizations and has the indexes the design names but no unique index', function () {
+    $foreignKey = collect(Schema::getForeignKeys('customers'))->firstWhere('columns', ['organization_id']);
+    $indexes = collect(Schema::getIndexes('customers'));
+
+    expect($foreignKey['foreign_table'])->toBe('organizations')->and($foreignKey['on_delete'])->toBe('restrict');
+
+    foreach (['organization_id', 'name', 'phone', 'status'] as $column) {
+        expect($indexes->contains(fn (array $index) => $index['columns'][0] === $column))->toBeTrue("no index starts with {$column}");
+    }
+    // Two customers may share a name, phone or email, so the primary key is the only unique index.
+    expect($indexes->filter(fn (array $index) => $index['unique'] && ! $index['primary'])->count())->toBe(0);
+});
+
+test('customer column sizes follow the design', function () {
+    $columns = collect(Schema::getColumns('customers'))->keyBy('name');
+
+    expect($columns['name']['type'])->toBe('varchar(150)')
+        ->and($columns['phone']['type'])->toBe('varchar(30)')
+        ->and($columns['email']['type'])->toBe('varchar(150)')
+        ->and($columns['address']['type'])->toBe('text')
+        ->and($columns['notes']['type'])->toBe('text')
+        ->and($columns['name']['nullable'])->toBeFalse()
+        ->and($columns['phone']['nullable'])->toBeTrue()
+        ->and($columns['notes']['nullable'])->toBeTrue();
 });

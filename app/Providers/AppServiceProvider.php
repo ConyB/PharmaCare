@@ -4,6 +4,7 @@ namespace App\Providers;
 
 use App\Enums\RoleCode;
 use App\Models\Branch;
+use App\Models\Customer;
 use App\Models\Medicine;
 use App\Models\MedicineCategory;
 use App\Models\Supplier;
@@ -66,6 +67,10 @@ class AppServiceProvider extends ServiceProvider
         // Who may use a route is decided before this runs, by the role middleware (see bootstrap/app.php), so a role
         // without permission gets 403 whether or not the supplier exists.
         Route::bind('supplier', fn (string $value): Supplier => Supplier::forOrganization(request()->user()->organization_id)->findOrFail($value));
+
+        // {customer} only finds a customer of the signed-in user's own organization (another organization's is a 404).
+        // Who may use a route is decided before this runs, by the role middleware (see bootstrap/app.php).
+        Route::bind('customer', fn (string $value): Customer => Customer::forOrganization(request()->user()->organization_id)->findOrFail($value));
 
         // {module} in /imports/{module} is one of the modules registered in config/csv_import.php; anything else is a 404.
         Route::bind('module', function (string $slug): CsvImportModule {

@@ -1184,6 +1184,8 @@ Do NOT create a fake Walk-in Customer row unless later deliberately approved.
 
 Also add customer CSV import, reusing the shared mechanism built in L4 (no second parser or preview). Imported customers are Active.
 
+Built in L7 as `Customers` at `/customers` (full pages, no delete, no uniqueness rule); see decision D14.
+
 Acceptance:
 
 ```text
@@ -3420,6 +3422,98 @@ Affected:   L6, L9-L10 (purchase history, supplier on batches), L16 (dashboard),
 Migration:  suppliers (DATABASE_DESIGN.md section 15); no other table, no unique index.
 Frontend:   Suppliers as the prototype (modals, two-column form, Details with Purchase History notice); supplier-details.js.
 SaaS:       None. Every query is scoped to the user's organization; the lock is per organization.
+```
+
+**D14 — L7 Customers (approved)**
+
+```text
+Decision:   1. Customers at /customers as FULL PAGES (list, /create, /{customer}, /{customer}/edit), as the frozen screen
+               has them; AGENTS.md section 58, CLAUDE.md and the IA (which listed small customer modals, a different
+               column set, row actions and "Delete where safe") were corrected. All three roles list, search, filter,
+               view, add, edit and import; the Cashier writes customers for the first time. Only the Administrator
+               activates and deactivates (role:ADMIN runs before the {customer} lookup, D12 item 4). Five per page,
+               ordered by name. Page title "Customers" on all four pages (as the prototype). NO DELETE route or button
+               (the matrix and the IA said "delete where integrity permits"; the frozen screen has none): a customer is
+               retired by deactivation, which keeps history intact.
+            2. NO UNIQUENESS RULE: two customers may share a name, phone or email. So there is no duplicate check, no
+               service and no lock (unlike D12/D13), and the table has no unique index. A double click is stopped in the
+               browser by data-once; no server-side idempotency token (two tabs, or Back and resubmit, can save a
+               customer twice, which is allowed by design).
+            3. NOTES (a deliberate difference from the frozen screen): the Cashier's Add and Edit forms have no Notes
+               (as the prototype), AND the Cashier's details page does not render Notes (the prototype showed them to
+               every role) nor Prescription History (as the prototype). Free text may hold medical details and the
+               matrix forbids the Cashier sensitive medical data. One ability, CustomerPolicy::viewNotes, decides it for
+               the forms, the details page and the CSV. For a user without it the cleaned input, the rules and the saved
+               values contain NO notes key at all (not null), so a Cashier add, edit or import can never set, change or
+               clear notes, with or without a crafted notes value; a failed Cashier form never shows stored or crafted
+               notes. Notes are never loaded for the list and never searched. The Cashier's five-field info list gets one
+               CSS rule (.is-odd) so its borders match.
+            4. FIGURES THAT DO NOT EXIST YET show a dash (as D12 item 6), never 0, UGX 0 or "No completed sales": the
+               Purchases and Last Purchase columns, the three summary cards (notes "Permitted completed sales", "Completed
+               sales only", "Available once sales are recorded") and the Sales History counter. The "Sales" row button is
+               not rendered. The two empty texts of the history sections are the prototype's. ROADMAP.md lists what
+               L12, L13 and L14 must add (visibility per role, only Completed sales count, the Cashier never sees
+               prescription history, the POS offers only Active customers, restrictive foreign keys).
+            5. One set of field rules (App\Support\CustomerFieldRules) is used by the Form Requests and the CSV import.
+               The status is never read: a new customer is Active (Customer::addTo) and an edit fills only the changed
+               columns, so it cannot undo a deactivation made while the form was open. organization_id and status are not
+               mass assignable. Name: trimmed, whitespace-collapsed (non-breaking spaces and tabs included); phone and
+               email trimmed and kept as typed (capitals kept); address and notes with single "\n" breaks; empty optional
+               values are NULL. Text that is not valid UTF-8 (only possible by hand) has its bad bytes replaced so the
+               database never refuses it.
+            6. PHONE B (the customers.js / profile.js pattern, not the Supplier or Branch one) lives in App\Support\
+               PhoneRules so L8, L18 and L19 can reuse it: only digits, + ( ) - and whitespace, at least 7 digits (one
+               message), then at most 30 characters (its own message), in the prototype's order. [0-9], never \d (under
+               /u it accepts non-ASCII digits); the digits are counted with [0-9] too. The JavaScript whitespace list now
+               lives in App\Support\Text::JS_SPACE (a public constant) and is used by SupplierFieldRules and the customer
+               rules; the Supplier patterns and behaviour did not change (their tests pass unchanged). Email: the
+               frozen pattern (the Supplier one), at most 150, capitals kept; Laravel's email rule is not used (the
+               differences are listed in D13 item 4). tel: removes JavaScript whitespace and hyphens, keeps + and
+               parentheses; mailto: is percent-encoded with the @ kept (a?bcc=x passes the pattern). Both are built in
+               Customer::telHref() and mailtoHref() and escaped by Blade. Known differences from JavaScript: lengths
+               count characters (an emoji is 1, JavaScript counts 2); search matches one column at a time (name, phone,
+               email) and ignores case and accents.
+            7. U+FEFF, observed (tests record it): on the FORM a leading or trailing one is removed by Laravel's
+               TrimStrings middleware (as JavaScript's trim does); inside a value the name keeps it, the phone accepts it
+               (JavaScript whitespace) and the email refuses it. In a CSV CELL nothing removes it at the ends
+               (Text::trim does not, and a CSV does not pass through TrimStrings), so a name or address keeps it, a
+               phone accepts it and an email with one is refused. Text::trim was not changed (shared by every module).
+            8. SHARED FIXES made in L7: (a) x-form.input, x-form.textarea and x-form.select showed a server error when a
+               hand-made request flashed an ARRAY as old input (htmlspecialchars on an array; found with Customers and
+               present since L3 in Medicines, Categories, Suppliers and Branches). They now show an empty field (no
+               selected option) for a value that is not a scalar; select applies the guard before its (string) cast. A
+               test posts an array in every text, textarea and select field of the four older modules (modal forms with
+               their real _modal and _record) and renders the redirected page, and it fails without the guard. (b)
+               x-form.input takes an autocomplete value ("off" stays the default, written once; a caller can replace it),
+               x-form.textarea writes one only when asked. (c) x-page-header takes an optional title-aside slot (the
+               status badge beside the customer's name).
+            9. CSV: one class (CustomerCsvImport) and one line in config/csv_import.php; no shared code changed, so the
+               Categories, Medicines and Suppliers imports behave as before. Columns name (required), phone, email,
+               address, notes; preview columns name, phone, email; NO status column (a file with one is refused as an
+               unsupported column) and every imported customer is Active; no duplicate check against saved customers or
+               inside the file. All three roles import and download customers-import-template.csv (headers only, the same
+               for every role); for a user without viewNotes the notes cell is dropped before validation, so even an
+               over-long value does not invalidate the row. Measured on pharmacare_test with MySQL 8.4: a 1,000-row file
+               takes about 1.7 s to preview (1,001 queries) and 1.4 s to confirm (1,000 queries): one INSERT per row, no
+               per-row lookup or lock. No cache was added.
+           10. Spacing and phone widths were measured against the prototype at 1366px and 390px (Administrator and
+               Cashier): Add and Edit are identical, the list header and details header buttons match. The customer
+               pages' shared header carries the frozen customers-page-header class; customers.css restores the frozen
+               subtitle size, the .65rem details button gap, drops the shared header margin on the form and details
+               pages at phone widths, and overrides Bootstrap's !important .mb-3 inside .customer-form-grid (the Notes
+               field in .customer-form-wide included). Known differences kept: the list has the Search button of the GET
+               filter (D9), and the Cashier's details page has no Notes field.
+           11. Problem noticed and NOT fixed in L7: the login and forgot-password pages print old('identity') directly, so
+               posting an array as identity returns a server error (reproduced on pharmacare_test only, both pages).
+Reason:     The frozen screen, the role matrix and the later sales and prescription phases must fit together, a Cashier
+            must never reach free-text notes that may hold medical details, and customers need no uniqueness rule.
+Affected:   L7, L8/L18/L19 (PhoneRules), L12-L14 (sales and prescription figures and history on the customer pages), L16
+            (dashboard), AGENTS.md section 58, INFORMATION_ARCHITECTURE.md sections 34, 35 and the route list,
+            ROLE_PERMISSION_MATRIX.md sections 5, 16, 32 and 36, MVP_SCOPE.md section 17, SRS.md section 13,
+            FRONTEND_INVENTORY.md, ROADMAP.md, CLAUDE.md, README.md.
+Migration:  customers (DATABASE_DESIGN.md section 21); no other table, no unique index, no seeder, no walk-in row.
+Frontend:   Customers as the prototype (full pages, two-column form, details cards); the four shared fixes above.
+SaaS:       None. Every query is scoped to the user's organization; customers are shared by all its branches.
 ```
 
 ---

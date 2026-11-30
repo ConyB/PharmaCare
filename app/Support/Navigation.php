@@ -42,7 +42,7 @@ class Navigation
             ['id' => 'pharmacy', 'label' => 'Pharmacy', 'icon' => 'cross', 'roles' => $staff, 'children' => [
                 ['id' => 'prescriptions', 'label' => 'Prescriptions', 'icon' => 'file-text', 'route' => null, 'roles' => $staff],
             ]],
-            ['id' => 'customers', 'label' => 'Customers', 'icon' => 'users-round', 'route' => null, 'roles' => $all],
+            ['id' => 'customers', 'label' => 'Customers', 'icon' => 'users-round', 'route' => 'customers.index', 'roles' => $all],
             ['id' => 'alerts', 'label' => 'Alerts', 'icon' => 'bell-ring', 'roles' => $all, 'children' => [
                 ['id' => 'low-stock', 'label' => 'Low Stock', 'icon' => 'package-minus', 'route' => null, 'roles' => $all],
                 ['id' => 'expiry-alerts', 'label' => 'Expiry Alerts', 'icon' => 'calendar-clock', 'route' => null, 'roles' => $all],

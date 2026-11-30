@@ -1,6 +1,7 @@
 <?php
 
 use App\Services\CsvImport\CategoryCsvImport;
+use App\Services\CsvImport\CustomerCsvImport;
 use App\Services\CsvImport\MedicineCsvImport;
 use App\Services\CsvImport\SupplierCsvImport;
 
@@ -24,6 +25,7 @@ return [
         'categories' => CategoryCsvImport::class,
         'medicines' => MedicineCsvImport::class,
         'suppliers' => SupplierCsvImport::class,
+        'customers' => CustomerCsvImport::class,
     ],
 
 ];

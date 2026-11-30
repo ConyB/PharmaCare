@@ -14,20 +14,17 @@ use Illuminate\Validation\Rule;
  * The phone and email patterns are the frozen JavaScript ones. Two details keep them identical to JavaScript:
  *  - PHP's `\d` with the /u flag also accepts non-ASCII digits (Arabic-Indic, full-width), which the prototype refuses,
  *    so the pattern says [0-9];
- *  - PHP's `\s` is not the same set as JavaScript's, so the spaces are listed out (JS_SPACE).
+ *  - PHP's `\s` is not the same set as JavaScript's, so the spaces are listed out (Text::JS_SPACE).
  */
 class SupplierFieldRules
 {
     public const DUPLICATE_MESSAGE = 'A supplier with this name already exists.';
 
-    /** What JavaScript's `\s` matches, for use inside a character class. */
-    private const JS_SPACE = '\t\n\x{0B}\f\r \x{00A0}\x{1680}\x{2000}-\x{200A}\x{2028}\x{2029}\x{202F}\x{205F}\x{3000}\x{FEFF}';
-
     /** Frozen: /^[+\d][\d\s-]{5,29}$/ (6 to 30 characters). `\z` is the true end of the text, `$` would allow a final "\n". */
-    public const PHONE_PATTERN = '/^[+0-9][0-9'.self::JS_SPACE.'-]{5,29}\z/u';
+    public const PHONE_PATTERN = '/^[+0-9][0-9'.Text::JS_SPACE.'-]{5,29}\z/u';
 
     /** Frozen: /^[^\s@]+@[^\s@]+\.[^\s@]+$/ */
-    public const EMAIL_PATTERN = '/^[^'.self::JS_SPACE.'@]+@[^'.self::JS_SPACE.'@]+\.[^'.self::JS_SPACE.'@]+\z/u';
+    public const EMAIL_PATTERN = '/^[^'.Text::JS_SPACE.'@]+@[^'.Text::JS_SPACE.'@]+\.[^'.Text::JS_SPACE.'@]+\z/u';
 
     /**
      * @param  int  $organizationId  always the signed-in user's, never the request's

@@ -165,3 +165,23 @@ function supplierPayload(array $overrides = []): array
         ...$overrides,
     ];
 }
+
+/**
+ * A valid Add / Edit Customer form body, with the hidden marker the real form posts (so a failed save shows the shared
+ * error toast). `notes` is only read for a user who may see notes.
+ *
+ * @param  array<string, mixed>  $overrides
+ * @return array<string, mixed>
+ */
+function customerPayload(array $overrides = []): array
+{
+    return [
+        'name' => 'Grace Nakato',
+        'phone' => '+256 700 111222',
+        'email' => 'grace@mail.test',
+        'address' => 'Plot 4, Test Road',
+        'notes' => 'Prefers morning visits.',
+        '_page_form' => 'customer',
+        ...$overrides,
+    ];
+}

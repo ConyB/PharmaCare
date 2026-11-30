@@ -187,7 +187,7 @@ Correction workflows should eventually use controlled cancellation, reversal, or
 | Suppliers | Full | View | No Access |
 | Purchases | Full | View / Receive where authorized | No Access |
 | Stock Receiving | Full | Process / View | No Access |
-| Customers | Full | Full | Add/Edit/View |
+| Customers | Full (no delete) | Add/Edit/View | Add/Edit/View (no Notes) |
 | Prescriptions | Full | Full | Limited View / Link to Sale |
 | Point of Sale | Full | Full | Full |
 | Sales History | Full | Relevant View | Relevant View |
@@ -765,19 +765,20 @@ No Access.
 
 CSV import and template download follow Add permission: Administrator, Pharmacist, and Cashier. Cashier imports do not set customer notes, matching the Cashier add form.
 
+Customers are never deleted (plan D14): a customer is retired by deactivation, which keeps sales, receipts and prescriptions intact. There is no uniqueness rule: two customers may share a name, phone or email.
+
 ## Administrator
 
 Allowed:
 
 - View
 - Add
-- Edit
+- Edit (including Notes)
 - Search
 - Filter
 - View related sales
 - View related prescriptions
-- Deactivate where applicable
-- Delete only where data integrity permits
+- Activate / Deactivate
 
 ---
 
@@ -787,11 +788,15 @@ Allowed:
 
 - View
 - Add
-- Edit
+- Edit (including Notes)
 - Search
 - Filter
 - View prescription history
 - View relevant sales history
+
+Not allowed:
+
+- Activate / Deactivate
 
 ---
 
@@ -801,14 +806,16 @@ Allowed:
 
 - View
 - Add
-- Edit basic contact information
+- Edit basic contact information (name, phone, email, address)
 - Search
 - Select customer during sale
-- View relevant purchase/sales context
+- View relevant purchase/sales context (own sales at the active branch)
 
 Not allowed:
 
-- Delete customers with transaction history
+- Activate / Deactivate
+- See or write Notes (forms, details page and CSV import: free text may hold medical details)
+- See Prescription History on the customer page
 - Access sensitive medical data beyond approved prescription context
 
 ---
@@ -1566,6 +1573,17 @@ Pharmacist:
 Cashier:
 - No Access
 
+## Customer Notes and Prescription History
+
+Administrator:
+- Allowed
+
+Pharmacist:
+- Allowed
+
+Cashier:
+- Hidden (not shown, validated, saved or imported; not rendered on the details page)
+
 ---
 
 # 33. Data Scope Principles
@@ -1637,7 +1655,7 @@ This distinction should later be reflected in Laravel queries and policies.
 | Stock Movements | CR | R | Limited R |
 | Suppliers | CRU + Activate/Deactivate (no delete) | R | None |
 | Purchases | CRUD / Process | R / Process | None |
-| Customers | CRUD* | CRU | CRU |
+| Customers | CRU + Activate/Deactivate (no delete) | CRU | CRU (no Notes) |
 | Prescriptions | CRUD* | CRUD* | Limited R |
 | Sales | CR / Controlled Cancel | CR | CR |
 | Receipts | R / Print | R / Print | R / Print |

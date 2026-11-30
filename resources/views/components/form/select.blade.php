@@ -9,7 +9,10 @@
 @props(['name', 'label', 'options', 'default' => '', 'required' => false, 'help' => null, 'displayOnly' => false])
 @php
     $own = $form === null || old('_modal') === $form;
-    $value = (string) ($own && ! $displayOnly ? old($name, $default) : $default);
+    $value = $own && ! $displayOnly ? old($name, $default) : $default;
+    // A hand-made request can flash an array as old input, and casting an array to text is a server error: no option
+    // is selected then (the validation message is still shown). The guard comes before the (string) cast.
+    $value = (string) (is_scalar($value) ? $value : '');
     $error = $own ? $errors->first($name) : '';
     $id = ($form ? $form.'-' : '').$name;
 @endphp
