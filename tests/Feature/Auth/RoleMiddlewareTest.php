@@ -4,7 +4,7 @@ use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Route;
 
 beforeEach(function () {
-    // /users does not exist yet (L8). The same middleware is exercised on test-only routes.
+    // The same middleware is exercised on test-only routes here; the real /users route is tested below and in Users/UserAccessTest.
     Route::middleware(['web', 'auth', 'active', 'role:ADMIN'])->get('/_test/admin-only', fn () => 'admin area');
     Route::middleware(['web', 'auth', 'active', 'role:ADMIN,PHARMACIST'])->get('/_test/staff-only', fn () => 'staff area');
 });
@@ -20,6 +20,9 @@ test('role middleware allows and forbids by the role in the database', function 
     ['admin', '/_test/staff-only', 200],
     ['pharmacist', '/_test/staff-only', 200],
     ['cashier', '/_test/staff-only', 403],
+    ['admin', '/users', 200],
+    ['pharmacist', '/users', 403],
+    ['cashier', '/users', 403],
 ]);
 
 test('a guest is sent to login, not shown a 403', function () {

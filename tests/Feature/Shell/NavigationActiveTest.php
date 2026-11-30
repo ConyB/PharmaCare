@@ -41,6 +41,14 @@ test('the dashboard stays active on a nested dashboard route inside the real sid
     expect($html)->toContain('class="nav-link-item active"');
 });
 
+test('the Users item is active on the users page', function () {
+    [$organization, $branch] = organizationWithMainBranch();
+    $this->actingAs(userWithRole('admin', $organization, $branch))->get(route('users.index'));
+
+    expect(Navigation::isActive('users.index'))->toBeTrue()
+        ->and(Navigation::isActive('branches.index'))->toBeFalse();
+});
+
 test('active matching uses the module prefix of the route name', function () {
     $this->get('/_test/categories/5');
 

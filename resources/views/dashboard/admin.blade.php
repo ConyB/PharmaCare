@@ -28,7 +28,7 @@
           ['label' => 'New Purchase', 'description' => 'Record procurement', 'icon' => 'clipboard-plus', 'page' => 'Purchases'],
           ['label' => 'Open POS', 'description' => 'Start a sale', 'icon' => 'monitor-smartphone', 'page' => 'Point of Sale', 'primary' => true],
           ['label' => 'View Reports', 'description' => 'Operational reports', 'icon' => 'chart-no-axes-combined', 'page' => 'Reports'],
-          ['label' => 'Manage Users', 'description' => 'User access', 'icon' => 'user-cog', 'page' => 'Users'],
+          ['label' => 'Manage Users', 'description' => 'User access', 'icon' => 'user-cog', 'page' => 'Users', 'route' => 'users.index'],
         ]" />
       </x-dashboard.section>
       <x-dashboard.section title="Operational Alerts">
