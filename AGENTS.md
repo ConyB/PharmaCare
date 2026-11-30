@@ -1559,7 +1559,6 @@ Appropriate examples:
 
 - small category forms;
 - small supplier forms;
-- small customer forms;
 - confirmation dialogs.
 
 Avoid replacing complex workflows such as:

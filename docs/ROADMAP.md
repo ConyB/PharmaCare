@@ -172,7 +172,18 @@ Suppliers at `/suppliers`: list, search, filter, Details, Add, Edit (all modals 
 - [x] L6 complete
 
 ### L7 — Customers
-Customers CRUD. Walk-in sales use `customer_id = NULL`; never create a fake walk-in customer row. CSV import reuses the L4 mechanism; imported customers are Active.
+Customers at `/customers` as **full pages** (list, Add, Edit, details), as the frozen screen has them. All three roles list, search, filter, view, add, edit and import (the Cashier writes customers here); only the Administrator activates and deactivates. **No delete** (a customer is retired by deactivation, plan D14) and **no uniqueness rule**: two customers may share a name, phone or email. Walk-in sales use `customer_id = NULL`; never create a fake walk-in customer row. CSV import reuses the L4 mechanism (one class, one config line); there is no status column and imported customers are Active. **Notes are for the Administrator and the Pharmacist only**: the Cashier's forms, details page and CSV have no Notes (a deliberate difference from the frozen details page, D14), and neither does the Cashier see Prescription History.
+**Sales and prescriptions do not exist until L12-L14, so L7 shows a dash for every figure that comes from them (never 0 or UGX 0). What later phases must change:**
+- **L12 (POS and Sales):**
+  - Fill the **Purchases** column (count and total spent under it) and **Last Purchase** (sale reference and date) in the list (`customers/index.blade.php`), the three summary cards (Completed Purchases, Total Spent, Last Purchase) and the record counter beside the **Sales History** heading on the details page (`customers/show.blade.php`). Replace the Sales History empty row with the sales table (Sale Reference, Date / Time, Total, Receipt, View Sale), newest first.
+  - Add the **"Sales" row button** on the list, shown only for a customer that has sales visible to the user (it opens the details page).
+  - **Only Completed sales count** towards the purchase count, total spent and last purchase; the Sales History table lists the sales the role may see.
+  - **Visibility, as the prototype (`customers.js` `canViewSale`):** the Administrator sees every sale of the organization; the Pharmacist sees the sales of the active branch; the Cashier sees only the sales of the active branch that the Cashier made. These rules also decide the purchase count, the total spent and the last purchase, so the figures differ by role.
+  - **The POS offers only Active customers** (Walk-in is `customer_id = NULL`), and checkout re-checks that the chosen customer is still Active ("The selected customer is no longer active. Choose an active customer or use Walk-in Customer.").
+  - `sales.customer_id` refers to `customers` with a **restrictive foreign key** (a customer with history is deactivated, never deleted).
+- **L13 (Receipts):** the Receipt column of the Sales History table shows the receipt number as a link for a Completed sale and a dash otherwise.
+- **L14 (Prescriptions):** fill the **Prescription History** table (reference, date, prescriber, status) on the details page for the Administrator and the Pharmacist, with the prototype's empty text kept for none. **The Cashier never sees prescription history on this page** (the section is not rendered). `prescriptions.customer_id` refers to `customers` with a restrictive foreign key. The prescription and POS forms keep an inactive customer as the "current" option while editing (FRONTEND_INVENTORY.md question 16, decide then).
+- **L8, L18, L19:** reuse `App\Support\PhoneRules` for the Phone B check (Users, Profile, System Settings).
 - [ ] L7 complete
 
 ### L8 — Users and Staff

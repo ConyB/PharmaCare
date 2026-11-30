@@ -1439,15 +1439,15 @@ Maintain optional customer records for sales and prescription workflows.
 
 ## Role Visibility
 
-Administrator: Full  
-Pharmacist: Full  
-Cashier: Add/Edit/View
+Administrator: Full (no delete)  
+Pharmacist: Add/Edit/View  
+Cashier: Add/Edit/View (no Notes)
+
+The list, Add and Edit are **full pages** (`/customers`, `/customers/create`, `/customers/{id}/edit`), as the frozen screen has them (plan D14).
 
 ## Primary Action
 
-All permitted roles:
-
-`+ Add Customer`
+All permitted roles: `Add Customer`, `Import CSV` and `Download Template`.
 
 ## Search
 
@@ -1457,41 +1457,32 @@ All permitted roles:
 
 ## Filters
 
-- Status where used
+- Status
 
 ## Table Columns
+
+Five customers per page, ordered by name; the address sits under the name ("No address recorded" when empty).
 
 - Customer
 - Phone
 - Email
-- Total Purchases / Purchase Count
-- Last Purchase
+- Purchases (completed purchase count and total spent)
+- Last Purchase (sale reference and date)
 - Status
 - Actions
 
+Until sales exist (L12) the Purchases and Last Purchase columns show a dash.
+
 ## Actions
 
-Administrator:
+Row buttons, as the frozen screen has them:
 
-- View
-- Edit
-- Sales History
-- Prescription History
-- Deactivate
-- Delete where safe
+- View (all roles)
+- Edit (all roles)
+- Sales (only for a customer that has sales visible to the user, from L12)
+- Deactivate / Activate (Administrator only, from the list, through the confirmation dialog)
 
-Pharmacist:
-
-- View
-- Edit
-- Sales History
-- Prescription History
-
-Cashier:
-
-- View
-- Edit
-- Sales History where permitted
+There is no Delete: a customer is retired by deactivation, which keeps sales, receipts and prescriptions intact.
 
 ---
 
@@ -1503,24 +1494,33 @@ Cashier:
 
 ## Sections
 
+Header: the name with the status badge, Back to Customers and Edit Customer; then three summary cards (Completed Purchases, Total Spent, Last Purchase; a dash until sales exist, L12).
+
 ### Customer Information
 
 - Name
 - Phone
 - Email
 - Address
-- Notes
+- Notes (Administrator and Pharmacist only: not rendered for the Cashier, plan D14)
+- Status
+
+### Record Context
+
+- Customer ID
+- Created
+- Last Updated
 
 ### Sales History
 
 - Sale Reference
-- Date
+- Date / Time
 - Total
 - Receipt
 
 ### Prescription History
 
-Where role permits:
+Administrator and Pharmacist only (never rendered for the Cashier):
 
 - Prescription Reference
 - Date
@@ -2567,7 +2567,9 @@ Suggested conceptual URLs:
 /prescriptions/{id}
 
 /customers
+/customers/create
 /customers/{id}
+/customers/{id}/edit
 
 /alerts/low-stock
 /alerts/expiry

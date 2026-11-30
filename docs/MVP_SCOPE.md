@@ -546,6 +546,7 @@ CSV import is limited to these four shared master-data modules. It does not incl
 - create customer;
 - view customer;
 - edit customer;
+- activate and deactivate customer (never delete: a customer is retired by deactivation);
 - contact details;
 - related sales history where appropriate;
 - related prescription history where appropriate.

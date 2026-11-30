@@ -750,6 +750,14 @@ The system shall support viewing related prescriptions where permitted.
 
 A walk-in sale shall not require customer registration unless business rules later change.
 
+### FR-CUST-009
+
+A customer shall be deactivated rather than deleted, so that related sales, receipts and prescriptions remain intact. Only the Administrator may activate or deactivate a customer.
+
+### FR-CUST-010
+
+Customer notes and the customer's prescription history shall be visible only to the Administrator and the Pharmacist; the Cashier shall not see, write or import them.
+
 ---
 
 # 14. Prescription Requirements
