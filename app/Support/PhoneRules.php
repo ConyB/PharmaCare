@@ -3,7 +3,7 @@
 namespace App\Support;
 
 /**
- * "Phone B": the frozen phone check of Customers (customers.js) that Profile (L18), Users (L8) and System Settings (L19)
+ * "Phone B": the frozen phone check of Customers (customers.js) that Users (L8, with its own message), Profile (L18) and System Settings (L19)
  * repeat. It is NOT the Supplier or Branch pattern. Only digits, + ( ) - and whitespace are allowed, with at least
  * 7 digits (one message), then at most 30 characters (its own message), in that order, as the prototype checks them.
  *

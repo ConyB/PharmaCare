@@ -1848,25 +1848,25 @@ Administrator only.
 ## Filters
 
 - Role
+- Branch
 - Status
 
 ## Table Columns
 
-- User
-- Email
-- Phone
+- User (name, then email and @username beneath)
 - Role
+- Branch
+- Phone
 - Status
-- Last Login where later supported
 - Actions
 
 ## Actions
 
-- View
-- Edit
+- View (a modal)
+- Edit (a modal; an Administrator resets another user's password by typing a new one)
 - Activate / Deactivate
-- Reset Password UI
-- Delete only where safe
+
+There is no Delete: a user is deactivated, never deleted (plan D15). Add, Edit and Details are modals on `/users`; there are no `/users/create` or `/users/{id}` pages.
 
 ---
 
@@ -1874,7 +1874,7 @@ Administrator only.
 
 ## Route Concept
 
-`/users/create`
+`/users` (a modal; there is no create page)
 
 ## Fields
 
@@ -1883,9 +1883,9 @@ Administrator only.
 - Phone
 - Username where used
 - Role
-- Temporary Password / Password field presentation
-- Status
-- Profile Image optional
+- Initial password
+- Status (Active or Inactive, default Active; read-only on Edit)
+- Assigned Branch (staff only; an Administrator is organization-wide)
 
 ---
 
@@ -1893,7 +1893,7 @@ Administrator only.
 
 ## Route Concept
 
-`/users/{id}`
+`/users` (a modal; there is no details page)
 
 ## Sections
 
