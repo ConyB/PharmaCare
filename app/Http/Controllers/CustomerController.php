@@ -6,6 +6,8 @@ use App\Enums\RecordStatus;
 use App\Http\Requests\StoreCustomerRequest;
 use App\Http\Requests\UpdateCustomerRequest;
 use App\Models\Customer;
+use App\Services\CsvImport\CsvImportService;
+use App\Services\CsvImport\CustomerCsvImport;
 use App\Support\ListFilter;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
@@ -21,7 +23,7 @@ class CustomerController extends Controller
 {
     private const PER_PAGE = 5;
 
-    public function index(Request $request): View|RedirectResponse
+    public function index(Request $request, CsvImportService $csvImport, CustomerCsvImport $import): View|RedirectResponse
     {
         Gate::authorize('viewAny', Customer::class);
 
@@ -53,6 +55,9 @@ class CustomerController extends Controller
             'customers' => $customers,
             'hasAny' => $customers->total() > 0 || Customer::forOrganization($organizationId)->exists(),
             'search' => $search,
+            // All three roles may import (Add permission), so the import modal is always on the page.
+            'import' => $import,
+            'importState' => $csvImport->pageState($import, $request->user()),
         ]);
     }
 

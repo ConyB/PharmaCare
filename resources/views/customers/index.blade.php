@@ -6,12 +6,15 @@
 @endpush
 
 {{-- $customers: paginator (notes are never loaded). $hasAny: the organization has at least one customer. $search: the typed search.
+     $import / $importState: the CSV import module and what its modal shows (every role may import).
      Sales and prescriptions do not exist until L12-L14, so the Purchases and Last Purchase columns show a dash (never 0
      or "No completed sales"), and the "Sales" row button does not exist yet. L12 fills them (see ROADMAP.md). --}}
 @section('content')
   <section class="customers-page">
     <x-page-header title="Customers" subtitle="Maintain optional customer records for sales and prescription workflows."
       :crumbs="[['label' => 'Customers']]">
+      <button type="button" class="btn btn-outline-primary" data-csv-open><i data-lucide="upload" aria-hidden="true"></i>Import CSV</button>
+      <a class="btn btn-outline-primary" href="{{ route('imports.template', $import->slug()) }}"><i data-lucide="download" aria-hidden="true"></i>Download Template</a>
       <a class="btn btn-primary" href="{{ route('customers.create') }}"><i data-lucide="user-plus" aria-hidden="true"></i>Add Customer</a>
     </x-page-header>
 
@@ -69,4 +72,6 @@
       </x-table-card>
     @endif
   </section>
+
+  <x-csv-import-modal :module="$import" :state="$importState" />
 @endsection
