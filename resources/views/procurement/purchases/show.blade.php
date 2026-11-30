@@ -17,6 +17,9 @@
         <span class="badge-status neutral">Branch: {{ $purchase->branch->name }}</span>
         <a class="btn btn-secondary" href="{{ route('purchases.index') }}"><i data-lucide="arrow-left" aria-hidden="true"></i>Back to Purchases</a>
         @if ($purchase->isDraft())
+          @can('update', $purchase)
+            <a class="btn btn-outline-primary" href="{{ route('purchases.edit', $purchase) }}"><i data-lucide="pencil" aria-hidden="true"></i>Edit Draft</a>
+          @endcan
           <button type="button" class="btn btn-primary" data-unavailable="Receive Stock"><i data-lucide="package-check" aria-hidden="true"></i>Receive Stock</button>
         @endif
       </div>

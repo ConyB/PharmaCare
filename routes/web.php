@@ -91,12 +91,21 @@ Route::middleware(['auth', 'active', 'no-store'])->group(function () {
     });
 
     // Purchases: full pages in the ACTIVE branch. The Administrator and the Pharmacist list and open them; only the
-    // Administrator (later routes) creates, edits and cancels a Draft. The Cashier has no Purchases page. The role
-    // middleware answers 403 before the {purchase} lookup (bootstrap/app.php). There is no delete, no CSV import and no
-    // print view. Receiving is L10.
-    Route::middleware('role:ADMIN,PHARMACIST')->controller(PurchaseController::class)->group(function () {
-        Route::get('/purchases', 'index')->name('purchases.index');
-        Route::get('/purchases/{purchase}', 'show')->whereNumber('purchase')->name('purchases.show');
+    // Administrator creates, edits and cancels a Draft. The Cashier has no Purchases page. The role middleware answers
+    // 403 before the {purchase} lookup (bootstrap/app.php). /purchases/create comes before {purchase}. There is no delete,
+    // no CSV import and no print view. Receiving is L10.
+    Route::controller(PurchaseController::class)->group(function () {
+        Route::middleware('role:ADMIN,PHARMACIST')->group(function () {
+            Route::get('/purchases', 'index')->name('purchases.index');
+            Route::get('/purchases/{purchase}', 'show')->whereNumber('purchase')->name('purchases.show');
+        });
+
+        Route::middleware('role:ADMIN')->group(function () {
+            Route::get('/purchases/create', 'create')->name('purchases.create');
+            Route::post('/purchases', 'store')->name('purchases.store');
+            Route::get('/purchases/{purchase}/edit', 'edit')->whereNumber('purchase')->name('purchases.edit');
+            Route::put('/purchases/{purchase}', 'update')->whereNumber('purchase')->name('purchases.update');
+        });
     });
 
     // Customers: full pages. All three roles may look, add and edit (the Cashier too); only the Administrator activates

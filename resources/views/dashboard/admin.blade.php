@@ -25,7 +25,7 @@
         <x-dashboard.quick-actions :actions="[
           ['label' => 'Add Medicine', 'description' => 'Update catalog', 'icon' => 'plus', 'page' => 'Medicines', 'route' => 'medicines.create'],
           ['label' => 'Add Supplier', 'description' => 'Manage suppliers', 'icon' => 'truck', 'page' => 'Suppliers', 'route' => 'suppliers.index'],
-          ['label' => 'New Purchase', 'description' => 'Record procurement', 'icon' => 'clipboard-plus', 'page' => 'Purchases'],
+          ['label' => 'New Purchase', 'description' => 'Record procurement', 'icon' => 'clipboard-plus', 'page' => 'Purchases', 'route' => 'purchases.create'],
           ['label' => 'Open POS', 'description' => 'Start a sale', 'icon' => 'monitor-smartphone', 'page' => 'Point of Sale', 'primary' => true],
           ['label' => 'View Reports', 'description' => 'Operational reports', 'icon' => 'chart-no-axes-combined', 'page' => 'Reports'],
           ['label' => 'Manage Users', 'description' => 'User access', 'icon' => 'user-cog', 'page' => 'Users', 'route' => 'users.index'],

@@ -12,7 +12,9 @@
   <section class="purchases-page">
     <x-page-header class="purchases-header" title="Purchases" :subtitle="'Manage medicine procurement for '.$branch->name.'.'"
       :crumbs="[['label' => 'Procurement'], ['label' => 'Purchases']]">
-      {{-- New Purchase (Administrator) arrives with the create page. --}}
+      @can('create', \App\Models\Purchase::class)
+        <a class="btn btn-primary" href="{{ route('purchases.create') }}"><i data-lucide="plus" aria-hidden="true"></i>New Purchase</a>
+      @endcan
     </x-page-header>
 
     <x-filter-bar :action="route('purchases.index')" placeholder="Search purchases..." label="Purchase filters" :statuses="false" :active="$filtered">
