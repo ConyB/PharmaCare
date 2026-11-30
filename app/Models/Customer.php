@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Enums\RecordStatus;
+use App\Support\Text;
 use Database\Factories\CustomerFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Builder;
@@ -48,6 +49,28 @@ class Customer extends Model
     public function scopeForOrganization(Builder $query, Organization|int $organization): Builder
     {
         return $query->where('organization_id', $organization instanceof Organization ? $organization->getKey() : $organization);
+    }
+
+    /**
+     * The phone as a tel: link: spaces (every kind JavaScript's `\s` knows) and hyphens removed, + and ( ) kept, as the
+     * prototype did. The stored phone only ever holds digits, + ( ) - and whitespace, and Blade escapes the result.
+     */
+    public function telHref(): ?string
+    {
+        return $this->phone === null || $this->phone === ''
+            ? null
+            : 'tel:'.preg_replace('/['.Text::JS_SPACE.'-]/u', '', $this->phone);
+    }
+
+    /**
+     * The email as a mailto: link. The address is percent-encoded (the @ is kept) because the frozen email pattern
+     * accepts `a@b.c?bcc=x`, and that must not add mail headers.
+     */
+    public function mailtoHref(): ?string
+    {
+        return $this->email === null || $this->email === ''
+            ? null
+            : 'mailto:'.str_replace('%40', '@', rawurlencode($this->email));
     }
 
     /**

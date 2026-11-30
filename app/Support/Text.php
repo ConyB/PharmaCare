@@ -11,6 +11,13 @@ class Text
 {
     private const WHITESPACE = '[\s\p{Z}]';
 
+    /**
+     * What JavaScript's `\s` matches, for use INSIDE a character class of a `/u` pattern. PHP's `\s` is not the same
+     * set, so the frozen JavaScript patterns (phone, email, tel: links) list the characters out. Used by the
+     * supplier and customer rules; do not change it without checking both.
+     */
+    public const JS_SPACE = '\t\n\x{0B}\f\r \x{00A0}\x{1680}\x{2000}-\x{200A}\x{2028}\x{2029}\x{202F}\x{205F}\x{3000}\x{FEFF}';
+
     /** Removes whitespace from both ends. */
     public static function trim(string $text): string
     {

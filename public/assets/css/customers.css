@@ -39,3 +39,8 @@
 @media (max-width: 991.98px) { .customer-details-page { grid-template-columns: minmax(0, 1fr); } .customer-details-grid { grid-template-columns: 1fr; } .customer-summary-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 @media (max-width: 767.98px) { .customers-page-header { display: grid; } .customer-detail-actions { justify-content: flex-start; } .customer-summary-grid { grid-template-columns: 1fr; } .customer-detail-list, .customer-form-grid { grid-template-columns: 1fr; } .customer-detail-field, .customer-detail-field:nth-last-child(-n+2) { border-bottom: 1px solid var(--border-color); } .customer-detail-field:last-child { border-bottom: 0; } }
 @media (max-width: 575.98px) { .customers-page-header > .btn, .customer-detail-actions .btn, .customer-form-actions .btn { width: 100%; } .customer-detail-actions, .customer-form-actions { display: grid; } .customer-form-card, .customer-detail-card { padding: 1rem; } }
+
+/* L7 (Blade): the shared page header adds its own bottom margin, but the frozen header sits in the page grid (gap 1.15rem) and has none. The filter bar keeps its mb-3: the frozen screen has it too. */
+.customers-page > .page-header { margin-bottom: 0; }
+/* With no Notes (Cashier) the info list has five fields, so the row of Phone/Email/Address/Status leaves one field alone on the last row: keep the border under its neighbour. */
+.customer-detail-list.is-odd .customer-detail-field:nth-last-child(2) { border-bottom: 1px solid var(--border-color); }

@@ -5,8 +5,9 @@
     <button class="btn btn-primary" type="button">Add Category</button>   (the slot holds the action buttons)
   </x-page-header>
   Extra classes for a page's own CSS go on the tag: class="branches-header".
+  Optional: <x-slot:title-aside> puts something beside the title, such as a status badge (Customer Details).
 --}}
-@props(['title', 'subtitle' => null, 'crumbs' => []])
+@props(['title', 'subtitle' => null, 'crumbs' => [], 'titleAside' => null])
 <header {{ $attributes->class(['page-header']) }}>
   <div>
     @if ($crumbs)
@@ -21,7 +22,11 @@
         @endforeach
       </nav>
     @endif
-    <h1>{{ $title }}</h1>
+    @if ($titleAside !== null && $titleAside->isNotEmpty())
+      <div class="page-header-title-line"><h1>{{ $title }}</h1>{{ $titleAside }}</div>
+    @else
+      <h1>{{ $title }}</h1>
+    @endif
     @if ($subtitle)<p>{{ $subtitle }}</p>@endif
   </div>
   @if ($slot->isNotEmpty())

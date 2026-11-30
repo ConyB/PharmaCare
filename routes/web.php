@@ -7,6 +7,7 @@ use App\Http\Controllers\BranchSwitchController;
 use App\Http\Controllers\CategoryController;
 use App\Http\Controllers\ComponentPreviewController;
 use App\Http\Controllers\CsvImportController;
+use App\Http\Controllers\CustomerController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\MedicineController;
 use App\Http\Controllers\SupplierController;
@@ -85,6 +86,12 @@ Route::middleware(['auth', 'active', 'no-store'])->group(function () {
         Route::put('/suppliers/{supplier}', 'update')->whereNumber('supplier')->name('suppliers.update');
         Route::patch('/suppliers/{supplier}/activate', 'activate')->whereNumber('supplier')->name('suppliers.activate');
         Route::patch('/suppliers/{supplier}/deactivate', 'deactivate')->whereNumber('supplier')->name('suppliers.deactivate');
+    });
+
+    // Customers: full pages. All three roles may look. There is no delete route.
+    Route::controller(CustomerController::class)->group(function () {
+        Route::get('/customers', 'index')->name('customers.index');
+        Route::get('/customers/{customer}', 'show')->whereNumber('customer')->name('customers.show');
     });
 
     // The shared CSV import for the modules listed in config/csv_import.php (never batches, stock, purchases,

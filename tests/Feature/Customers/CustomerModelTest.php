@@ -52,3 +52,16 @@ test('a customer cannot outlive its organization row (restrictive foreign key)',
 
     expect(fn () => $customer->organization->delete())->toThrow(QueryException::class);
 });
+
+test('the tel link removes every kind of space and the hyphens and keeps the plus and the parentheses', function () {
+    $customer = new Customer(['phone' => "+256 (700)\u{00A0}123-456\t7"]);
+
+    expect($customer->telHref())->toBe('tel:+256(700)1234567')
+        ->and((new Customer(['phone' => null]))->telHref())->toBeNull();
+});
+
+test('the mailto link percent-encodes the address but keeps the at sign, so a query tail adds no mail header', function () {
+    expect((new Customer(['email' => 'Jane@Example.test']))->mailtoHref())->toBe('mailto:Jane@Example.test')
+        ->and((new Customer(['email' => 'a@b.c?bcc=x']))->mailtoHref())->toBe('mailto:a@b.c%3Fbcc%3Dx')
+        ->and((new Customer(['email' => null]))->mailtoHref())->toBeNull();
+});
