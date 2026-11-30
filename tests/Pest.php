@@ -7,6 +7,7 @@ use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Testing\File;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Tests\TestCase;
 
@@ -242,4 +243,32 @@ function purchasePayload(int $supplierId, array $items, int $branchId, array $ov
         'form_complete' => '1',
         ...$overrides,
     ];
+}
+
+/**
+ * The SQL a callback runs, in order (transaction control statements are not queries and are not listed).
+ *
+ * @return list<string>
+ */
+function statementsOf(Closure $callback): array
+{
+    DB::flushQueryLog();
+    DB::enableQueryLog();
+    $callback();
+    $queries = array_column(DB::getQueryLog(), 'query');
+    DB::disableQueryLog();
+
+    return $queries;
+}
+
+/** The position of the first statement matching every pattern, or null. */
+function statementPosition(array $statements, string ...$patterns): ?int
+{
+    foreach ($statements as $position => $sql) {
+        if (collect($patterns)->every(fn (string $pattern): bool => str_contains($sql, $pattern))) {
+            return $position;
+        }
+    }
+
+    return null;
 }

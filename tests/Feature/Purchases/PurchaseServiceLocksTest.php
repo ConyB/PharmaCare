@@ -9,35 +9,6 @@ use App\Models\Supplier;
 use App\Services\PurchaseService;
 use Database\Factories\RoleFactory;
 use Illuminate\Auth\Access\AuthorizationException;
-use Illuminate\Support\Facades\DB;
-
-/**
- * The SQL a callback runs, in order (transaction control statements are not queries and are not listed).
- *
- * @return list<string>
- */
-function statementsOf(Closure $callback): array
-{
-    DB::flushQueryLog();
-    DB::enableQueryLog();
-    $callback();
-    $queries = array_column(DB::getQueryLog(), 'query');
-    DB::disableQueryLog();
-
-    return $queries;
-}
-
-/** The position of the first statement matching every pattern, or null. */
-function statementPosition(array $statements, string ...$patterns): ?int
-{
-    foreach ($statements as $position => $sql) {
-        if (collect($patterns)->every(fn (string $pattern): bool => str_contains($sql, $pattern))) {
-            return $position;
-        }
-    }
-
-    return null;
-}
 
 function headerFor(Supplier $supplier): array
 {

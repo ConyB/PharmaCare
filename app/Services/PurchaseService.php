@@ -56,6 +56,8 @@ class PurchaseService
 
     public const NOT_DRAFT_MESSAGE = 'Only a Draft purchase can be edited.';
 
+    public const CANCEL_NOT_DRAFT_MESSAGE = 'Only a Draft purchase can be cancelled.';
+
     public const OTHER_BRANCH_MESSAGE = 'This purchase belongs to another branch. Switch branch context to view it.';
 
     public const STALE_MESSAGE = 'This purchase was changed by someone else after you opened it. Reload to see the latest version.';
@@ -131,7 +133,11 @@ class PurchaseService
         $organizationId = $actor->organization_id;
 
         return DB::transaction(function () use ($actor, $branch, $purchase, $header, $items, $version, $organizationId): Purchase {
-            $locked = $this->lockDraft($actor, $branch, $purchase, self::NOT_DRAFT_MESSAGE);
+            $locked = $this->lockPurchase($actor, $branch, $purchase);
+
+            if (! $locked->isDraft()) {
+                throw new PurchaseRuleViolation(self::NOT_DRAFT_MESSAGE);
+            }
 
             if ((int) ($locked->updated_at?->getTimestamp() ?? 0) !== $version) {
                 throw new PurchaseRuleViolation(self::STALE_MESSAGE);
@@ -162,14 +168,43 @@ class PurchaseService
     }
 
     /**
+     * Cancels a Draft: one-way, never a delete, and it touches nothing else (no items, no stock). Safe to repeat: an
+     * already cancelled purchase is left alone (false). A Received purchase (L10) can never be cancelled here.
+     *
+     * @return bool true when the status changed, false when it was already cancelled
+     *
+     * @throws PurchaseRuleViolation
+     * @throws AuthorizationException when the acting Administrator may no longer act
+     */
+    public function cancel(User $actor, Branch $branch, Purchase $purchase): bool
+    {
+        return DB::transaction(function () use ($actor, $branch, $purchase): bool {
+            $locked = $this->lockPurchase($actor, $branch, $purchase);
+
+            if ($locked->status === PurchaseStatus::Cancelled) {
+                return false;
+            }
+
+            if (! $locked->isDraft()) {
+                throw new PurchaseRuleViolation(self::CANCEL_NOT_DRAFT_MESSAGE);
+            }
+
+            $locked->status = PurchaseStatus::Cancelled;
+            $locked->save();
+
+            return true;
+        }, 3);
+    }
+
+    /**
      * Steps 1 to 4 for an edit or a cancel: the branch row FOR SHARE (the first statement), the acting user, the
-     * organization row, then the purchase row FOR UPDATE. It checks that the purchase is in the working branch and is
-     * still a Draft, on the locked row.
+     * organization row, then the purchase row FOR UPDATE. It checks that the purchase is in the working branch; the
+     * caller checks the state (Draft) on the returned locked row.
      *
      * @throws PurchaseRuleViolation
      * @throws AuthorizationException
      */
-    private function lockDraft(User $actor, Branch $branch, Purchase $purchase, string $notDraftMessage): Purchase
+    private function lockPurchase(User $actor, Branch $branch, Purchase $purchase): Purchase
     {
         $organizationId = $actor->organization_id;
 
@@ -183,10 +218,6 @@ class PurchaseService
 
         if ($locked === null || $locked->branch_id !== $branch->id) {
             throw new PurchaseRuleViolation(self::OTHER_BRANCH_MESSAGE);
-        }
-
-        if (! $locked->isDraft()) {
-            throw new PurchaseRuleViolation($notDraftMessage);
         }
 
         return $locked;

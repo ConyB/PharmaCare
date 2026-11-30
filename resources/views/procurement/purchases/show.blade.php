@@ -20,6 +20,13 @@
           @can('update', $purchase)
             <a class="btn btn-outline-primary" href="{{ route('purchases.edit', $purchase) }}"><i data-lucide="pencil" aria-hidden="true"></i>Edit Draft</a>
           @endcan
+          @can('cancel', $purchase)
+            <x-confirm-form :action="route('purchases.cancel', $purchase)" method="PATCH" title="Cancel this Draft purchase?"
+              message="It will be marked Cancelled and can no longer be edited or received. No stock is affected and the record is kept."
+              confirm-label="Cancel Draft" :label="'Cancel Draft purchase '.$purchase->purchase_reference" class="btn btn-outline-danger">
+              <i data-lucide="circle-x" aria-hidden="true"></i>Cancel Draft
+            </x-confirm-form>
+          @endcan
           <button type="button" class="btn btn-primary" data-unavailable="Receive Stock"><i data-lucide="package-check" aria-hidden="true"></i>Receive Stock</button>
         @endif
       </div>
@@ -39,6 +46,9 @@
             {{-- Notes are escaped; the line breaks the user typed are kept. --}}
             <div class="category-view-item"><dt>Notes</dt><dd>@if ($purchase->notes){!! nl2br(e($purchase->notes)) !!}@else—@endif</dd></div>
           </dl>
+          @if ($purchase->status === \App\Enums\PurchaseStatus::Cancelled)
+            <p class="purchase-cancelled-note mb-0 mt-3 text-secondary">This purchase was cancelled. No stock was received.</p>
+          @endif
         </article>
 
         <article class="app-card table-card purchases-table purchase-items-detail">

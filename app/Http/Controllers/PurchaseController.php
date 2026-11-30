@@ -189,6 +189,26 @@ class PurchaseController extends Controller
     }
 
     /**
+     * Cancels a Draft (one-way, never a delete). Repeating it is safe: an info toast, nothing changes.
+     */
+    public function cancel(Request $request, Purchase $purchase, PurchaseService $service): RedirectResponse
+    {
+        Gate::authorize('cancel', $purchase);
+
+        $branch = $this->guard->sameBranch($request, $purchase);
+
+        try {
+            $changed = $service->cancel($request->user(), $branch, $purchase);
+        } catch (PurchaseRuleViolation $violation) {
+            return redirect()->route('purchases.show', $purchase)->with('toast', ['type' => 'warning', 'message' => $violation->getMessage()]);
+        }
+
+        return redirect()->route('purchases.show', $purchase)->with('toast', $changed
+            ? ['type' => 'success', 'message' => 'Purchase cancelled successfully.']
+            : ['type' => 'info', 'message' => 'This purchase is already cancelled.']);
+    }
+
+    /**
      * Back to the form with what was typed. A rule with a field shows under that field (`items` is the line under the item
      * table); any other shows at the top of the form. The shared toast says "Please correct the highlighted fields."
      */

@@ -105,6 +105,7 @@ Route::middleware(['auth', 'active', 'no-store'])->group(function () {
             Route::post('/purchases', 'store')->name('purchases.store');
             Route::get('/purchases/{purchase}/edit', 'edit')->whereNumber('purchase')->name('purchases.edit');
             Route::put('/purchases/{purchase}', 'update')->whereNumber('purchase')->name('purchases.update');
+            Route::patch('/purchases/{purchase}/cancel', 'cancel')->whereNumber('purchase')->name('purchases.cancel');
         });
     });
 
