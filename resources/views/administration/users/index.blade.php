@@ -147,7 +147,7 @@
           </div>
           <div class="modal-footer">
             <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Close</button>
-            <button type="button" class="btn btn-outline-primary" data-user-detail-edit><i data-lucide="pencil" aria-hidden="true"></i>Edit User</button>
+            <button type="button" class="btn btn-outline-primary" data-user-detail-edit>Edit User</button>
           </div>
         </div>
       </div>
