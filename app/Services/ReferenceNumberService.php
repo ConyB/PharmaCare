@@ -9,15 +9,19 @@ use Illuminate\Support\Facades\DB;
 use LogicException;
 
 /**
- * Works out the next reference number, such as PUR-2026-000001: one sequence per organization, reference type and
- * calendar year (DATABASE_DESIGN.md section 41). There is no counter table: the next number is the highest saved one
- * plus one, found through the (organization_id, reference) unique index.
+ * Works out the next reference number, such as PUR-2026-000001 or ADJ-2026-000001: one sequence per organization,
+ * reference type and calendar year (DATABASE_DESIGN.md section 41). There is no counter table: the next number is the
+ * highest saved one plus one, found through an (organization_id, reference) index.
  *
  * THIS CLASS DOES NOT LOCK. Two requests that read the same highest number would both pick the next one, so the caller
- * must already hold a lock that serializes them (PurchaseService holds the organization's branch rows) and must save the
- * record in the same transaction. The unique index is the safety net: a collision fails loudly, never saves a duplicate.
- * The lock must also be the first read of the transaction: under MySQL's REPEATABLE READ the read below takes the
- * snapshot, and it has to see what the previous lock holder committed.
+ * must already hold a lock that serializes them and must save the record in the same transaction:
+ *   PUR  PurchaseService holds all the organization's branch rows FOR UPDATE. The (organization_id, purchase_reference)
+ *        UNIQUE index is the safety net: a collision fails loudly, never saves a duplicate.
+ *   ADJ  StockAdjustmentService holds the ORGANIZATION row FOR UPDATE (plan D18 item 7). stock_movements.reference_number
+ *        has NO unique index (receiving writes one PUR- number on several movements), so that lock is the only guarantee;
+ *        the service also checks the new number with a locking read before it saves (plan D19).
+ * The lock must also come before the first plain read of the transaction: under MySQL's REPEATABLE READ the read below
+ * takes the snapshot (when it is the first plain read), and it has to see what the previous lock holder committed.
  *
  * The year is the year of CREATION (the server's clock, Africa/Kampala), not of the record's own date. The suffix is a
  * fixed six digits, so text order equals number order. After 999999 the number is refused, never widened to seven

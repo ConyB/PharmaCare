@@ -57,6 +57,26 @@ test('the ledger indexes serve the Stock Movements page and its type options, an
         ->and($indexes->filter(fn (array $index): bool => $index['unique'] && ! $index['primary']))->toBeEmpty();
 });
 
+test('the ADJ sequence has its (organization_id, reference_number) index, and it is not unique (L11B)', function () {
+    $index = collect(Schema::getIndexes('stock_movements'))->keyBy('name')['stock_movements_reference_index'];
+
+    expect($index['columns'])->toBe(['organization_id', 'reference_number'])
+        ->and($index['unique'])->toBeFalse();
+});
+
+test('every movement type has one fixed direction, the frozen label and the frozen badge', function () {
+    $expected = [
+        'PURCHASE_RECEIPT' => ['IN', 'Purchase Receipt', 'neutral'],
+        'ADJUSTMENT_IN' => ['IN', 'Adjustment In', 'warning'],
+        'ADJUSTMENT_OUT' => ['OUT', 'Adjustment Out', 'warning'],
+        'EXPIRED' => ['OUT', 'Expired Stock', 'neutral'],
+        'DAMAGED' => ['OUT', 'Damaged Stock', 'neutral'],
+    ];
+
+    expect(collect(MovementType::cases())->mapWithKeys(fn (MovementType $type): array => [$type->value => [$type->direction()->value, $type->label(), $type->badgeClass()]])->all())->toBe($expected)
+        ->and(array_map(fn (MovementType $type): string => $type->value, MovementType::adjustable()))->toBe(['ADJUSTMENT_IN', 'ADJUSTMENT_OUT', 'EXPIRED', 'DAMAGED']);
+});
+
 test('no application code updates, deletes or truncates stock movements, not even through the query builder', function () {
     $offenders = [];
 

@@ -13,7 +13,7 @@ use LogicException;
 
 /**
  * One row of the inventory ledger (DATABASE_DESIGN.md section 20). Written in the same transaction as the stock change
- * it records, by the approved workflow only (L10: PurchaseService::receive). Nothing is mass assignable, and a movement
+ * it records, by the approved workflows only (L10: PurchaseService::receive; L11B: StockAdjustmentService). Nothing is mass assignable, and a movement
  * is never edited or deleted: booted() refuses both.
  */
 class StockMovement extends Model
@@ -23,6 +23,10 @@ class StockMovement extends Model
 
     /** reference_type of a movement made by receiving a purchase (the frozen screen's value). */
     public const REFERENCE_PURCHASE = 'Purchase';
+
+    /** reference_type of a movement made by an adjustment, a write-off or Opening Stock (L11B, the frozen screen's value).
+     *  Its reference_id is NULL: there is no adjustments table; reference_number holds the ADJ- number. */
+    public const REFERENCE_ADJUSTMENT = 'Adjustment';
 
     /** The note of a receiving movement (the frozen screen's text). */
     public const RECEIVING_NOTE = 'Stock received through controlled purchase receiving.';
