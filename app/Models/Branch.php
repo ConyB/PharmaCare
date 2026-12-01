@@ -57,7 +57,8 @@ class Branch extends Model
      * reads the primary key (id order) and sometimes that index (code order), and InnoDB takes row locks in the order it
      * reads them: two transactions reading in different orders deadlocked when they overlapped (found by
      * scripts/concurrency-check.php in L9). With the hint every transaction takes the same locks in the same order, and
-     * only this organization's rows are locked (a primary key scan locks every organization's rows).
+     * only this organization's rows are locked (a primary key scan locks every organization's rows). The rows are LOCKED in
+     * (organization_id, code) index order; `orderBy('id')` only orders the rows that are returned.
      *
      * @return Collection<int, Branch>
      */

@@ -92,7 +92,7 @@ Route::middleware(['auth', 'active', 'no-store'])->group(function () {
 
     // Purchases: full pages in the ACTIVE branch. The Administrator and the Pharmacist list and open them; only the
     // Administrator creates, edits and cancels a Draft. The Cashier has no Purchases page. The role middleware answers
-    // 403 before the {purchase} lookup (bootstrap/app.php). /purchases/create comes before {purchase}. There is no delete,
+    // 403 before the {purchase} lookup (bootstrap/app.php). /purchases/create is declared after /purchases/{purchase}; it still works because {purchase} has whereNumber, so "create" never matches it. There is no delete,
     // no CSV import and no print view. Receiving is L10.
     Route::controller(PurchaseController::class)->group(function () {
         Route::middleware('role:ADMIN,PHARMACIST')->group(function () {

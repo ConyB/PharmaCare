@@ -3225,7 +3225,7 @@ Affected:   L3, L3B, L4 and every later module screen.   Migration: None.
 Decision:   1. Branches at /branches, Administrator only (role middleware + BranchPolicy). {branch} is bound
                to the Administrator's own organization only (Route::bind): another organization's
                branch is a 404. No delete route, no details page; Details is a modal.
-            2. BranchService locks ALL of the organization's branch rows (id order) inside one
+            2. BranchService locks ALL of the organization's branch rows (in (organization_id, code) index order since L9, Branch::lockAllOf) inside one
                transaction and checks the rules under the lock: exactly one main branch, only an active
                branch can be main, the main branch cannot be deactivated, a branch with active assigned
                staff cannot be deactivated. A submitted is_main=0 on the main branch is refused; an
@@ -3551,7 +3551,7 @@ Decision:   1. Users & Staff at /users, Administrator only (role middleware, whi
                branch only. Nobody can deactivate themselves or change their own role. At least one active Administrator
                always remains.
             6. LOCKS (UserService). Every add, edit, activate and deactivate runs in one transaction that locks, in this
-               order: (1) all the organization's branch rows by id (the same lock as BranchService, so a branch cannot be
+               order: (1) all the organization's branch rows (Branch::lockAllOf, locked in (organization_id, code) index order; the same lock as BranchService, so a branch cannot be
                deactivated while a user is assigned to it), (2) all its Administrator rows by id (the acting Administrator
                is one of them, and the last-Administrator count is made on exactly these rows), (3) the target row. The
                branch lock is the FIRST statement. The organization-row lock of Suppliers is deliberately NOT used: a

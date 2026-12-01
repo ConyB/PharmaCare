@@ -24,7 +24,9 @@ use Illuminate\Support\Facades\DB;
  * The purchase saves that must hold even if two requests arrive at once. Every save is ONE transaction that takes its
  * locks in ONE fixed order, so no two requests can lock in opposite orders (no deadlock). The order is:
  *
- *   1. the BRANCH row(s)          create: ALL the organization's branch rows FOR UPDATE, by id (the same first lock as
+ *   1. the BRANCH row(s)          create: ALL the organization's branch rows FOR UPDATE through Branch::lockAllOf, LOCKED
+ *                                 in (organization_id, code) index order (its orderBy('id') only orders the returned rows;
+ *                                 the same first lock as
  *                                 BranchService and UserService, so a purchase, a branch change and a user change of one
  *                                 organization run one after another, and two creates never read the same "highest
  *                                 number"). edit / cancel: the ONE branch row FOR SHARE (it still excludes the other two).
