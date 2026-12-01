@@ -145,7 +145,7 @@ class BranchService
      */
     private function lockBranchesOf(int $organizationId): Collection
     {
-        return Branch::forOrganization($organizationId)->orderBy('id')->lockForUpdate()->get();
+        return Branch::lockAllOf($organizationId);
     }
 
     /**

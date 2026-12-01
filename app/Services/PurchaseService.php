@@ -85,7 +85,7 @@ class PurchaseService
         try {
             return DB::transaction(function () use ($actor, $branch, $header, $items, $organizationId): Purchase {
                 // 1. All the organization's branch rows. This is the FIRST statement of the transaction.
-                $branches = Branch::forOrganization($organizationId)->orderBy('id')->lockForUpdate()->get();
+                $branches = Branch::lockAllOf($organizationId);
                 $this->assertBranchActive($branches->firstWhere('id', $branch->id));
 
                 $this->lockActingAdministrator($actor);              // 2

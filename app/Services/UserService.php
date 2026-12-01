@@ -219,7 +219,7 @@ class UserService
     {
         $organizationId = $actor->organization_id;
 
-        $branches = Branch::forOrganization($organizationId)->orderBy('id')->lockForUpdate()->get();
+        $branches = Branch::lockAllOf($organizationId);
 
         $adminRoleId = Role::query()->where('code', RoleCode::Admin->value)->value('id');
 
