@@ -237,7 +237,7 @@ Administrator-only. Branch assignment, role assignment, deactivation, password h
 - **L12 (FEFO):** the medicine rows are locked BEFORE any batch row, in id order (a FEFO locking read takes next-key locks on the batch index; a receive inserting into that range while holding the medicine row would otherwise close a circle with a checkout that holds batch locks and then needs the medicine row for its `sale_items` insert). The `expiry_date >= today` filter sits INSIDE the locked FEFO query. Run `scripts/concurrency-check.php` again with checkouts against receives.
 - **L15 (alerts):** use `App\Enums\ExpiryStatus` and `App\Support\ExpiryWarning` (system_settings.expiry_warning_days, today in Africa/Kampala); alerts are branch-aware and count batches with `quantity_remaining > 0`, as the frozen screen does.
 - **L16 (dashboard):** the frozen "Recent Receiving" panel orders received purchases by `received_at` (falling back to the purchase date), while D16 says it uses the Purchases list query (newest purchase date first). Decide which in L16; do not create a separate total.
-- [ ] L10 complete
+- [x] L10 complete
 
 ### L11 — Stock Movements and Current Stock
 **Decide before starting:** where stock adjustments and write-offs live (page or modal, and which roles). No screen or phase exists for them yet.
