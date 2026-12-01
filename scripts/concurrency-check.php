@@ -73,7 +73,7 @@ foreach ([
     $_ENV[$name] = $_SERVER[$name] = $value;
 }
 
-$options = getopt('', ['child', 'wipe-pharmacare-test', 'rounds-b::', 'no-purchases', 'only-b']);
+$options = getopt('', ['child', 'wipe-pharmacare-test']);
 $isChild = array_key_exists('child', $options);
 
 require $root.'/vendor/autoload.php';
@@ -168,11 +168,6 @@ function runParent(string $root): int
         }
     };
 
-    // Investigation switches: --rounds-b=N repeats scenario B, --no-purchases leaves the purchases out of B, --only-b stops after B.
-    $options = getopt('', ['rounds-b::', 'no-purchases', 'only-b']);
-    $roundsB = (int) ($options['rounds-b'] ?? 5);
-    $withPurchases = ! array_key_exists('no-purchases', $options);
-
     // A. Eight purchases created at the same moment.
     $jobs = [];
     foreach (range(1, 8) as $n) {
@@ -187,10 +182,10 @@ function runParent(string $root): int
     ));
 
     // B. Purchases while suppliers, medicines, users and branches of the same organization are being saved (5 rounds).
-    foreach (range(1, $roundsB) as $round) {
+    foreach (range(1, 5) as $round) {
         $before = (int) DB::table('purchases')->where('organization_id', $world['org'])->count();
         $jobs = [];
-        foreach ($withPurchases ? range(1, 4) : [] as $n) {
+        foreach (range(1, 4) as $n) {
             $jobs[] = purchaseCreateJob($world, $n % 2 === 0 ? 'admin1' : 'admin2');
         }
         foreach (range(1, 3) as $n) {
@@ -212,13 +207,9 @@ function runParent(string $root): int
         $created = (int) DB::table('purchases')->where('organization_id', $world['org'])->count() - $before;
         $report("B$round. purchases + supplier/medicine/user/branch saves", $results, array_merge(
             failedOnes($results),
-            $created === ($withPurchases ? 4 : 0) ? [] : ["$created purchases were created (expected 4)"],
+            $created === 4 ? [] : ["$created purchases were created (expected 4)"],
             duplicateReferences($world['org']),
         ));
-    }
-
-    if (array_key_exists('only-b', $options)) {
-        return count($failures) > 0 ? 1 : ($retries > 0 ? 3 : 0);
     }
 
     // C. Three different Drafts edited at once, while their suppliers and a medicine are being saved.
