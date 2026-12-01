@@ -258,7 +258,7 @@ The decision asked for here (where adjustments and write-offs live, and which ro
 - **Known UI choices to keep:** Stock Details is titled "Current Stock" (frozen); the Current Stock empty row and the Stock Details batch pagination are approved additions (D18).
 
 **Done when:** every page shows the same figure for the same medicine and branch; another branch or organization never appears; the Cashier gets 403 on the ledger; tests pass.
-- [ ] L11A complete
+- [x] L11A complete
 
 ### L11B — Opening Stock, adjustments and write-offs
 **Decided in plan D18 (items 2 to 7), built here:**
