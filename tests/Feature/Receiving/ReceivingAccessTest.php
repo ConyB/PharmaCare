@@ -113,6 +113,15 @@ test('a received or cancelled purchase sends the page to its details with the fr
         ->assertSessionHas('toast', ['type' => 'warning', 'message' => 'This purchase is not eligible for stock receiving.']);
 })->with([PurchaseStatus::Received, PurchaseStatus::Cancelled]);
 
+test('the pharmacist dashboard Receive Stock shortcut opens the unfiltered purchase list', function () {
+    signedInAs('pharmacist');
+
+    $html = $this->get(route('dashboard'))->assertOk()->getContent();
+
+    expect($html)->toMatch('/<a href="'.preg_quote(route('purchases.index'), '/').'" class="quick-action[^"]*">\s*<span class="quick-action-icon"><i data-lucide="package-check"[^>]*><\/i><\/span>\s*<span><strong>Receive Stock<\/strong>/')
+        ->not->toContain('data-unavailable="Receive Stock"');
+});
+
 test('the sidebar keeps Purchases active on the Receive Stock page', function () {
     [, $organization, $branch] = signedInAs('pharmacist');
     $purchase = draftToReceive($organization, $branch);

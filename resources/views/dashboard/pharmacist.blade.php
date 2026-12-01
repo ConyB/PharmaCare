@@ -26,7 +26,7 @@
           ['label' => 'Add Medicine', 'description' => 'Update catalog', 'icon' => 'plus', 'page' => 'Medicines', 'route' => 'medicines.create'],
           ['label' => 'Add Prescription', 'description' => 'Record prescription', 'icon' => 'file-plus', 'page' => 'Prescriptions'],
           ['label' => 'View Current Stock', 'description' => 'Inspect availability', 'icon' => 'boxes', 'page' => 'Current Stock'],
-          ['label' => 'Receive Stock', 'description' => 'Confirm delivery', 'icon' => 'package-check', 'page' => 'Receive Stock'],
+          ['label' => 'Receive Stock', 'description' => 'Confirm delivery', 'icon' => 'package-check', 'page' => 'Receive Stock', 'route' => 'purchases.index'],
           ['label' => 'Open POS', 'description' => 'Start a sale', 'icon' => 'monitor-smartphone', 'page' => 'Point of Sale', 'primary' => true],
           ['label' => 'Expiry Alerts', 'description' => 'Review batches', 'icon' => 'calendar-clock', 'page' => 'Expiry Alerts'],
         ]" />
