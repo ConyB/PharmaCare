@@ -18,6 +18,7 @@ use App\Models\PurchaseItem;
 use App\Models\StockMovement;
 use App\Models\Supplier;
 use App\Models\User;
+use App\Support\ActingUser;
 use App\Support\PurchaseFieldRules;
 use App\Support\ReceivingFieldRules;
 use Carbon\CarbonInterface;
@@ -318,12 +319,7 @@ class PurchaseService
     private function assertSameLot(int $organizationId, PurchaseItem $item, string $medicineName, array $rows): void
     {
         foreach ($rows as $row) {
-            $otherExpiry = MedicineBatch::forOrganization($organizationId)
-                ->where('medicine_id', $item->medicine_id)
-                ->where('batch_number', $row['batch_number'])
-                ->where('expiry_date', '<>', $row['expiry_date'])
-                ->orderBy('id')
-                ->value('expiry_date');
+            $otherExpiry = ReceivingFieldRules::otherLotExpiry($organizationId, $item->medicine_id, $row['batch_number'], $row['expiry_date']);
 
             if ($otherExpiry !== null) {
                 throw new PurchaseRuleViolation(self::lotMessage($row['batch_number'], $medicineName, (string) $otherExpiry), 'items.'.$item->id);
@@ -432,21 +428,15 @@ class PurchaseService
     }
 
     /**
-     * The acting user must still be active, in the organization, and in the SAME role the request started with. The
-     * policy already decided that role may act (an Administrator for a purchase save, an Administrator or a Pharmacist for
-     * receiving), so an unchanged role means it still may; another Administrator may have deactivated or demoted them
-     * since. A Pharmacist receiving must also still be assigned to the purchase's branch ($staffBranchId).
+     * The acting user must still be active and in the same role (an Administrator for a purchase save, an Administrator
+     * or a Pharmacist for receiving); a Pharmacist receiving must still be assigned to the purchase's branch. The check
+     * itself is App\Support\ActingUser, shared with StockAdjustmentService.
      *
      * @throws AuthorizationException
      */
     private function lockActingUser(User $actor, ?int $staffBranchId = null): void
     {
-        $locked = User::forOrganization($actor->organization_id)->whereKey($actor->id)->sharedLock()->first(['id', 'role_id', 'branch_id', 'status']);
-
-        if ($locked === null || ! $locked->isActive() || $locked->role_id !== $actor->role_id
-            || ($staffBranchId !== null && $locked->branch_id !== $staffBranchId)) {
-            throw new AuthorizationException('This action is no longer allowed for your account.');
-        }
+        ActingUser::lock($actor, $staffBranchId);
     }
 
     private function lockOrganization(int $organizationId): void

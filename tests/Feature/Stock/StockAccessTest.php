@@ -49,16 +49,17 @@ test('the cashier gets 403 on Stock Movements before any movement is read', func
     expect(collect($sql)->filter(fn (string $query): bool => str_contains($query, 'stock_movements')))->toBeEmpty();
 });
 
-test('the policies decide the stock abilities per role', function (string $role, bool $stock, bool $receiving, bool $ledger) {
+test('the policies decide the stock abilities per role', function (string $role, bool $stock, bool $receiving, bool $ledger, bool $adjust) {
     [$user] = signedInAs($role);
 
     expect($user->can('viewAny', MedicineBatch::class))->toBe($stock)
         ->and($user->can('viewReceivingDetails', MedicineBatch::class))->toBe($receiving)
-        ->and($user->can('viewAny', StockMovement::class))->toBe($ledger);
+        ->and($user->can('viewAny', StockMovement::class))->toBe($ledger)
+        ->and($user->can('adjust', MedicineBatch::class))->toBe($adjust);
 })->with([
-    'administrator' => ['admin', true, true, true],
-    'pharmacist' => ['pharmacist', true, true, true],
-    'cashier' => ['cashier', true, false, false],
+    'administrator' => ['admin', true, true, true, true],
+    'pharmacist' => ['pharmacist', true, true, true, false],
+    'cashier' => ['cashier', true, false, false, false],
 ]);
 
 test('the sidebar links Current Stock for every role and Stock Movements for the staff only, active on nested pages', function (string $role, bool $ledger) {
