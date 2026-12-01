@@ -1,8 +1,9 @@
 <?php
 
 /*
- * REAL PARALLEL CHECK of the purchase and receiving locks (L9 and L10, plan decisions D16 and D17). Rounds A-F are the
- * purchase saves; rounds G-K are receiving (PurchaseService::receive). Pest cannot do this: RefreshDatabase wraps each test
+ * REAL PARALLEL CHECK of the purchase, receiving and stock adjustment locks (L9, L10 and L11B, plan decisions D16, D17 and
+ * D19). Rounds A-F are the purchase saves; rounds G-K are receiving (PurchaseService::receive); rounds L-Q are Opening
+ * Stock, adjustments and write-offs (StockAdjustmentService). Pest cannot do this: RefreshDatabase wraps each test
  * in ONE transaction, so two requests never really run at the same time. This script starts separate PHP processes that
  * wait for the same instant and then hit the real routes and services together, on `pharmacare_test` ONLY.
  *
@@ -30,6 +31,7 @@ use App\Enums\RecordStatus;
 use App\Enums\RoleCode;
 use App\Models\Branch;
 use App\Models\Medicine;
+use App\Models\MedicineBatch;
 use App\Models\Organization;
 use App\Models\Purchase;
 use App\Models\PurchaseItem;
@@ -384,6 +386,125 @@ function runParent(string $root): int
         $report("K$round. receives + purchase/supplier/medicine/user/branch saves", $results, $problems);
     }
 
+    // L. Two Expired write-offs of the same batch at once whose total (7 + 7) exceeds what it holds (10), 3 repeats. One
+    //    succeeds; the other is refused, as a stale balance or by the limit, whichever it meets. Either way the balance is
+    //    never below 0 and exactly one movement exists.
+    foreach (range(1, 3) as $round) {
+        $batch = worldBatch($world, 10, now()->subDays(3)->toDateString());
+        $results = runRound($root, [
+            adjustJob($world, $batch, $world['admin1'], 'EXPIRED', 7),
+            adjustJob($world, $batch, $world['admin2'], 'EXPIRED', 7),
+        ]);
+        $remaining = (int) DB::table('medicine_batches')->where('id', $batch->id)->value('quantity_remaining');
+        $movements = adjustmentCount([$batch->id]);
+        $problems = failedOnes($results, fn (array $r): bool => ($r['data']['status'] ?? 0) === 302);
+        if ($remaining < 0 || $movements !== 1 || $remaining !== 3) {
+            $problems[] = "expected one write-off (3 left, 1 movement); got $remaining left and $movements movement(s)";
+        }
+        $report("L$round. two write-offs of one batch, 7 + 7 of 10", $results, $problems);
+    }
+
+    // M. Four adjustments of four batches at once in one organization (3 repeats): four distinct, consecutive ADJ numbers.
+    foreach (range(1, 3) as $round) {
+        $batches = array_map(fn (): MedicineBatch => worldBatch($world, 10, now()->addYear()->toDateString(), 20), range(1, 4));
+        $jobs = [];
+        foreach ($batches as $n => $batch) {
+            $jobs[] = adjustJob($world, $batch, $n % 2 === 0 ? $world['admin1'] : $world['admin2'], ['ADJUSTMENT_IN', 'ADJUSTMENT_OUT', 'DAMAGED', 'ADJUSTMENT_OUT'][$n], 2);
+        }
+        $results = runRound($root, $jobs);
+        $numbers = DB::table('stock_movements')->whereIn('medicine_batch_id', array_map(fn (MedicineBatch $batch): int => $batch->id, $batches))
+            ->where('reference_type', 'Adjustment')->orderBy('reference_number')->pluck('reference_number')->all();
+        $sequence = array_map(fn (string $number): int => (int) substr($number, -6), $numbers);
+        $problems = array_merge(failedOnes($results, fn (array $r): bool => ($r['data']['status'] ?? 0) === 302), duplicateAdjustmentReferences($world['org']));
+        if (count(array_unique($numbers)) !== 4 || ($sequence !== [] && $sequence !== range($sequence[0], $sequence[0] + 3))) {
+            $problems[] = 'expected 4 distinct consecutive ADJ numbers; got '.implode(',', $numbers);
+        }
+        $report("M$round. 4 adjustments together: ADJ numbers", $results, $problems);
+    }
+
+    // N. A write-off against a receive of the same medicine (3 repeats): both succeed and each figure is right.
+    foreach (range(1, 3) as $round) {
+        $medicine = Medicine::factory()->create(['organization_id' => $world['org']]);
+        $batch = worldBatch($world, 10, now()->addYear()->toDateString(), null, $medicine->id);
+        $draft = makeDraftWith($world, [$medicine->id]);
+        $results = runRound($root, [
+            adjustJob($world, $batch, $world['admin1'], 'DAMAGED', 2),
+            receiveJob($draft, $world['pharmacist'], "N$round", now()->addYears(2)->toDateString()),
+        ]);
+        $problems = failedOnes($results, fn (array $r): bool => ($r['data']['status'] ?? 0) === 302);
+        if ((int) DB::table('medicine_batches')->where('id', $batch->id)->value('quantity_remaining') !== 8 || adjustmentCount([$batch->id]) !== 1
+            || DB::table('purchases')->where('id', $draft['id'])->value('status') !== 'Received' || batchCount($draft) !== 1) {
+            $problems[] = 'the write-off or the receive did not happen exactly once';
+        }
+        $report("N$round. write-off against a receive of the same medicine", $results, $problems);
+    }
+
+    // O. Opening Stock and a receive of the same medicine and batch number with DIFFERENT expiry dates at once (3 repeats):
+    //    the lot rule lets exactly one through.
+    foreach (range(1, 3) as $round) {
+        $medicine = Medicine::factory()->create(['organization_id' => $world['org']]);
+        $draft = makeDraftWith($world, [$medicine->id]);
+        $results = runRound($root, [
+            openingJob($world, $medicine->id, $world['admin1'], "LOT-O$round", now()->addYear()->toDateString()),
+            receiveJob($draft, $world['pharmacist'], "LOT-O$round", now()->addYears(2)->toDateString()),
+        ]);
+        $lots = (int) DB::table('medicine_batches')->where('medicine_id', $medicine->id)->where('batch_number', "LOT-O$round")->count();
+        $problems = failedOnes($results, fn (array $r): bool => ($r['data']['status'] ?? 0) === 302);
+        if ($lots !== 1) {
+            $problems[] = "expected exactly one batch LOT-O$round; got $lots";
+        }
+        $report("O$round. Opening Stock against a receive, same lot, other expiry", $results, $problems);
+    }
+
+    // P. Adjustments and Opening Stock while a purchase is created, a medicine and a supplier are saved, a user and a branch
+    //    are created, and a receive runs (3 rounds): every one succeeds and nothing waits in a circle.
+    foreach (range(1, 3) as $round) {
+        $shared = $world['medicines'][9];
+        $batches = [worldBatch($world, 10, now()->addYear()->toDateString(), 20, $shared), worldBatch($world, 10, now()->addYear()->toDateString(), 20)];
+        $draft = makeDraftWith($world, [$shared]);
+        $fresh = Medicine::factory()->create(['organization_id' => $world['org']]);
+        $jobs = [
+            adjustJob($world, $batches[0], $world['admin1'], 'ADJUSTMENT_OUT', 3),
+            adjustJob($world, $batches[1], $world['admin2'], 'ADJUSTMENT_IN', 3),
+            openingJob($world, $fresh->id, $world['admin1'], "P$round", now()->addYear()->toDateString()),
+            receiveJob($draft, $world['pharmacist'], "P$round-R", now()->addYear()->toDateString()),
+            purchaseCreateJob($world, 'admin2'),
+            ['task' => 'medicine-update', 'medicine_id' => $shared],
+            ['task' => 'supplier-update', 'supplier_id' => $world['suppliers'][0]],
+            ['task' => 'user-create', 'actor_id' => $world['admin2'], 'branch_id' => $world['main'], 'tag' => 'P'.$round.'-'.bin2hex(random_bytes(3))],
+            ['task' => 'branch-create', 'org' => $world['org'], 'tag' => 'P'.$round.'-'.bin2hex(random_bytes(3))],
+        ];
+        $results = runRound($root, $jobs);
+        $problems = array_merge(failedOnes($results), duplicateAdjustmentReferences($world['org']), duplicateReferences($world['org']));
+        if (adjustmentCount([$batches[0]->id, $batches[1]->id]) !== 2 || (int) DB::table('medicine_batches')->where('medicine_id', $fresh->id)->count() !== 1
+            || DB::table('purchases')->where('id', $draft['id'])->value('status') !== 'Received') {
+            $problems[] = 'an adjustment, the Opening Stock or the receive did not happen exactly once';
+        }
+        $report("P$round. adjustments + receive/purchase/medicine/supplier/user/branch", $results, $problems);
+    }
+
+    // Q. An adjustment while its Administrator is being deactivated by another Administrator (3 repeats): saved before the
+    //    deactivation, or refused (403 under the lock, or signed out first) with nothing saved.
+    foreach (range(1, 3) as $round) {
+        $target = User::factory()->admin()->create(['organization_id' => $world['org'], 'branch_id' => null]);
+        $batch = worldBatch($world, 10, now()->addYear()->toDateString());
+        $results = runRound($root, [
+            adjustJob($world, $batch, $target->id, 'DAMAGED', 1),
+            ['task' => 'user-deactivate', 'actor_id' => $world['admin1'], 'target_id' => $target->id],
+        ]);
+        $status = $results[0]['data']['status'] ?? 0;
+        $location = (string) ($results[0]['data']['location'] ?? '');
+        $movements = adjustmentCount([$batch->id]);
+        $remaining = (int) DB::table('medicine_batches')->where('id', $batch->id)->value('quantity_remaining');
+        $saved = $status === 302 && preg_match('#/stock/[0-9]+$#', $location) === 1 && $movements === 1 && $remaining === 9;
+        $refused = ($status === 403 || ($status === 302 && str_ends_with($location, '/login'))) && $movements === 0 && $remaining === 10;
+        $problems = $results[1]['ok'] ? [] : ['the deactivation failed: '.($results[1]['error'] ?? '')];
+        if (! $saved && ! $refused) {
+            $problems[] = "the adjustment answered $status ($location) with $movements movement(s) and $remaining left";
+        }
+        $report("Q$round. adjustment while its administrator is deactivated", $results, $problems);
+    }
+
     echo "\n";
 
     if ($failures !== []) {
@@ -526,6 +647,58 @@ function failedOnes(array $results, ?Closure $accept = null): array
     }
 
     return $problems;
+}
+
+/**
+ * A batch in the main branch (received 20 unless given), of a new medicine unless one is given, made in the database.
+ */
+function worldBatch(array $world, int $remaining, string $expiry, ?int $received = null, ?int $medicineId = null): MedicineBatch
+{
+    return MedicineBatch::factory()->create([
+        'organization_id' => $world['org'], 'branch_id' => $world['main'],
+        'medicine_id' => $medicineId ?? Medicine::factory()->create(['organization_id' => $world['org']])->id,
+        'quantity_received' => $received ?? max($remaining, 20), 'quantity_remaining' => $remaining, 'expiry_date' => $expiry,
+    ]);
+}
+
+/** An Adjust / Write Off request as the modal sends it, with its own one-time token; the page showed the batch as it is now. */
+function adjustJob(array $world, MedicineBatch $batch, int $userId, string $type, int $quantity): array
+{
+    return [
+        'task' => 'http', 'method' => 'POST', 'uri' => '/stock/'.$batch->medicine_id.'/adjustments', 'user_id' => $userId,
+        'payload' => [
+            '_modal' => 'stock-adjust', 'form_token' => bin2hex(random_bytes(20)), 'form_branch_id' => (string) $world['main'], 'page' => '1',
+            'type' => $type, 'batch_id' => (string) $batch->id, 'quantity' => (string) $quantity, 'reason' => 'Count Correction',
+            'notes' => 'Concurrency check', 'shown_remaining' => (string) $batch->quantity_remaining,
+        ],
+    ];
+}
+
+/** A Record Opening Stock request as the modal sends it. */
+function openingJob(array $world, int $medicineId, int $userId, string $lot, string $expiry): array
+{
+    return [
+        'task' => 'http', 'method' => 'POST', 'uri' => '/stock/'.$medicineId.'/opening-stock', 'user_id' => $userId,
+        'payload' => [
+            '_modal' => 'stock-opening', 'form_token' => bin2hex(random_bytes(20)), 'form_branch_id' => (string) $world['main'], 'page' => '1',
+            'batch_number' => $lot, 'quantity' => '5', 'manufacture_date' => '', 'expiry_date' => $expiry, 'unit_cost' => '10.00', 'notes' => '',
+        ],
+    ];
+}
+
+/** @param  list<int>  $batchIds */
+function adjustmentCount(array $batchIds): int
+{
+    return (int) DB::table('stock_movements')->whereIn('medicine_batch_id', $batchIds)->where('reference_type', 'Adjustment')->count();
+}
+
+/** @return list<string> */
+function duplicateAdjustmentReferences(int $org): array
+{
+    $duplicates = DB::table('stock_movements')->where('organization_id', $org)->where('reference_type', 'Adjustment')
+        ->select('reference_number')->groupBy('reference_number')->havingRaw('count(*) > 1')->pluck('reference_number')->all();
+
+    return $duplicates === [] ? [] : ['duplicate ADJ numbers: '.implode(',', $duplicates)];
 }
 
 /** @return list<string> */
