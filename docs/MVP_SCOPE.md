@@ -438,7 +438,7 @@ The included supplier workflow also supports CSV bulk import with a downloadable
 - view supplier;
 - edit supplier;
 - activate/deactivate supplier (there is no delete: a supplier is retired by deactivation, plan D13);
-- supplier purchase history access where appropriate (a notice in the Details modal until purchases exist in L9).
+- supplier purchase history access where appropriate (the Details modal shows the working branch's purchase history since L9).
 
 ## Typical Fields
 
@@ -473,10 +473,11 @@ The included supplier workflow also supports CSV bulk import with a downloadable
 - add multiple purchase items;
 - review purchase details;
 - edit allowed purchase information before completion;
+- cancel a Draft purchase (Administrator only, one-way, never a delete);
 - receive purchased stock;
 - purchase history;
 - filtering;
-- printing or viewing purchase summary if later useful.
+- printing or viewing purchase summary if later useful (no print view is built in the MVP).
 
 ## Purchase Items
 
@@ -487,9 +488,8 @@ Relevant item information may include:
 - medicine;
 - quantity;
 - purchase unit cost;
-- batch number;
-- expiry date;
-- line total.
+- batch number and expiry date (captured when the stock is received, not on the purchase form);
+- line total (calculated by the server).
 
 ## Purchase Statuses
 

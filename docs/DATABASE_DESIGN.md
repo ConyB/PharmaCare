@@ -638,6 +638,7 @@ Stores purchase transaction headers.
 - Cancelled purchases must not create stock.
 - Purchase references must be unique within the organization.
 - Receiving creates the authoritative medicine batches and stock movements.
+- Built in L9: `received_by` and `received_at` stay empty until L10 receives the purchase. Only a Draft is edited or cancelled; cancelling changes `status` to Cancelled and nothing else (there is no cancelled-by or cancelled-at column). `subtotal` and `total_amount` are equal (no tax, discount or other charge) and are calculated by the server in exact cents. A purchase is never deleted (restrictive foreign keys).
 
 ---
 
@@ -668,6 +669,8 @@ Stores individual medicine lines belonging to a purchase.
 Branch and organization ownership resolve through `purchase_id`.
 
 The backend must support multi-batch receiving where a purchase item is received from multiple batches.
+
+Built in L9: `quantity_received` is 0 (the column default) and `batch_number`, `manufacture_date` and `expiry_date` are empty until L10; the purchase form does not capture them. `unit_cost` and `line_total` are snapshots. Editing a Draft replaces ALL its items (new ids) in the same transaction as the header; a Received purchase's items are never replaced. No unique `(purchase_id, medicine_id)` index: validation stops a duplicate medicine.
 
 ---
 
@@ -1513,6 +1516,7 @@ Approved decisions:
 - References are generated server-side inside the same transaction that creates the record and must be safe under concurrent requests (for example by serializing on a lock and/or retrying on a unique-violation).
 - No separate counter table is part of the MVP. Adding one requires a formal change to this document.
 - Browser-submitted references must never be trusted.
+- Built in L9 for purchases (`ReferenceNumberService`): the next number is the highest saved number of that organization, type and year plus one, read under a lock that serializes the creators (the organization's branch rows, locked first by PurchaseService). The year is the year of creation (Africa/Kampala); the suffix is a fixed six digits and a sequence that reaches 999999 is refused, never widened. The unique index is the safety net. Later reference types (sales, receipts, prescriptions) add one `ReferenceType` case each and may serialize or retry on the unique violation (see ROADMAP.md, L9).
 
 ---
 
@@ -1815,10 +1819,9 @@ Purchase item:
 Medicine          → purchase_items.medicine_id
 Quantity          → purchase_items.quantity_ordered
 Unit Cost         → purchase_items.unit_cost
-Batch Number      → purchase_items.batch_number
-Expiry Date       → purchase_items.expiry_date
-Manufacture Date  → purchase_items.manufacture_date
 ```
+
+The purchase form has NO batch number, expiry date or manufacture date (the frozen screen has none): `purchase_items.batch_number`, `expiry_date` and `manufacture_date` are filled when the stock is received (L10), and `line_total`, `subtotal` and `total_amount` are calculated by the server.
 
 ## POS
 

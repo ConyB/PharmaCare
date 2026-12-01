@@ -752,7 +752,7 @@ Not visible to:
 
 ## Purpose
 
-Manage supplier records and provide access to supplier purchase history (the Purchase History section of the Details modal shows only a notice until L9).
+Manage supplier records and provide access to supplier purchase history (the Purchase History section of the Details modal shows the working branch's purchases since L9).
 
 ## Role Visibility
 
@@ -831,7 +831,7 @@ A modal on `/suppliers` (there is no `/suppliers/{id}` page).
 
 ### Purchase History
 
-Until L9 only the notice "Purchase records will appear here as procurement transactions are recorded." is shown. L9 and L10 add the purchase summary and history table (see `ROADMAP.md`).
+Since L9 the modal shows the working branch's purchases: Total Purchases (the exact UGX sum of RECEIVED purchases, a dash when there are none), Last Purchase Date (Received only) and a table of the newest 10 purchases of every status (reference as a link, date, amount, status). The prototype's notice is shown nowhere. Received purchases arrive with L10 (plan decision D16).
 
 ---
 
@@ -843,12 +843,12 @@ Until L9 only the notice "Purchase records will appear here as procurement trans
 
 ## Purpose
 
-Manage procurement transactions from suppliers.
+Manage procurement transactions from suppliers, in the ACTIVE branch (purchases are branch-owned; a purchase of another branch is never shown). Built in L9 as full pages (plan decision D16).
 
 ## Role Visibility
 
-Administrator: Full  
-Pharmacist: View / Receive  
+Administrator: Full (list, details, create, edit a Draft, cancel a Draft)  
+Pharmacist: View (list and details; receiving is L10)  
 Cashier: No Access
 
 ## Primary Action
@@ -866,8 +866,10 @@ Administrator:
 
 - Supplier
 - Status
-- Date Range
+- Date Range (From and To, on the purchase date)
 - Reset Filters
+
+The list is 8 per page, newest purchase date first, with a Previous / Next pager.
 
 ## Table Columns
 
@@ -877,22 +879,21 @@ Administrator:
 - Items
 - Total Amount
 - Status
-- Received By
 - Actions
+
+(Received By appears on the details page, not in the list: the frozen list has no such column.)
 
 ## Actions
 
 Administrator:
 
-- View
-- Edit Draft
-- Receive Stock
-- Cancel Draft
+- View (list). Edit Draft and Cancel Draft are on the details page.
+- Receive Stock (L10; until then the button says it is not available yet)
 
 Pharmacist:
 
 - View
-- Receive Stock where authorized
+- Receive Stock where authorized (L10)
 
 ---
 
@@ -900,7 +901,7 @@ Pharmacist:
 
 ## Route Concept
 
-`/purchases/create`
+`/purchases/create` (a Draft is edited at `/purchases/{id}/edit`, Administrator only)
 
 ## Sections
 
@@ -918,9 +919,8 @@ Each row may contain:
 - Medicine
 - Quantity
 - Purchase Unit Cost
-- Batch Number
-- Expiry Date
-- Line Total
+
+The form has no batch number, expiry date or line total: batch information is captured when the stock is received (L10), and line totals and the total are calculated by the server.
 
 ## Summary
 
@@ -932,8 +932,7 @@ Each row may contain:
 
 - Add Item
 - Remove Item
-- Save Draft
-- Save / Continue
+- Create Draft Purchase / Save Changes
 - Cancel
 
 ---
@@ -954,16 +953,16 @@ Each row may contain:
 - Status
 - Created By
 - Received By
+- Notes
 - Total
 
 ### Purchase Items
 
 - Medicine
-- Quantity
+- Quantity ordered and received
 - Unit Cost
-- Batch Number
-- Expiry Date
 - Line Total
+- Batches (a dash until L10)
 
 ### Receiving Status
 
@@ -976,9 +975,10 @@ Each row may contain:
 Depending on role and state:
 
 - Edit Draft
-- Receive Stock
-- Cancel Draft
-- Print / View Summary
+- Receive Stock (L10)
+- Cancel Draft (a Draft only; one-way, never a delete)
+
+There is no print view in the MVP.
 
 ---
 

@@ -814,6 +814,10 @@ record movement
 
 Never assume browser-side stock values are sufficient.
 
+## Lock order (added in L9, plan D16)
+
+Every transaction that locks rows takes its locks in ONE fixed order, so two requests can never wait for each other in a circle. Purchases and receiving (L10) lock, in this order: the branch row(s) (`Branch::lockAllOf()` for a create, the one branch row FOR SHARE otherwise), the acting user, the ORGANIZATION row FOR SHARE, the purchase row FOR UPDATE, the supplier row, the medicine rows in id order, and only then insert. The first statement of the transaction is a locking read and no plain SELECT comes before the last lock (MySQL's REPEATABLE READ takes its snapshot at the first plain SELECT). The organization row always comes before a supplier or medicine row, because SupplierService and MedicineService hold it FOR UPDATE and then their own row. A lock on all of an organization's rows must be forced through one index (`Branch::lockAllOf()`), because InnoDB locks rows in the order the optimizer reads them. A change to a locking service is checked with `scripts/concurrency-check.php` (real parallel processes on `pharmacare_test`).
+
 ---
 
 # 30. Purchase Rule
