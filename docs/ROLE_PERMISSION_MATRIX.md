@@ -536,7 +536,7 @@ Allowed:
 - Inspect batch breakdown
 - Access stock movement history
 - Access stock-related reports
-- Initiate approved stock adjustment workflows
+- Initiate approved stock adjustment workflows: **only the Administrator** records Opening Stock, Adjustment In, Adjustment Out, Expired and Damaged in the MVP, from Stock Details (plan D18, built in L11B)
 
 Not allowed:
 
@@ -551,11 +551,11 @@ Allowed:
 - View stock
 - Search
 - Filter
-- Inspect batch availability
+- Inspect batch availability (Stock Details and the Batch Details modal, purchase cost and supplier included)
 - View low-stock status
 - View expiry status
 
-May initiate approved stock adjustments only if later specifically granted.
+Not allowed (plan D18): Opening Stock, adjustments and write-offs. Expired and Damaged write-offs may be granted later only by a new decision.
 
 ---
 
@@ -563,7 +563,7 @@ May initiate approved stock adjustments only if later specifically granted.
 
 Allowed:
 
-- View medicine availability
+- View medicine availability (Current Stock and Stock Details of the assigned branch)
 - Search
 - Filter
 - View basic stock status
@@ -571,7 +571,7 @@ Allowed:
 Not allowed:
 
 - Adjust stock
-- View purchase costs
+- View purchase costs, or the received quantity, received date, manufacture date, supplier and purchase reference of a batch (absent from Stock Details and the Batch Details modal, as frozen; L11A)
 - Perform stock administration
 
 ---
@@ -593,18 +593,20 @@ Allowed:
 - Record expired stock adjustment where supported
 - Access reports
 
+The ledger (`/stock-movements`, the active branch) is view-only; adjustments and write-offs are recorded from Stock Details by the Administrator only (plan D18). The movement detail modal shows Reference Type to the Administrator only, as frozen: a display difference, not a permission.
+
 ---
 
 ## Pharmacist
 
 Allowed:
 
-- View stock movements relevant to pharmacy operations
+- View stock movements relevant to pharmacy operations (the active branch's ledger)
 - Search
 - Filter
 - Inspect sale/purchase-related movement context
 
-May be allowed to record pharmacy-related adjustments such as damaged or expired stock only if this is later explicitly approved.
+Not allowed in the MVP (plan D18): recording any adjustment or write-off, including damaged or expired stock. That may be granted later only by a new decision.
 
 Default MVP assumption:
 
@@ -616,7 +618,7 @@ Default MVP assumption:
 
 Allowed:
 
-- No standalone Stock Movements page; sale-related stock effects may appear contextually within transaction views
+- No standalone Stock Movements page (403, no sidebar entry; plan D18); sale-related stock effects may appear contextually within transaction views
 
 Not allowed:
 
@@ -1655,8 +1657,8 @@ This distinction should later be reflected in Laravel queries and policies.
 | Categories | CRUD | R | R |
 | Medicines | CRU + Activate/Deactivate (no delete) | CRU | R |
 | Batches | R / Controlled U | R | Limited R |
-| Stock | R / Adjust | R | R |
-| Stock Movements | CR | R | Limited R |
+| Stock | R / Adjust (L11B) | R | R (no costs) |
+| Stock Movements | CR (created only by the controlled workflows) | R | None (no page; D18) |
 | Suppliers | CRU + Activate/Deactivate (no delete) | R | None |
 | Purchases | CRUD / Process | R / Process | None |
 | Customers | CRU + Activate/Deactivate (no delete) | CRU | CRU (no Notes) |

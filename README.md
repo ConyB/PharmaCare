@@ -23,6 +23,8 @@ A branch-aware Pharmacy Management System for Uganda, built with Laravel and a B
 | Payments | Cash and Mobile Money (recorded manually) in UGX |
 | Not in the MVP | Refunds, discounts, returns, credit sales, inter-branch transfers, subscriptions and billing, payment gateways |
 
+**Current stock** (since L11A) is never stored: `App\Support\CurrentStock` derives it for the active branch from the batch balances (saleable = batches that have not expired; status from the reorder level; expiry risk from the batches with stock), so every page shows the same figure.
+
 ## Tech stack
 
 - Laravel 13, PHP 8.5, MySQL 8.4 (local databases `pharmacare` and `pharmacare_test`), hosted on Laravel Cloud
@@ -59,7 +61,7 @@ npx playwright test              # browser tests in tests/e2e-laravel
 
 The signed-in browser specs read passwords from environment variables (`E2E_ADMIN_PASSWORD`, `E2E_PHARMACIST_PASSWORD`, `E2E_CASHIER_PASSWORD`; optional `E2E_*_IDENTITY`) and are skipped when they are not set. In local development the developer-only component preview is at `/_preview/components` (Administrator only; it never saves anything).
 
-Specs that create or change records (Branches, Categories, Medicines, Suppliers, Customers, Users, Purchases, Receiving) run only through an isolated script: its own server on port 8001, the `pharmacare_test` database, and random passwords it never prints. It stops if the server is connected to any other database.
+Specs that create or change records (Branches, Categories, Medicines, Suppliers, Customers, Users, Purchases, Receiving, Stock) run only through an isolated script: its own server on port 8001, the `pharmacare_test` database, and random passwords it never prints. It stops if the server is connected to any other database. The Stock spec also calls `scripts/e2e-stock-fixture.php`, which adds an expired and a depleted batch (the app cannot make either yet) and refuses to run anywhere but that isolated run.
 
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\e2e-isolated.ps1
