@@ -60,7 +60,7 @@ test('only the dashboard is a link; items without a page are keyboard-focusable 
 
     $this->actingAs(userWithRole('admin', $organization, $branch))->get('/dashboard')
         ->assertSee('href="'.route('dashboard').'"', false)
-        ->assertSee('<button type="button" class="nav-link-item" data-unavailable="Current Stock"', false)
+        ->assertSee('<button type="button" class="nav-link-item" data-unavailable="Point of Sale"', false)
         ->assertSee('aria-current="page"', false);
 });
 

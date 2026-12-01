@@ -61,6 +61,28 @@ test('the policies decide the stock abilities per role', function (string $role,
     'cashier' => ['cashier', true, false, false],
 ]);
 
+test('the sidebar links Current Stock for every role and Stock Movements for the staff only, active on nested pages', function (string $role, bool $ledger) {
+    [, $organization] = signedInAs($role);
+    $medicine = Medicine::factory()->create(['organization_id' => $organization->id]);
+
+    $html = $this->get(route('stock.show', $medicine))->getContent();
+
+    expect($html)->toMatch('#<a href="'.preg_quote(route('stock.index'), '#').'" class="nav-link-item active" title="Current Stock"\s+aria-current="page"#')
+        ->not->toContain('data-unavailable="Current Stock"')
+        ->not->toContain('data-unavailable="Stock Movements"')
+        ->and(str_contains($html, 'href="'.route('stock-movements.index').'"'))->toBe($ledger);
+
+    if ($ledger) {
+        expect($this->get(route('stock-movements.index'))->getContent())
+            ->toMatch('#<a href="'.preg_quote(route('stock-movements.index'), '#').'" class="nav-link-item active" title="Stock Movements"\s+aria-current="page"#')
+            ->toContain('<a href="'.route('stock.index').'" class="nav-link-item " title="Current Stock"');
+    }
+})->with([
+    'administrator' => ['admin', true],
+    'pharmacist' => ['pharmacist', true],
+    'cashier' => ['cashier', false],
+]);
+
 test('an inactive user is signed out instead of seeing stock', function () {
     [$organization, $branch] = organizationWithMainBranch();
     $this->actingAs(userWithRole('pharmacist', $organization, $branch, ['status' => 'Inactive']));
