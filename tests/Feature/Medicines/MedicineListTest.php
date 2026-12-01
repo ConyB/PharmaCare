@@ -1,11 +1,12 @@
 <?php
 
+use App\Models\Branch;
 use App\Models\Medicine;
 use App\Models\MedicineCategory;
 use Illuminate\Support\Facades\DB;
 
 beforeEach(function () {
-    [$this->user, $this->organization] = signedInAs('admin');
+    [$this->user, $this->organization, $this->branch] = signedInAs('admin');
 });
 
 function makeMedicine(object $test, array $attributes = []): Medicine
@@ -24,9 +25,10 @@ test('the list is ordered by name and shows 5 per page with the footer text', fu
     $this->get(route('medicines.index', ['page' => 2]))->assertSeeInOrder(['Folic', 'Zinc'])->assertSee('Showing 6–7 of 7 medicines');
 });
 
-test('a row shows the prototype columns with money formatted and stock as a dash', function () {
-    makeMedicine($this, ['name' => 'Panadol', 'generic_name' => 'Paracetamol', 'dosage_form' => 'Tablet', 'strength' => '500 mg', 'unit' => 'Pack', 'selling_price' => '25000.00']);
+test('a row shows the prototype columns with money formatted and the active branch saleable stock', function () {
+    $panadol = makeMedicine($this, ['name' => 'Panadol', 'generic_name' => 'Paracetamol', 'dosage_form' => 'Tablet', 'strength' => '500 mg', 'unit' => 'Pack', 'selling_price' => '25000.00', 'reorder_level' => 5]);
     makeMedicine($this, ['name' => 'Quinine', 'generic_name' => null, 'selling_price' => '1500.50']);
+    stockBatch($panadol, $this->branch, 40, now()->addYear()->toDateString());
 
     $this->get(route('medicines.index'))
         ->assertSee('Paracetamol')
@@ -34,20 +36,31 @@ test('a row shows the prototype columns with money formatted and stock as a dash
         ->assertSee('UGX 25,000')
         ->assertDontSee('UGX 25,000.00')
         ->assertSee('UGX 1,500.50')
-        ->assertSee('<td class="numeric">—</td>', false);
+        ->assertSeeInOrder(['Panadol', '<td class="numeric">40</td>', '<span class="badge-status success">In Stock</span>', 'Quinine', '<td class="numeric">0</td>', '<span class="badge-status danger">Out of Stock</span>'], false)
+        ->assertSee('href="'.route('stock.show', $panadol).'" title="View stock for Panadol"', false)
+        ->assertDontSee('type="button" data-unavailable="Current Stock" title="View stock for', false);
 });
 
-test('stock is not invented: no zero stock, no out of stock badge and the stock filter is disabled', function () {
-    makeMedicine($this);
+test('stock is not invented: expired stock and another branch never count, and the cards and the filter are real', function () {
+    $other = Branch::factory()->create(['organization_id' => $this->organization->id]);
+    $low = makeMedicine($this, ['name' => 'Low Med', 'reorder_level' => 10]);
+    stockBatch($low, $this->branch, 4, now()->addDays(10)->toDateString());     // expiring soon, saleable
+    stockBatch($low, $this->branch, 50, now()->subDay()->toDateString());       // expired: not saleable
+    stockBatch($low, $other, 500, now()->addYear()->toDateString());            // another branch
+    makeMedicine($this, ['name' => 'Gone Med']);
 
     $html = $this->get(route('medicines.index'))->assertOk()->getContent();
 
-    expect($html)->not->toContain('badge-status danger')
-        ->and($html)->not->toContain('In Stock')
-        ->and($html)->toMatch('/<select[^>]*id="medicineStockFilter"[^>]*disabled/')
-        ->and($html)->toContain('Available once stock is tracked');
-    // The stock summary cards show dashes; the only real figure is the active count.
-    expect(substr_count($html, '<strong class="stat-value">—</strong>'))->toBe(3);
+    expect($html)->toContain('<span class="stat-label">Low Stock Medicines</span><strong class="stat-value">1</strong><span class="stat-note">At reorder level</span>')
+        ->toContain('<span class="stat-label">Out of Stock</span><strong class="stat-value">1</strong><span class="stat-note">No saleable stock</span>')
+        ->toContain('<span class="stat-label">Expiring Batches</span><strong class="stat-value">1</strong><span class="stat-note">Within 30 days</span>')
+        ->not->toMatch('/<select[^>]*id="medicineStockFilter"[^>]*disabled/')
+        ->not->toContain('Available once stock is tracked')
+        ->not->toContain('<td class="numeric">500</td>')
+        ->not->toContain('<td class="numeric">54</td>');
+    $this->get(route('medicines.index', ['stock' => 'Low Stock']))->assertSee('Low Med')->assertDontSee('Gone Med');
+    $this->get(route('medicines.index', ['stock' => 'Out of Stock']))->assertSee('Gone Med')->assertDontSee('Low Med');
+    $this->get(route('medicines.index', ['stock' => 'Banana']))->assertSee('Gone Med')->assertSee('Low Med')->assertDontSee('Reset Filters');
 });
 
 test('the active medicines card counts the whole organization, whatever the filters are', function () {

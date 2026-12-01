@@ -49,6 +49,33 @@ test('the batch indexes serve Medicine Details and the lot check', function () {
         ->and($indexes['medicine_batches_lot_index']['columns'])->toBe(['organization_id', 'medicine_id', 'batch_number']);
 });
 
+test('the ledger indexes serve the Stock Movements page and its type options, and none is unique', function () {
+    $indexes = collect(Schema::getIndexes('stock_movements'))->keyBy('name');
+
+    expect($indexes['stock_movements_ledger_index']['columns'])->toBe(['organization_id', 'branch_id', 'occurred_at'])
+        ->and($indexes['stock_movements_type_index']['columns'])->toBe(['organization_id', 'branch_id', 'movement_type'])
+        ->and($indexes->filter(fn (array $index): bool => $index['unique'] && ! $index['primary']))->toBeEmpty();
+});
+
+test('no application code updates, deletes or truncates stock movements, not even through the query builder', function () {
+    $offenders = [];
+
+    foreach (new RecursiveIteratorIterator(new RecursiveDirectoryIterator(app_path(), FilesystemIterator::SKIP_DOTS)) as $file) {
+        // The code without its comments (StockMovement's own docblock quotes the forbidden call as a warning).
+        $code = collect(token_get_all(file_get_contents($file->getPathname())))
+            ->reject(fn (array|string $token): bool => is_array($token) && in_array($token[0], [T_COMMENT, T_DOC_COMMENT], true))
+            ->map(fn (array|string $token): string => is_array($token) ? $token[1] : $token)
+            ->implode('');
+
+        // A statement that names the ledger (the model or the table) and then updates, deletes or truncates.
+        if (preg_match('/(StockMovement::|[\'"]stock_movements[\'"]|->movements\(\))[^;]*->(update|delete|forceDelete|truncate|increment|decrement|upsert)\(/s', $code)) {
+            $offenders[] = $file->getFilename();
+        }
+    }
+
+    expect($offenders)->toBe([]);
+});
+
 test('quantities are unsigned: a negative balance is refused by the database', function () {
     $batch = MedicineBatch::factory()->create();
 

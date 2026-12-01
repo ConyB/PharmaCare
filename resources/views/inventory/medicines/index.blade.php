@@ -5,12 +5,12 @@
   <link rel="stylesheet" href="{{ asset('assets/css/medicines.css') }}">
 @endpush
 
-{{-- $medicines: paginator. $categories: the Active categories for the filter. $categoryId: the chosen one or null.
-     $total / $active: whole-organization counts. $canManage: may add medicines (and import them).
-     $import / $importState: the CSV import module and what its modal shows (only when $canManage).
-     Current stock does not exist until L11: every stock figure below is a dash (never 0 or "Out of Stock"). L11 fills the
-     Current Stock and Stock Status columns, enables the Stock Status filter and the Low / Out of Stock cards;
-     L15 fills the Expiring Batches card. (The details page shows the batches since L10.) --}}
+{{-- $medicines: paginator, each medicine with its active-branch stock figures (CurrentStock::addTo). $categories: the Active
+     categories for the filter. $categoryId: the chosen one or null. $stockStatus: the chosen StockStatus or null.
+     $total / $active: whole-organization counts. $summary: CurrentStock::summary() (Low Stock and Out of Stock count Active
+     medicines; Expiring Batches counts the branch's batches with stock): the same figures as Current Stock.
+     $warningDays: system_settings.expiry_warning_days. $canManage: may add medicines (and import them).
+     $import / $importState: the CSV import module and what its modal shows (only when $canManage). --}}
 @section('content')
   @php
       $status = \App\Support\ListFilter::status()?->value ?? 'all';
@@ -27,12 +27,14 @@
 
     <div class="medicine-summary-grid" aria-label="Medicine summary">
       <x-stat-card label="Active Medicines" :value="$active" note="Available in catalog" icon="pill" />
-      <x-stat-card label="Low Stock Medicines" note="Available once stock is tracked" icon="package-minus" />
-      <x-stat-card label="Out of Stock" note="Available once stock is tracked" icon="package-x" />
-      <x-stat-card label="Expiring Batches" note="Available once stock is tracked" icon="calendar-clock" />
+      <x-stat-card label="Low Stock Medicines" :value="$summary['lowStock']" note="At reorder level" icon="package-minus" />
+      <x-stat-card label="Out of Stock" :value="$summary['outOfStock']" note="No saleable stock" icon="package-x" />
+      <x-stat-card label="Expiring Batches" :value="$summary['expiringBatches']" :note="'Within '.$warningDays.' days'" icon="calendar-clock" />
     </div>
 
-    <x-filter-bar :action="route('medicines.index')" :statuses="false" placeholder="Search medicines..." label="Medicines filters" search-label="Search">
+    {{-- "all" in the Stock Status select is no filter, so the page says itself when Reset Filters shows. --}}
+    <x-filter-bar :action="route('medicines.index')" :statuses="false" placeholder="Search medicines..." label="Medicines filters" search-label="Search"
+      :active="\App\Support\ListFilter::text('search') !== '' || $status !== 'all' || $categoryId !== null || $stockStatus !== null">
       <div class="filter-control">
         <label class="form-label" for="medicineCategoryFilter">Category</label>
         <select class="form-select" id="medicineCategoryFilter" name="category" data-auto-submit>
@@ -53,9 +55,11 @@
       </div>
       <div class="filter-control">
         <label class="form-label" for="medicineStockFilter">Stock Status</label>
-        {{-- Disabled (so it is never submitted) until stock is tracked in L11. --}}
-        <select class="form-select" id="medicineStockFilter" disabled title="Available once stock is tracked">
-          <option>All Stock Statuses</option>
+        <select class="form-select" id="medicineStockFilter" name="stock" data-auto-submit>
+          <option value="all">All Stock Statuses</option>
+          @foreach (\App\Enums\StockStatus::cases() as $option)
+            <option value="{{ $option->value }}" @selected($stockStatus === $option)>{{ $option->value }}</option>
+          @endforeach
         </select>
       </div>
     </x-filter-bar>
@@ -84,8 +88,8 @@
             <td><span class="medicine-dose">{{ $medicine->dosage_form }} · {{ $medicine->strength }}</span></td>
             <td>{{ $medicine->unit }}</td>
             <td class="numeric">{{ \App\Support\Money::ugx($medicine->selling_price) }}</td>
-            <td class="numeric">—</td>
-            <td>—</td>
+            <td class="numeric">{{ $medicine->saleable_stock }}</td>
+            <td><span class="badge-status {{ $medicine->stock_status->badgeClass() }}">{{ $medicine->stock_status->value }}</span></td>
             <td><x-status-badge :status="$medicine->status" :icon="false" /></td>
             <td class="table-actions">
               <span class="row-actions">
@@ -96,7 +100,7 @@
                 @can('changeStatus', $medicine)
                   @include('inventory.medicines._status-button', ['medicine' => $medicine, 'iconOnly' => true])
                 @endcan
-                <button class="btn btn-outline-primary" type="button" data-unavailable="Current Stock" title="View stock for {{ $medicine->name }}" aria-label="View stock for {{ $medicine->name }}"><i data-lucide="boxes" aria-hidden="true"></i></button>
+                <a class="btn btn-outline-primary" href="{{ route('stock.show', $medicine) }}" title="View stock for {{ $medicine->name }}" aria-label="View stock for {{ $medicine->name }}"><i data-lucide="boxes" aria-hidden="true"></i></a>
               </span>
             </td>
           </tr>

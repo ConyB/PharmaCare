@@ -27,8 +27,8 @@ class Navigation
             ['id' => 'inventory', 'label' => 'Inventory', 'icon' => 'package', 'section' => 'Operations', 'roles' => $all, 'children' => [
                 ['id' => 'medicines', 'label' => 'Medicines', 'icon' => 'pill', 'route' => 'medicines.index', 'roles' => $all],
                 ['id' => 'categories', 'label' => 'Categories', 'icon' => 'tags', 'route' => 'categories.index', 'roles' => $staff],
-                ['id' => 'stock', 'label' => 'Current Stock', 'icon' => 'boxes', 'route' => null, 'roles' => $all],
-                ['id' => 'movements', 'label' => 'Stock Movements', 'icon' => 'arrow-left-right', 'route' => null, 'roles' => $staff],
+                ['id' => 'stock', 'label' => 'Current Stock', 'icon' => 'boxes', 'route' => 'stock.index', 'roles' => $all],
+                ['id' => 'movements', 'label' => 'Stock Movements', 'icon' => 'arrow-left-right', 'route' => 'stock-movements.index', 'roles' => $staff],
             ]],
             ['id' => 'procurement', 'label' => 'Procurement', 'icon' => 'shopping-cart', 'roles' => $staff, 'children' => [
                 ['id' => 'suppliers', 'label' => 'Suppliers', 'icon' => 'truck', 'route' => 'suppliers.index', 'roles' => $staff],

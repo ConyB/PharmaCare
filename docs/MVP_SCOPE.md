@@ -417,6 +417,8 @@ The data model should be capable of representing:
 
 The exact editable movement types may be restricted during implementation.
 
+Decided in plan D18: the ledger is view-only (L11A, Administrator and Pharmacist). Manual adjustment (Adjustment In / Out with Opening Stock), expired and damaged stock are recorded from Stock Details by the Administrator only (L11B). Returns stay deferred.
+
 ## Excluded
 
 - complex warehouse routing;

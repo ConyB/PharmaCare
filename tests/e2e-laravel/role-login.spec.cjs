@@ -36,8 +36,8 @@ for (const role of roles) {
       }
 
       // An item without a page says so.
-      await page.locator('#appSidebar [data-unavailable="Current Stock"]').click();
-      await expect(page.locator('.app-toast', { hasText: 'Current Stock is not available yet.' })).toBeVisible();
+      await page.locator('#appSidebar [data-unavailable="Point of Sale"]').click();
+      await expect(page.locator('.app-toast', { hasText: 'Point of Sale is not available yet.' })).toBeVisible();
 
       // Log out through the account menu and its confirmation.
       await page.locator('#accountTrigger').click();

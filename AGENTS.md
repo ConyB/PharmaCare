@@ -666,6 +666,8 @@ The batch's remaining quantity is the operational balance.
 
 Stock movement records provide historical traceability.
 
+Every stock figure on a page (current/saleable stock, physical stock, stock status, nearest valid expiry, expiry risk, the stock cards) comes from `App\Support\CurrentStock` for the active branch (L11A, plan D18). Never write a second formula in a controller, a view, an alert or a report; "today" is read once in Africa/Kampala and bound into the SQL, never `CURDATE()`.
+
 ---
 
 # 24. Stock Movement Rule
@@ -689,7 +691,7 @@ DAMAGED
 
 Stock movement records are historical ledger records.
 
-Do not casually edit or delete them.
+Do not casually edit or delete them. No code updates or deletes a movement, including through the query builder (a test scans `app/`). Adjustments and write-offs are recorded only by the Administrator from Stock Details (plan D18, L11B); the Stock Movements ledger is view-only.
 
 ---
 
@@ -816,7 +818,7 @@ Never assume browser-side stock values are sufficient.
 
 ## Lock order (added in L9, plan D16)
 
-Every transaction that locks rows takes its locks in ONE fixed order, so two requests can never wait for each other in a circle. Purchases and receiving lock, in this order: the branch row(s) (`Branch::lockAllOf()` for a create, the one branch row FOR SHARE otherwise), the acting user, the ORGANIZATION row FOR SHARE, the purchase row FOR UPDATE, (receiving only, L10) the purchase's items FOR UPDATE, the supplier row, the medicine rows in id order (FOR SHARE for a purchase save, FOR UPDATE for receiving, so two receives of one medicine run one after the other and the lot check cannot pass twice), and only then the first plain read and the inserts (plan D17). Any later workflow that locks batch rows (L11 adjustments, L12 FEFO) locks the medicine rows first, in id order, and the batch rows after them. The first statement of the transaction is a locking read and no plain SELECT comes before the last lock (MySQL's REPEATABLE READ takes its snapshot at the first plain SELECT). The organization row always comes before a supplier or medicine row, because SupplierService and MedicineService hold it FOR UPDATE and then their own row. A lock on all of an organization's rows must be forced through one index (`Branch::lockAllOf()`), because InnoDB locks rows in the order the optimizer reads them. A change to a locking service is checked with `scripts/concurrency-check.php` (real parallel processes on `pharmacare_test`).
+Every transaction that locks rows takes its locks in ONE fixed order, so two requests can never wait for each other in a circle. Purchases and receiving lock, in this order: the branch row(s) (`Branch::lockAllOf()` for a create, the one branch row FOR SHARE otherwise), the acting user, the ORGANIZATION row FOR SHARE, the purchase row FOR UPDATE, (receiving only, L10) the purchase's items FOR UPDATE, the supplier row, the medicine rows in id order (FOR SHARE for a purchase save, FOR UPDATE for receiving, so two receives of one medicine run one after the other and the lot check cannot pass twice), and only then the first plain read and the inserts (plan D17). Any later workflow that locks batch rows (L11 adjustments, L12 FEFO) locks the medicine rows first, in id order, and the batch rows after them. **Change made by plan D18 (item 7) for L11B adjustments and write-offs:** the organization row is locked FOR UPDATE, not FOR SHARE (branch FOR SHARE, acting user FOR SHARE, organization FOR UPDATE, medicines FOR UPDATE in id order, batches FOR UPDATE in id order), because `stock_movements.reference_number` has no unique index and this lock is what stops two adjustments getting the same `ADJ-` number; L11B must prove it deadlock-free in `scripts/concurrency-check.php`. The first statement of the transaction is a locking read and no plain SELECT comes before the last lock (MySQL's REPEATABLE READ takes its snapshot at the first plain SELECT). The organization row always comes before a supplier or medicine row, because SupplierService and MedicineService hold it FOR UPDATE and then their own row. A lock on all of an organization's rows must be forced through one index (`Branch::lockAllOf()`), because InnoDB locks rows in the order the optimizer reads them. A change to a locking service is checked with `scripts/concurrency-check.php` (real parallel processes on `pharmacare_test`).
 
 ---
 

@@ -87,7 +87,7 @@ test.describe('Medicines (Administrator)', () => {
 
   test.afterEach(() => { expect(problems).toEqual([]); });
 
-  test('the page shows the frozen layout, with stock shown as dashes and the stock filter disabled', async ({ page }) => {
+  test('the page shows the frozen layout, with the stock cards and the Stock Status filter in use (L11A)', async ({ page }) => {
     await expect(page).toHaveTitle(/^Medicines \| .+/);
     await expect(page.locator('.breadcrumbs')).toContainText('Inventory');
     await expect(page.locator('h1')).toHaveText('Medicines');
@@ -95,10 +95,13 @@ test.describe('Medicines (Administrator)', () => {
     await expect(page.locator('.medicine-summary-grid .stat-label')).toHaveText(['Active Medicines', 'Low Stock Medicines', 'Out of Stock', 'Expiring Batches']);
     await expect(page.locator('.page-header-actions .btn')).toHaveText(['Import CSV', 'Download Template', 'Add Medicine']);
     await expect(page.locator('#appSidebar .nav-link-item.active .nav-link-label')).toHaveText('Medicines');
-    await expect(page.locator('#medicineStockFilter')).toBeDisabled();
+    await expect(page.locator('#medicineStockFilter')).toBeEnabled();
+    await expect(page.locator('#medicineStockFilter option')).toHaveText(['All Stock Statuses', 'In Stock', 'Low Stock', 'Out of Stock']);
     await expect(page.locator('#medicineStatusFilter option')).toHaveText(['All Statuses', 'Active', 'Inactive']);
     await expect(page.locator('#medicineCategoryFilter option', { hasText: category })).toHaveCount(1);
-    await expect(page.locator('.medicine-summary-grid .stat-value').nth(1)).toHaveText('—');
+    // Real figures since L11A (a number, never a dash), with the frozen notes.
+    await expect(page.locator('.medicine-summary-grid .stat-value').nth(1)).toHaveText(/^\d+$/);
+    await expect(page.locator('.medicine-summary-grid .stat-note')).toHaveText(['Available in catalog', 'At reorder level', 'No saleable stock', /^Within \d+ days$/]);
   });
 
   test('adding saves the medicine, opens its details page and shows the toast', async ({ page }) => {
@@ -110,8 +113,8 @@ test.describe('Medicines (Administrator)', () => {
     await expect(page.locator('h1')).toHaveText(name);
     await expect(page.locator('.medicine-definition')).toContainText('UGX 25,000');
     await expect(page.locator('.medicine-definition')).toContainText('Added by the browser test');
-    // Current Saleable Stock and Stock Status wait for L11; a new medicine has 0 batches and no valid expiry (L10).
-    await expect(page.locator('.medicine-stock-metric strong')).toHaveText(['—', '—', '0', '—']);
+    // A new medicine has no stock in the branch: 0, Out of Stock, 0 batches and no valid expiry (L11A).
+    await expect(page.locator('.medicine-stock-metric > strong')).toHaveText(['0', 'Out of Stock', '0', '—']);
     await expect(page.locator('.medicine-batch-table tbody')).toHaveText('No stock batches');
   });
 
@@ -170,7 +173,8 @@ test.describe('Medicines (Administrator)', () => {
     await expect(page.locator('#confirmModalText')).toContainText('Existing stock and historical records will remain unchanged.');
     await page.locator('#confirmModalAction').click();
     await expect(toast(page, 'Medicine deactivated successfully.')).toBeVisible();
-    await expect(rowFor(page, name).locator('.badge-status')).toHaveText('Inactive');
+    // The row has two badges since L11A: the stock status, then the medicine status.
+    await expect(rowFor(page, name).locator('.badge-status')).toHaveText(['Out of Stock', 'Inactive']);
 
     await page.locator(`a[aria-label="View ${name}"]`).click();
     await page.locator('button', { hasText: 'Activate' }).click();
@@ -200,13 +204,22 @@ test.describe('Medicines (Administrator)', () => {
     await expect(page).toHaveURL(/\/medicines$/);
   });
 
-  test('View Stock says the page is not available yet', async ({ page }) => {
+  test('View Stock opens Stock Details, and the Stock Status filter finds a medicine without stock', async ({ page }) => {
     const name = uniqueName('Stock');
     await addMedicine(page, { name, category });
     await showOnly(page, name);
+    await expect(rowFor(page, name).locator('.badge-status').first()).toHaveText('Out of Stock');
 
-    await page.locator(`button[aria-label="View stock for ${name}"]`).click();
-    await expect(toast(page, 'Current Stock is not available yet.')).toBeVisible();
+    await page.locator('#medicineStockFilter').selectOption('In Stock');
+    await expect(page).toHaveURL(/stock=In(\+|%20)Stock/);
+    await expect(rowFor(page, name)).toHaveCount(0);
+    await page.locator('#medicineStockFilter').selectOption('Out of Stock');
+    await expect(rowFor(page, name)).toHaveCount(1);
+
+    await page.locator(`a[aria-label="View stock for ${name}"]`).click();
+    await expect(page).toHaveURL(/\/stock\/\d+$/);
+    await expect(page.locator('h1')).toHaveText(`${name} — Stock Details`);
+    await expect(page.locator('#appSidebar a.nav-link-item.active .nav-link-label')).toHaveText('Current Stock');
   });
 
   test('the template downloads with the headers only', async ({ page }) => {

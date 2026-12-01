@@ -472,14 +472,14 @@ The first four batches of the active branch: Batch Number, Quantity Remaining, E
 - Number of Batches
 - Nearest Valid Expiry
 
-Since L10, Number of Batches counts every batch of the active branch and Nearest Valid Expiry is the earliest expiry among batches with stock that have not expired (a dash when none). Current Saleable Stock and Stock Status show a dash until L11.
+Since L10, Number of Batches counts every batch of the active branch and Nearest Valid Expiry is the earliest expiry among batches with stock that have not expired (a dash when none). Since L11A (plan D18) all four figures come from the one stock rule (`App\Support\CurrentStock`), so they equal Current Stock and Stock Details: Current Saleable Stock is the active branch's non-expired balance and Stock Status follows the reorder level.
 
 ## Actions
 
 - Back to Medicines
 - Edit Medicine (Administrator, Pharmacist)
 - Activate / Deactivate (Administrator)
-- View Stock (says the page is not available until L11)
+- View Stock (opens Stock Details, `/stock/{id}`, since L11A)
 
 ---
 
@@ -568,6 +568,8 @@ Administrator: Full
 Pharmacist: View  
 Cashier: View
 
+All roles see the active branch only (built in L11A, plan D18, following the frozen screen; this section was corrected to it).
+
 ## Search
 
 - Medicine
@@ -575,50 +577,41 @@ Cashier: View
 
 ## Filters
 
-- Category
-- Stock Status
-- Expiry Status
+- Category (every category of the organization)
+- Stock Status (In Stock, Low Stock, Out of Stock)
+- Expiry State (Safe, Expiring Soon, Expired Stock Present)
 - Reset Filters
 
 ## Summary Cards
 
-Possible cards:
-
-- Total Stock Items
-- In Stock
-- Low Stock
-- Out of Stock
-- Expiring Soon
+- Total Saleable Units (Active medicines)
+- Low Stock Medicines (Active medicines)
+- Out of Stock Medicines (Active medicines)
+- Expiring Batches (batches with stock, Expiring Soon)
+- Expired Quantity (units in expired batches)
 
 ## Table Columns
 
-- Medicine
+- Medicine (with the generic name)
 - Category
-- Total Quantity
+- Saleable Stock
 - Reorder Level
 - Stock Status
-- Nearest Expiry
-- Expiry Status
+- Batches
+- Nearest Valid Expiry
+- Expiry Risk (No Stock, Expired Stock Present, Expiring Soon, Safe)
 - Actions
+
+5 per page, by name, Previous / Next; inactive medicines are listed. With no row, one row says "No medicines have been added yet." or "No medicines match the selected filters." (an approved addition).
 
 ## Actions
 
-Administrator:
+Every role:
 
 - View Stock Details
-- View Batches
-- View Movements
-- Adjust Stock where permitted
+- View Medicine
 
-Pharmacist:
-
-- View Stock Details
-- View Batches
-- View Movements
-
-Cashier:
-
-- View Stock Details
+There are no View Batches, View Movements or Adjust buttons here: batches open from Stock Details, movements are on the Stock Movements page, and Opening Stock and Adjust / Write Off are two Administrator buttons on Stock Details (L11B, plan D18).
 
 ---
 
@@ -632,38 +625,44 @@ Cashier:
 
 Show stock for a single medicine broken down by batch.
 
-## Sections
+## Sections (as built in L11A, following the frozen screen; this section was corrected to it)
 
-### Medicine Summary
+Header "<Medicine> — Stock Details", "Batch visibility for <branch>.", Back to Current Stock. Every role, the active branch only.
 
-- Medicine
-- Category
-- Selling Price
-- Reorder Level
-- Total Available Stock
-
-### Batch Breakdown
+### Batch Visibility
 
 Columns:
 
 - Batch Number
-- Quantity Received
+- Quantity Received (not for the Cashier)
+- Received Date (not for the Cashier)
 - Quantity Remaining
-- Purchase Cost
 - Expiry Date
 - Expiry Status
+- Availability (Available / Depleted)
+- Purchase Cost (not for the Cashier)
+- Actions (opens the Batch Details modal)
 
-### Movement History
+Expiry first, the id breaking ties, 10 per page (an approved addition; the summary covers every batch). With no batch: "No stock batches have been recorded for this medicine at this branch."
 
-Columns:
+### Stock Summary
 
-- Date
-- Movement Type
-- Reference
-- Quantity In
-- Quantity Out
-- Balance / Context
-- User
+- Branch
+- Category
+- Saleable Stock
+- Physical Remaining Quantity
+- Reorder Level
+- Stock Status
+- Number of Batches
+- Nearest Valid Expiry
+
+With expired stock: "N expired unit(s) excluded from saleable stock." Then View Medicine.
+
+### Batch Details modal
+
+Medicine, Batch Number, Branch, Quantity Received, Received Date, Manufacture Date, Quantity Remaining, Expiry Date, Expiry Status, Availability, Saleability (stock, not expired, medicine Active), Supplier, Purchase Reference, Purchase Cost. The Cashier gets none of Quantity Received, Received Date, Manufacture Date, Supplier, Purchase Reference and Purchase Cost. A batch without a supplier or purchase (Opening Stock, L11B) shows a dash.
+
+There is no Movement History section (frozen): movements are on the Stock Movements page.
 
 ---
 
@@ -677,52 +676,56 @@ Columns:
 
 Provide traceability of inventory changes.
 
-## Role Visibility
+## Role Visibility (as built in L11A, plan D18; this section was corrected to the frozen screen)
 
-Administrator: Full  
-Pharmacist: View  
-Cashier: Limited View
+Administrator: View (the active branch)  
+Pharmacist: View (the active branch)  
+Cashier: No access (403, no sidebar entry)
+
+The ledger is view-only; nothing edits or deletes a movement.
+
+## Summary Cards
+
+- Total Movements
+- Units Moved In
+- Units Moved Out
+- Today's Movements
 
 ## Search
 
-- Medicine
-- Reference
+- Medicine and generic name
 - Batch
+- Reference
+- User
 
 ## Filters
 
-- Movement Type
-- Date Range
-- User
+- Direction (Stock In, Stock Out)
+- Movement Type (only the types present in the branch)
+- Medicine
+- Performed By (users with a movement in the branch)
+- Date (All, Today, Last 7 Days, Last 30 Days, Custom Range) with From and To ("From date must be before the to date.")
 - Reset Filters
 
 ## Table Columns
 
-- Date
-- Reference
-- Medicine
+- Date / Time
+- Medicine (with strength and dosage form)
 - Batch
-- Movement Type
-- Quantity In
-- Quantity Out
-- User
-- Source
+- Movement (type)
+- Direction
+- Quantity (with the unit)
+- Reference (with the reference type under it)
+- Performed By (with the role)
 - Actions
+
+Newest first, the id breaking ties, 10 per page with numbered pages.
 
 ## Actions
 
-Administrator:
+Administrator and Pharmacist:
 
-- View Details
-- Record Adjustment where permitted
-
-Pharmacist:
-
-- View Details
-
-Cashier:
-
-- View limited relevant movement context
+- View (the Movement Details modal: Medicine, Batch Number, Branch, Movement Type, Direction, Quantity, Date / Time, Reference, Reference Type for the Administrator only, Performed By, Notes / Reason; View Batch, View Medicine)
 
 ---
 

@@ -740,6 +740,8 @@ and branch_id = current branch
 
 Expired stock may physically exist but must not count as normal saleable stock.
 
+Built in L11A (plan D18): `App\Support\CurrentStock` computes it for the active branch in SQL (never stored, never cached): saleable stock is the sum of `quantity_remaining` of the batches with `expiry_date >= today` (Africa/Kampala, read once per request and bound as a value); physical stock includes the expired batches. The displayed figure does not look at the medicine's own status (as the frozen screens): an Inactive medicine can show saleable units while each of its batches shows "Not Saleable" (section 31), the Active-only stock cards leave it out, and the POS refuses it.
+
 ## Stock Movement Ledger
 
 Every meaningful increase or decrease is also recorded in `stock_movements`.
@@ -806,7 +808,8 @@ Only approved workflows may create these movements.
 - Organization scope must always match the source transaction.
 - Opening stock should use an approved `ADJUSTMENT_IN` workflow (reason: Opening Stock).
 - `EXPIRED` and `DAMAGED` are write-off movements with direction `OUT`. They are created only by the approved stock-adjustment workflow and reduce `medicine_batches.quantity_remaining` in the same transaction.
-- Built in L10 (plan D17): receiving writes one `PURCHASE_RECEIPT` / `IN` movement per batch, with the batch, the acting user, the purchase's branch and organization, `reference_type` = `Purchase`, `reference_id` = the purchase id, `reference_number` = the purchase reference, the note "Stock received through controlled purchase receiving." and `occurred_at` = the receiving time. `movement_type` and `direction` are PHP enums; the type enum has only the cases a built workflow writes (each later workflow adds its own). The model refuses Eloquent updates and deletes. Only the foreign-key indexes exist; the ledger indexes come with the L11 ledger queries.
+- Built in L10 (plan D17): receiving writes one `PURCHASE_RECEIPT` / `IN` movement per batch, with the batch, the acting user, the purchase's branch and organization, `reference_type` = `Purchase`, `reference_id` = the purchase id, `reference_number` = the purchase reference, the note "Stock received through controlled purchase receiving." and `occurred_at` = the receiving time. `movement_type` and `direction` are PHP enums; the type enum has only the cases a built workflow writes (each later workflow adds its own). The model refuses Eloquent updates and deletes. ~~Only the foreign-key indexes exist; the ledger indexes come with the L11 ledger queries.~~
+- Built in L11A (plan D18): the read-only Stock Movements ledger. A new migration adds `stock_movements_ledger_index (organization_id, branch_id, occurred_at)` (page order, date presets, From/To, search) and `stock_movements_type_index (organization_id, branch_id, movement_type)` (the type options and filter). There is no `reference_number` index: the ledger searches it with `LIKE '%…%'`; L11B adds `(organization_id, reference_number)` with its `ADJ-` sequence query if that query needs it. No code updates or deletes a movement, not even through the query builder (a test scans `app/`). L11B adds `ADJUSTMENT_IN`, `ADJUSTMENT_OUT`, `EXPIRED` and `DAMAGED` (plan D18: Administrator only; Opening Stock is an `ADJUSTMENT_IN` with the reason "Opening Stock" that creates a batch with `purchase_item_id` and `supplier_id` NULL; references `ADJ-YYYY-NNNNNN`, `reference_type` = `Adjustment`; reason and note in `notes`).
 
 ---
 
@@ -1069,6 +1072,7 @@ Stores organization-level pharmacy configuration and branding.
 - One active settings record per organization.
 - Branding is organization-wide unless a later approved branch-branding requirement is introduced.
 - Current settings changes must not rewrite historical transaction ownership.
+- `default_low_stock_threshold` is unused in the MVP (plan D18): the stock status uses `medicines.reorder_level`, which is NOT NULL and required on every medicine, so a fallback can never apply, and the frozen settings screen has no input for it. Any use is a later decision (L19 at the earliest).
 
 ---
 
@@ -1197,6 +1201,8 @@ A batch is saleable only when:
 - its branch matches the current operational branch.
 
 Saleable medicine quantity is the sum of saleable batch quantities for the current branch.
+
+The stock figure shown on Current Stock, Stock Details and Medicines (L11A, plan D18) leaves out only the medicine-status condition: it is the non-expired balance of the branch, so an Inactive medicine still shows its units there (section 19). A batch's own "Saleability" (Batch Details) applies every condition above, and the L12 checkout must too, inside its locked FEFO query.
 
 ---
 
@@ -1379,6 +1385,8 @@ ROLLBACK
 Stock adjustments must use approved adjustment workflows and transactions.
 
 There must be no direct editing of batch quantity through ordinary CRUD.
+
+Decided in plan D18, built in L11B: Opening Stock, Adjustment In, Adjustment Out, Expired and Damaged, Administrator only, from Stock Details. One transaction locks the branch (shared), the acting user (shared), the organization row FOR UPDATE (it serializes the `ADJ-` reference numbers), the medicine rows and then the batch rows FOR UPDATE in id order, re-checks the balance (never below 0; Adjustment In never above `quantity_received`), writes the movement and changes `quantity_remaining`.
 
 ---
 
@@ -1677,6 +1685,8 @@ movement_type
 occurred_at
 reference_number
 ```
+
+Built (L11A, plan D18): the foreign-key indexes plus `(organization_id, branch_id, occurred_at)` and `(organization_id, branch_id, movement_type)`. `reference_number` waits for a query that can use it (L11B).
 
 ## prescriptions
 

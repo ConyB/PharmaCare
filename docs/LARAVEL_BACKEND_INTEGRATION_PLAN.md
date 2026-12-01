@@ -1362,6 +1362,9 @@ Do not persist a manual `expired = true/false` flag or an `Expired` batch status
 
 # 41. PHASE L11 — Stock Movements / Current Stock
 
+Split by decision D18 into L11A (read-only: Current Stock, Stock Details, the Batch Details modal, the ledger and its
+indexes; built) and L11B (Opening Stock, adjustments and write-offs). The stock rule lives in `App\Support\CurrentStock`.
+
 Implement immutable movement ledger.
 
 Examples:
@@ -1405,6 +1408,10 @@ The Inventory service should centralize:
 - expired exclusion rules.
 
 Avoid rewriting inventory formulas independently in multiple controllers.
+
+Since L11A (D18) the read side (saleable and physical stock, stock status, nearest valid expiry, expiry risk, the stock
+cards) is `App\Support\CurrentStock`; the writing workflows (L11B adjustments, L12 checkout) live in their own services and
+use the same saleable rule.
 
 ---
 
@@ -3776,6 +3783,92 @@ Frontend:   Receive Stock page (receive.blade.php, _batch-row.blade.php, receive
             Details, View Batches as server-rendered modals (the Blade shell has no #appModal). Two one-line CSS fixes for
             phone width (item 11).
 SaaS:       None. Every query is scoped to the organization and the branch; the lot rule is per organization.
+```
+
+**D18 — L11 split; L11A Current Stock and the Stock Movements ledger (approved)**
+
+```text
+Decision:   1. L11 IS SPLIT: L11A (read-only: Current Stock, Stock Details, the Batch Details modal, the Stock Movements
+               ledger and its indexes, the L5 placeholders) and L11B (Opening Stock, adjustments, write-offs, their locking
+               and concurrency rounds). ROADMAP.md has both, each with its own tick.
+            2. WHERE (built in L11B): two buttons on Stock Details for the active branch, "Record Opening Stock" and
+               "Adjust / Write Off", each opening a modal. The Stock Movements ledger stays view-only. A deliberate addition:
+               the frozen prototype has no adjustment UI.
+            3. ROLES (L11B): only the Administrator records Opening Stock, Adjustment In, Adjustment Out, Expired and
+               Damaged in the MVP. The Pharmacist and the Cashier cannot (the matrix default; the Pharmacist may be granted
+               Expired and Damaged write-offs later by a new decision). ROLE_PERMISSION_MATRIX.md sections 11 and 12.
+            4. NO APPROVAL STEP; REASONS AND LIMITS (L11B): Adjustment In and Out need a reason from a fixed list (Count
+               Correction, Other) and a note. Expired only on an expired batch, up to its remaining quantity (the full
+               remaining quantity filled in by default), optional note. Damaged on any batch with stock, up to its remaining
+               quantity, note required. Adjustment In on an existing batch only up to its quantity_received (a batch never
+               holds more than ever arrived). Every action has a confirm step. The reason and note are stored in
+               stock_movements.notes (shown as "Notes / Reason").
+            5. OPENING STOCK (L11B): an ADJUSTMENT_IN movement with the reason "Opening Stock" that creates a new batch with
+               purchase_item_id and supplier_id NULL, using the receiving rules (batch number, expiry required with no
+               default, optional manufacture date, the lot rule) and a required unit cost greater than 0 (purchase_cost is
+               NOT NULL).
+            6. LEDGER VISIBILITY (built in L11A): the Administrator and the Pharmacist see /stock-movements for the active
+               branch; the movement detail modal shows Reference Type to the Administrator only, as frozen; this is a
+               display difference, not a permission (the ledger table shows the reference type under the reference to both
+               roles, as frozen). The Cashier gets 403 and has no sidebar entry. The Cashier sees Current Stock and Stock
+               Details without the receiving and cost columns and fields, as frozen.
+            7. ADJUSTMENT REFERENCES (L11B): ADJ-<year>-<6 digits>, one per adjustment action, reference_type = Adjustment,
+               through ReferenceNumberService. Because stock_movements.reference_number has no unique index and the
+               recorded L11 lock order took only shared locks, adjustments lock the ORGANIZATION ROW FOR UPDATE (instead of
+               FOR SHARE) so two adjustments cannot get the same number: a change to the L11 lock order (ROADMAP.md L11B,
+               AGENTS.md section 29). L11B must prove it deadlock-free in scripts/concurrency-check.php.
+            -- Built in L11A --
+            8. THE STOCK RULE IN ONE PLACE: App\Support\CurrentStock (organization, ACTIVE branch, one "today" in
+               Africa/Kampala read once per request, the organization's expiry warning days). Saleable stock = sum of
+               quantity_remaining of batches with expiry_date >= today (the frozen getMedicineSaleableStock: the medicine's
+               own status is not part of the figure; the three medicine cards count Active medicines only and the POS
+               refuses an Inactive medicine); physical stock = every batch; Stock Status from reorder_level only
+               (system_settings.default_low_stock_threshold has no role: reorder_level is NOT NULL and required, and the
+               setting has no input); nearest valid expiry = earliest expiry with stock that has not expired; Expiry Risk =
+               the frozen risk() over batches with stock (No Stock / Expired Stock Present / Expiring Soon / Safe; the warning
+               window ends exactly on today + warning days, as ExpiryStatus::of()). Status and risk are SQL CASE expressions
+               on one LEFT JOIN of per-medicine batch totals that FORCES the (organization_id, branch_id, medicine_id,
+               expiry_date) index (without it MySQL grouped through the branch_id foreign-key index with a temporary table),
+               so filters, cards, counts and pagination agree. Dates are bound values, never CURDATE() (the MySQL session
+               time zone is SYSTEM). Medicines list, Medicine Details (MedicineBatchContext keeps only its four-row table),
+               Current Stock and Stock Details all use it. New enums StockStatus and ExpiryRisk (badge colours as frozen);
+               MovementType gained label() and badgeClass(), MovementDirection label(), badgeClass() and icon().
+            9. SCREENS: /stock (stock.index) and /stock/{medicine} (stock.show) for every role (MedicineBatchPolicy::viewAny;
+               the existing organization-scoped {medicine} binding lets the Cashier through, another organization's medicine
+               is a 404); /stock-movements (stock-movements.index, role:ADMIN,PHARMACIST before anything is read;
+               StockMovementPolicy::viewAny). No JSON and no {movement} or {batch} route: the Batch Details and Movement
+               Details modals are rendered on the page (L10 precedent), View Batch uses Bootstrap's modal-to-modal toggle.
+               The Cashier hiding is MedicineBatchPolicy::viewReceivingDetails (values absent from the HTML). Sidebar:
+               Current Stock (every role) and Stock Movements (staff) are links, defined only in Navigation.
+           10. APPROVED UI CHOICES: Current Stock shows one empty row ("No medicines have been added yet." or "No medicines
+               match the selected filters." with Reset Filters) where the frozen table is blank; Stock Details shows 10
+               batches per page in the frozen order (expiry, then id) while the summary covers every batch; Performed By
+               lists only users with a movement in the active branch; the Current Stock Category filter lists every category
+               of the organization (frozen); the Medicines Expiring Batches card is filled now (moved from L15). Stock
+               Details is titled "Current Stock" (frozen). Current Stock and the ledger use the shared filter bar (Search
+               button, Reset only while a filter is active) and the shared pagers.
+           11. LEDGER INDEXES (new migration): (organization_id, branch_id, occurred_at) for the page order, presets,
+               From/To and search; (organization_id, branch_id, movement_type) for the type options (index only) and the
+               type filter. No reference_number index (LIKE '%...%' cannot use one). Neither is unique and nothing takes a
+               locking read on stock_movements, so the receive's inserts wait for nothing new: concurrency rounds A-K, 0
+               retries.
+           12. CSS (phone width, one commented rule, the D17 precedent): stock.css `.stock-details > div, > aside
+               {min-width:0}` (the 820px batch table widened Stock Details past a 390px screen).
+           13. TEST FIXTURE: scripts/e2e-stock-fixture.php adds an expired and a depleted batch for the browser spec (the
+               app cannot make either yet); it refuses anything but the isolated pharmacare_test run.
+Reason:     Stock must be visible and identical on every page before anything changes it (L11B) or sells it (L12), and the
+            adjustment workflow needed written decisions before it is built.
+Affected:   L11A, L11B, L12 (same saleable rule inside the locked FEFO query), L15 (alerts use CurrentStock), L16
+            (dashboard figures from CurrentStock::summary()); ROADMAP.md, DATABASE_DESIGN.md sections 19, 20, 28, 31, 36.3
+            and 46, ROLE_PERMISSION_MATRIX.md sections 11, 12 and 36, INFORMATION_ARCHITECTURE.md sections 9, 12, 13 and 14,
+            FRONTEND_INVENTORY.md (screen rows, pagination, mismatches 5 and 12, questions 5, 7 and 12), SRS.md sections 8
+            and 9, MVP_SCOPE.md section 13, AGENTS.md sections 23, 24 and 29, CLAUDE.md, README.md.
+Migration:  one new migration with the two ledger indexes; no table, no column, no stock column anywhere.
+Frontend:   Current Stock, Stock Details, the Batch Details and Movement Details modals, Stock Movements (new views in
+            inventory/stock and inventory/stock-movements, stock-movement-filters.js), Medicines list and details figures and
+            links, the two sidebar links, one CSS rule. The frozen stock.js, batch-details.js and stock-movements.js are not
+            loaded.
+SaaS:       None. Every query is scoped to the organization and the active branch.
 ```
 
 ---

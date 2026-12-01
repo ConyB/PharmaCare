@@ -12,6 +12,8 @@ use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\MedicineController;
 use App\Http\Controllers\PurchaseController;
 use App\Http\Controllers\PurchaseReceivingController;
+use App\Http\Controllers\StockController;
+use App\Http\Controllers\StockMovementController;
 use App\Http\Controllers\SupplierController;
 use App\Http\Controllers\UserController;
 use Illuminate\Support\Facades\Route;
@@ -79,6 +81,19 @@ Route::middleware(['auth', 'active', 'no-store'])->group(function () {
             Route::patch('/medicines/{medicine}/deactivate', 'deactivate')->whereNumber('medicine')->name('medicines.deactivate');
         });
     });
+
+    // Current Stock and Stock Details (L11A): read-only, every role, the ACTIVE branch only (the policy in the controller;
+    // every query is scoped to the active branch by App\Support\CurrentStock). {medicine} is the organization-scoped
+    // binding (another organization's medicine is a 404). Nothing here writes stock.
+    Route::controller(StockController::class)->group(function () {
+        Route::get('/stock', 'index')->name('stock.index');
+        Route::get('/stock/{medicine}', 'show')->whereNumber('medicine')->name('stock.show');
+    });
+
+    // Stock Movements (L11A): the read-only ledger of the ACTIVE branch for the Administrator and the Pharmacist. The
+    // Cashier gets 403 from the role middleware before anything is read. There is no movement route at all: the detail
+    // modals are rendered on the page, and nothing edits or deletes a movement.
+    Route::get('/stock-movements', [StockMovementController::class, 'index'])->middleware('role:ADMIN,PHARMACIST')->name('stock-movements.index');
 
     // Suppliers. The Pharmacist may look (index only); everything that writes is Administrator only. There is no delete
     // and no details, create or edit page: Details, Add and Edit are modals on the list. The Cashier has no Suppliers

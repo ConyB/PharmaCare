@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Enums\RecordStatus;
+use App\Enums\StockStatus;
 use App\Http\Requests\StoreMedicineRequest;
 use App\Http\Requests\UpdateMedicineRequest;
 use App\Models\Medicine;
@@ -10,22 +11,20 @@ use App\Models\MedicineCategory;
 use App\Services\CsvImport\CsvImportService;
 use App\Services\CsvImport\MedicineCsvImport;
 use App\Services\MedicineService;
-use App\Support\ActiveBranch;
-use App\Support\ExpiryWarning;
+use App\Support\CurrentStock;
 use App\Support\ListFilter;
 use App\Support\MedicineBatchContext;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\View\View;
 
 /**
  * Inventory > Medicines (full pages, as in the frozen screen). The controller authorizes, reads and answers.
- * Current stock does not exist until L11, so the stock columns and cards show a dash and nothing is invented; the details
- * page shows the active branch's batches (L10).
+ * The stock columns, the Stock Status filter and the stock cards come from App\Support\CurrentStock for the active branch
+ * (L11A); the details page shows the active branch's batches (L10) and stock summary (L11A).
  */
 class MedicineController extends Controller
 {
@@ -39,6 +38,10 @@ class MedicineController extends Controller
         $organizationId = $user->organization_id;
         $search = ListFilter::text('search');
         $status = ListFilter::status();
+        // The stock columns, the Stock Status filter and the stock cards come from the one stock rule (L11A), for the
+        // active branch. An unknown stock status is no filter.
+        $stock = CurrentStock::forRequest($request);
+        $stockStatus = StockStatus::tryFrom(ListFilter::text('stock'));
 
         // The Category filter lists the Active categories only. An id that is not in that list (unknown, another
         // organization's, inactive, not a number) is simply no filter. This is the Cashier's only use of categories.
@@ -46,16 +49,16 @@ class MedicineController extends Controller
         $wantedCategory = ListFilter::text('category');
         $categoryId = ctype_digit($wantedCategory) && $categories->contains('id', (int) $wantedCategory) ? (int) $wantedCategory : null;
 
-        $medicines = Medicine::forOrganization($organizationId)
-            ->with('category:id,name')
+        $medicines = $stock->addTo(Medicine::forOrganization($organizationId)->with('category:id,name'))
             ->when($search !== '', function (Builder $query) use ($search) {
                 $like = ListFilter::like($search);
-                $query->where(fn (Builder $match) => $match->where('name', 'like', $like)->orWhere('generic_name', 'like', $like)->orWhere('strength', 'like', $like));
+                $query->where(fn (Builder $match) => $match->where('medicines.name', 'like', $like)->orWhere('medicines.generic_name', 'like', $like)->orWhere('medicines.strength', 'like', $like));
             })
-            ->when($categoryId, fn (Builder $query, int $id) => $query->where('medicine_category_id', $id))
-            ->when($status, fn (Builder $query, RecordStatus $wanted) => $query->where('status', $wanted))
-            ->orderBy('name')
-            ->orderBy('id')
+            ->when($categoryId, fn (Builder $query, int $id) => $query->where('medicines.medicine_category_id', $id))
+            ->when($status, fn (Builder $query, RecordStatus $wanted) => $query->where('medicines.status', $wanted))
+            ->when($stockStatus, fn (Builder $query, StockStatus $wanted) => $stock->whereStatus($query, $wanted))
+            ->orderBy('medicines.name')
+            ->orderBy('medicines.id')
             ->paginate(self::PER_PAGE)
             ->withQueryString();
 
@@ -74,8 +77,12 @@ class MedicineController extends Controller
             'medicines' => $medicines,
             'categories' => $categories,
             'categoryId' => $categoryId,
+            'stockStatus' => $stockStatus,
             'total' => $active + (int) ($counts[RecordStatus::Inactive->value] ?? 0),
             'active' => $active,
+            // Low Stock, Out of Stock (Active medicines) and Expiring Batches: the same figures as Current Stock.
+            'summary' => $stock->summary(),
+            'warningDays' => $stock->warningDays,
             // The Add and import buttons and the Add-first empty state exist only for a user who may add medicines.
             'canManage' => $user->can('create', Medicine::class),
             'import' => $import,
@@ -84,15 +91,18 @@ class MedicineController extends Controller
     }
 
     /**
-     * Every role sees the same page (frozen). The batch context is the ACTIVE branch's; the stock summary stays for L11.
+     * Every role sees the same page (frozen). The batch table and the Stock Summary are the ACTIVE branch's; the summary
+     * figures come from the one stock rule (CurrentStock), so they equal Current Stock and Stock Details.
      */
-    public function show(Request $request, Medicine $medicine, ActiveBranch $activeBranch): View
+    public function show(Request $request, Medicine $medicine): View
     {
         Gate::authorize('view', $medicine);
 
+        $stock = CurrentStock::forRequest($request);
+
         return view('inventory.medicines.show', [
-            'medicine' => $medicine->load('category:id,name'),
-            'batchContext' => MedicineBatchContext::for($medicine, $activeBranch->current($request), Carbon::today(), ExpiryWarning::days($medicine->organization_id)),
+            'medicine' => $stock->forMedicine($medicine),
+            'batchContext' => MedicineBatchContext::for($medicine, $stock),
         ]);
     }
 

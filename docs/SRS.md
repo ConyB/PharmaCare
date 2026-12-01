@@ -510,6 +510,8 @@ The system shall identify medicines that are out of stock.
 
 The stock detail view shall support batch-level breakdown.
 
+Built in L11A (plan D18): FR-STOCK-001 to 010 for the active branch, derived from the batch balances by one rule (`App\Support\CurrentStock`); "current stock" is the non-expired balance, never stored or cached.
+
 ---
 
 # 9. Stock Movement Requirements
@@ -553,6 +555,8 @@ The system shall support movement filtering.
 ### FR-MOVE-010
 
 Completed stock movements shall not be freely deleted.
+
+Built in L11A (plan D18): FR-MOVE-008 and 009 as the read-only ledger of the active branch for the Administrator and the Pharmacist (the Cashier has no ledger page). No movement is ever edited or deleted. Recording adjustments and write-offs (Administrator only) is L11B.
 
 ---
 
