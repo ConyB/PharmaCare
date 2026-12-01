@@ -5,9 +5,10 @@
   <link rel="stylesheet" href="{{ asset('assets/css/medicines.css') }}">
 @endpush
 
-{{-- $medicine with its category. $batchContext (App\Support\MedicineBatchContext): the active branch's first four batches with
-     their expiry status, the batch count and the nearest valid expiry. Every role sees the same table (frozen). Current
-     stock does not exist until L11: Current Saleable Stock and Stock Status show dashes and View Stock is not available yet. --}}
+{{-- $medicine with its category and its active-branch stock figures (CurrentStock::forMedicine: saleable_stock, stock_status,
+     batch_count, nearest_expiry), the same figures as Current Stock and Stock Details. $batchContext
+     (App\Support\MedicineBatchContext): the active branch's first four batches with their expiry status. Every role sees the
+     same page (frozen). View Stock opens Stock Details. --}}
 @section('content')
   <section class="medicines-page">
     <x-page-header :title="$medicine->name" :subtitle="$medicine->generic_name ?: 'Medicine catalog record.'"
@@ -59,12 +60,12 @@
         <article class="app-card medicine-detail-card">
           <h3>Stock Summary</h3>
           <div class="medicine-stock-grid">
-            <div class="medicine-stock-metric"><span>Current Saleable Stock</span><strong>—</strong></div>
-            <div class="medicine-stock-metric"><span>Stock Status</span><strong>—</strong></div>
-            <div class="medicine-stock-metric"><span>Number of Batches</span><strong>{{ $batchContext->count }}</strong></div>
-            <div class="medicine-stock-metric"><span>Nearest Valid Expiry</span><strong>{{ $batchContext->nearestExpiry?->format('d M Y') ?? '—' }}</strong></div>
+            <div class="medicine-stock-metric"><span>Current Saleable Stock</span><strong>{{ $medicine->saleable_stock }}</strong></div>
+            <div class="medicine-stock-metric"><span>Stock Status</span><strong><span class="badge-status {{ $medicine->stock_status->badgeClass() }}">{{ $medicine->stock_status->value }}</span></strong></div>
+            <div class="medicine-stock-metric"><span>Number of Batches</span><strong>{{ $medicine->batch_count }}</strong></div>
+            <div class="medicine-stock-metric"><span>Nearest Valid Expiry</span><strong>{{ $medicine->nearest_expiry?->format('d M Y') ?? '—' }}</strong></div>
           </div>
-          <button class="btn btn-outline-primary w-100 mt-3" type="button" data-unavailable="Current Stock"><i data-lucide="boxes" aria-hidden="true"></i>View Stock</button>
+          <a class="btn btn-outline-primary w-100 mt-3" href="{{ route('stock.show', $medicine) }}"><i data-lucide="boxes" aria-hidden="true"></i>View Stock</a>
         </article>
       </aside>
     </div>

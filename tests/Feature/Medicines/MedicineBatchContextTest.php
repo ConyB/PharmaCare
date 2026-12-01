@@ -52,10 +52,10 @@ test('the table shows the first four batches with stock, nearest expiry first, t
         ->and($html)->toContain('<span>Number of Batches</span><strong>6</strong>')
         // The nearest expiry among batches with stock that have not expired: today counts, the expired one does not.
         ->and($html)->toContain('<span>Nearest Valid Expiry</span><strong>15 Jun 2026</strong>')
-        // L11 fills these.
-        ->and($html)->toContain('<span>Current Saleable Stock</span><strong>—</strong>')
-        ->and($html)->toContain('<span>Stock Status</span><strong>—</strong>')
-        ->and($html)->not->toContain('In Stock');
+        // Since L11A: the batches that have not expired (8 + 3 + 2), from the same rule as Current Stock.
+        ->and($html)->toContain('<span>Current Saleable Stock</span><strong>13</strong>')
+        // No batch is labelled "In Stock" (that is a medicine's stock status, not a batch's).
+        ->and(strstr(strstr($html, 'Batch / Expiry Context'), '</table>', true))->not->toContain('In Stock');
 });
 
 test('depleted batches fill the table only after every batch with stock, and equal expiries keep the id order', function () {

@@ -16,18 +16,21 @@ test('the details page shows the catalog information with money formatted', func
         ->assertSee('UGX 25,000.50')->assertSee('12')->assertSee('For pain &amp; fever', false)->assertSee('Medicine Details | ', false);
 });
 
-test('a medicine with no batches shows the frozen empty table, 0 batches and dashes for the stock figures L11 fills', function () {
+test('a medicine with no batches shows the frozen empty table, no stock, Out of Stock and a View Stock link', function () {
     [, $organization] = signedInAs('cashier');
     $medicine = Medicine::factory()->create(['organization_id' => $organization->id, 'description' => null]);
 
     $html = $this->get(route('medicines.show', $medicine))->assertOk()
         ->assertSee('No stock batches')->assertSee('No description')->getContent();
 
-    // Current Saleable Stock, Stock Status and Nearest Valid Expiry are dashes; Number of Batches is 0.
-    expect(substr_count($html, '<strong>—</strong>'))->toBe(3)
+    // Nothing in this branch: 0 saleable, Out of Stock, 0 batches, and only Nearest Valid Expiry is a dash.
+    expect(substr_count($html, '<strong>—</strong>'))->toBe(1)
+        ->and($html)->toContain('<span>Current Saleable Stock</span><strong>0</strong>')
+        ->and($html)->toContain('<span>Stock Status</span><strong><span class="badge-status danger">Out of Stock</span></strong>')
         ->and($html)->toContain('<span>Number of Batches</span><strong>0</strong>')
         ->and($html)->not->toContain('Batch details will appear')
-        ->and($html)->toContain('data-unavailable="Current Stock"');
+        ->and($html)->toContain('href="'.route('stock.show', $medicine).'"><i data-lucide="boxes" aria-hidden="true"></i>View Stock</a>')
+        ->and($html)->not->toContain('type="button" data-unavailable="Current Stock"><i data-lucide="boxes"');
 });
 
 test('the details page escapes the description', function () {
