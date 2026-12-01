@@ -558,6 +558,8 @@ Completed stock movements shall not be freely deleted.
 
 Built in L11A (plan D18): FR-MOVE-008 and 009 as the read-only ledger of the active branch for the Administrator and the Pharmacist (the Cashier has no ledger page). No movement is ever edited or deleted. Recording adjustments and write-offs (Administrator only) is L11B.
 
+Built in L11B (plan D19): Opening Stock (`ADJUSTMENT_IN` that creates a batch without supplier or purchase), Adjustment In, Adjustment Out, Expired and Damaged, recorded by the Administrator from Stock Details for the active branch. Each action writes exactly one movement (FR-MOVE-001 to 007: type, direction, quantity, batch, the acting user, the `ADJ-` reference with `reference_type` = `Adjustment`, the reason and note in `notes`) and changes the batch balance by exactly that quantity in the same transaction, never below 0 and never above what the batch received. Expired applies only to a batch whose expiry date is before today (Africa/Kampala). A movement is never edited, reversed or deleted (FR-MOVE-010): a mistaken quantity is corrected by another adjustment; a batch's number, expiry and cost cannot be corrected yet (open item, ROADMAP.md).
+
 ---
 
 # 10. Supplier Requirements
