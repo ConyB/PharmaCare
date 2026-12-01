@@ -7,7 +7,7 @@
 
 {{-- $purchases: paginator (8 per page, newest purchase date first) of the ACTIVE branch $branch. $suppliers: the filter list.
      $status, $supplierId, $from, $to: the filters in use. $filtered: any filter or search is on.
-     Receiving is L10: the Receive Stock buttons say it is not available yet. --}}
+     A Draft row has the Receive Stock link (Administrator and Pharmacist). --}}
 @section('content')
   <section class="purchases-page">
     <x-page-header class="purchases-header" title="Purchases" :subtitle="'Manage medicine procurement for '.$branch->name.'.'"
@@ -67,7 +67,9 @@
               <div class="purchase-actions">
                 <a class="btn btn-outline-primary" href="{{ route('purchases.show', $purchase) }}" aria-label="View {{ $purchase->purchase_reference }}"><i data-lucide="eye" aria-hidden="true"></i></a>
                 @if ($purchase->isDraft())
-                  <button type="button" class="btn btn-primary" data-unavailable="Receive Stock" aria-label="Receive {{ $purchase->purchase_reference }}"><i data-lucide="package-check" aria-hidden="true"></i></button>
+                  @can('receive', $purchase)
+                    <a class="btn btn-primary" href="{{ route('purchases.receive', $purchase) }}" aria-label="Receive {{ $purchase->purchase_reference }}"><i data-lucide="package-check" aria-hidden="true"></i></a>
+                  @endcan
                 @endif
               </div>
             </td>

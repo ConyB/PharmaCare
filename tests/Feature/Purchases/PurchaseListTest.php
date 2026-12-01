@@ -65,17 +65,18 @@ test('the item count is the number of lines', function () {
     expect($this->get(route('purchases.index'))->getContent())->toMatch('/<td class="numeric">3<\/td>/');
 });
 
-test('only a draft has the Receive Stock button, and it says receiving is not available yet', function () {
-    [, $organization, $branch] = signedInAs('pharmacist');
-    makePurchase($organization, $branch, ['purchase_reference' => 'PUR-2026-000001']);
+test('only a draft has the Receive Stock link, and it opens the receive page', function (string $role) {
+    [, $organization, $branch] = signedInAs($role);
+    $draft = makePurchase($organization, $branch, ['purchase_reference' => 'PUR-2026-000001']);
     makePurchase($organization, $branch, ['purchase_reference' => 'PUR-2026-000002', 'status' => PurchaseStatus::Received]);
     makePurchase($organization, $branch, ['purchase_reference' => 'PUR-2026-000003', 'status' => PurchaseStatus::Cancelled]);
 
     $html = $this->get(route('purchases.index'))->getContent();
 
-    expect(substr_count($html, 'data-unavailable="Receive Stock"'))->toBe(1)
-        ->and($html)->toContain('aria-label="Receive PUR-2026-000001"');
-});
+    expect(substr_count($html, 'aria-label="Receive '))->toBe(1)
+        ->and($html)->toContain('<a class="btn btn-primary" href="'.route('purchases.receive', $draft).'" aria-label="Receive PUR-2026-000001">')
+        ->and($html)->not->toContain('data-unavailable="Receive Stock"');
+})->with(['admin', 'pharmacist']);
 
 test('search finds a reference or a supplier name, ignores case and treats % and _ literally', function () {
     [, $organization, $branch] = signedInAs('admin');
