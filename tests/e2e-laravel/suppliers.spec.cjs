@@ -160,7 +160,7 @@ test.describe('Suppliers (Administrator)', () => {
     await expect(addModal(page).locator('.invalid-feedback', { hasText: 'A supplier with this name already exists.' })).toBeVisible();
   });
 
-  test('Details shows the saved data, working phone and email links, and the purchase history notice', async ({ page }) => {
+  test('Details shows the saved data, working phone and email links, and an empty purchase history', async ({ page }) => {
     const name = uniqueName('Details');
     // A number that starts with +, with a non-breaking space and a hyphen; an email with a plus tag and a query-like tail.
     await addSupplier(page, { name, contact: 'Jane', phone: '+256 700-123 456', email: 'Ops+tag@Acme.test?x=1', address: 'Plot 1', notes: 'Shown in details' });
@@ -183,8 +183,12 @@ test.describe('Suppliers (Administrator)', () => {
     await expect(detailsModal(page).locator('[data-detail="email"] a')).toHaveAttribute('href', 'mailto:Ops%2Btag@Acme.test%3Fx%3D1');
     await expect(detailsModal(page).locator('[data-detail="email"] a')).toHaveText('Ops+tag@Acme.test?x=1');
 
-    await expect(detailsModal(page).locator('.supplier-future-context h3')).toHaveText('Purchase History');
-    await expect(detailsModal(page).locator('.supplier-future-context p')).toHaveText('Purchase records will appear here as procurement transactions are recorded.');
+    // L9: the real history. A brand-new supplier has no purchases: dashes and the empty sentence, no table.
+    await expect(detailsModal(page).locator('.supplier-history h3')).toHaveText('Purchase History');
+    await expect(detailsModal(page).locator('[data-history-total]')).toHaveText('—');
+    await expect(detailsModal(page).locator('[data-history-last]')).toHaveText('—');
+    await expect(detailsModal(page).locator('[data-history-empty]')).toContainText('No purchases recorded for this supplier in');
+    await expect(detailsModal(page).locator('[data-history-table]')).toBeHidden();
   });
 
   test('Details shows dashes for empty values and no links', async ({ page }) => {

@@ -9,10 +9,11 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 /**
  * A supplier of the organization, shared by all its branches. `organization_id` and `status` are not fillable: the
- * server sets them (addTo() and SupplierService). Suppliers are deactivated, never deleted (purchases will refer to them).
+ * server sets them (addTo() and SupplierService). Suppliers are deactivated, never deleted (purchases refer to them with a restrictive foreign key).
  */
 #[Fillable(['name', 'contact_person', 'phone', 'email', 'address', 'notes'])]
 class Supplier extends Model
@@ -36,6 +37,14 @@ class Supplier extends Model
     public function organization(): BelongsTo
     {
         return $this->belongsTo(Organization::class);
+    }
+
+    /**
+     * @return HasMany<Purchase, $this>
+     */
+    public function purchases(): HasMany
+    {
+        return $this->hasMany(Purchase::class);
     }
 
     /**
