@@ -1,6 +1,8 @@
 <?php
 
 use App\Models\Branch;
+use App\Models\Medicine;
+use App\Models\MedicineBatch;
 use App\Models\Organization;
 use App\Models\Purchase;
 use App\Models\User;
@@ -284,6 +286,20 @@ function receivePayload(Purchase $purchase, array $rows = [], array $overrides =
         'form_complete' => '1',
         ...$overrides,
     ];
+}
+
+/**
+ * A batch of this medicine in this branch (L11A stock tests), with what was received equal to what remains unless given.
+ *
+ * @param  array<string, mixed>  $attributes
+ */
+function stockBatch(Medicine $medicine, Branch $branch, int $remaining, string $expiry, array $attributes = []): MedicineBatch
+{
+    return MedicineBatch::factory()->create([
+        'organization_id' => $medicine->organization_id, 'branch_id' => $branch->id, 'medicine_id' => $medicine->id,
+        'quantity_received' => max($remaining, 1), 'quantity_remaining' => $remaining, 'expiry_date' => $expiry,
+        ...$attributes,
+    ]);
 }
 
 /**
