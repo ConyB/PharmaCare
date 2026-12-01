@@ -5,13 +5,27 @@ use App\Models\Medicine;
 use App\Support\ActiveBranch;
 
 test('guests are sent to the sign-in page', function () {
+    $medicine = Medicine::factory()->create();
+
     $this->get(route('stock.index'))->assertRedirect(route('login'));
+    $this->get(route('stock.show', $medicine))->assertRedirect(route('login'));
 });
 
-test('every role may open Current Stock', function (string $role) {
-    signedInAs($role);
+test('every role may open Current Stock and Stock Details', function (string $role) {
+    [, $organization] = signedInAs($role);
+    $medicine = Medicine::factory()->create(['organization_id' => $organization->id, 'name' => 'Visible Medicine']);
 
-    $this->get(route('stock.index'))->assertOk()->assertSee('Current Stock | ', false);
+    $this->get(route('stock.index'))->assertOk()->assertSee('Current Stock | ', false)->assertSee('href="'.route('stock.show', $medicine).'"', false);
+    $this->get(route('stock.show', $medicine))->assertOk()->assertSee('Visible Medicine — Stock Details');
+})->with(['admin', 'pharmacist', 'cashier']);
+
+test('another organization medicine is a 404 for every role, and a missing one too', function (string $role) {
+    signedInAs($role);
+    $foreign = Medicine::factory()->create(['name' => 'Foreign Medicine']);
+
+    $this->get(route('stock.show', $foreign))->assertNotFound();
+    $this->get('/stock/999999')->assertNotFound();
+    $this->get(route('stock.index'))->assertDontSee('Foreign Medicine');
 })->with(['admin', 'pharmacist', 'cashier']);
 
 test('an inactive user is signed out instead of seeing stock', function () {

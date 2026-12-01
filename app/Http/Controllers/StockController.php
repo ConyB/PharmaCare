@@ -23,6 +23,9 @@ class StockController extends Controller
 {
     private const PER_PAGE = 5;
 
+    /** Stock Details shows 10 batches per page (approved for L11A: the frozen page shows them all). */
+    private const BATCHES_PER_PAGE = 10;
+
     public function index(Request $request): View|RedirectResponse
     {
         Gate::authorize('viewAny', MedicineBatch::class);
@@ -70,6 +73,41 @@ class StockController extends Controller
             'status' => $status,
             'risk' => $risk,
             'filtersActive' => $search !== '' || $categoryId !== null || $status !== null || $risk !== null,
+        ]);
+    }
+
+    /**
+     * Stock Details: one medicine's batches in the ACTIVE branch, 10 per page in the frozen order (expiry first, the id
+     * breaks ties); the Stock Summary always covers every batch. Another organization's medicine is a 404 (route binding).
+     * A medicine with no batch in this branch shows the frozen empty text.
+     */
+    public function show(Request $request, Medicine $medicine): View|RedirectResponse
+    {
+        Gate::authorize('viewAny', MedicineBatch::class);
+        Gate::authorize('view', $medicine);
+
+        $stock = CurrentStock::forRequest($request);
+
+        $batches = MedicineBatch::forOrganization($stock->organizationId)
+            ->inBranch($stock->branch)
+            ->where('medicine_id', $medicine->id)
+            ->with(['supplier:id,name', 'purchaseItem:id,purchase_id', 'purchaseItem.purchase:id,purchase_reference'])
+            ->orderBy('expiry_date')
+            ->orderBy('id')
+            ->paginate(self::BATCHES_PER_PAGE)
+            ->withQueryString();
+
+        if ($batches->isEmpty() && $batches->total() > 0) {
+            $request->session()->reflash();
+
+            return redirect()->to($batches->url($batches->lastPage()));
+        }
+
+        return view('inventory.stock.show', [
+            'stock' => $stock,
+            'branch' => $stock->branch,
+            'medicine' => $stock->forMedicine($medicine),
+            'batches' => $batches,
         ]);
     }
 }

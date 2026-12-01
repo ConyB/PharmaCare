@@ -71,6 +71,7 @@
           <td><span class="badge-status {{ $medicine->expiry_risk->badgeClass() }}">{{ $medicine->expiry_risk->value }}</span></td>
           <td>
             <span class="stock-actions">
+              <a class="btn btn-outline-primary" href="{{ route('stock.show', $medicine) }}" title="View stock details" aria-label="View stock details for {{ $medicine->name }}"><i data-lucide="eye" aria-hidden="true"></i></a>
               <a class="btn btn-outline-primary" href="{{ route('medicines.show', $medicine) }}" title="View medicine" aria-label="View medicine {{ $medicine->name }}"><i data-lucide="pill" aria-hidden="true"></i></a>
             </span>
           </td>

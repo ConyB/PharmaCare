@@ -51,7 +51,8 @@ test('a row shows the frozen columns from the active branch batches', function (
         '<td class="numeric">3</td>',
         '01 Sep 2026',
         '<span class="badge-status danger">Expired Stock Present</span>',
-        'href="'.route('medicines.show', $medicine).'"',
+        'href="'.route('stock.show', $medicine).'" title="View stock details"',
+        'href="'.route('medicines.show', $medicine).'" title="View medicine"',
     ], false);
 });
 

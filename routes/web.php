@@ -81,9 +81,13 @@ Route::middleware(['auth', 'active', 'no-store'])->group(function () {
         });
     });
 
-    // Current Stock (L11A): read-only, every role, the ACTIVE branch only (the policy in the controller; every query is
-    // scoped to the active branch by App\Support\CurrentStock). Nothing here writes stock.
-    Route::get('/stock', [StockController::class, 'index'])->name('stock.index');
+    // Current Stock and Stock Details (L11A): read-only, every role, the ACTIVE branch only (the policy in the controller;
+    // every query is scoped to the active branch by App\Support\CurrentStock). {medicine} is the organization-scoped
+    // binding (another organization's medicine is a 404). Nothing here writes stock.
+    Route::controller(StockController::class)->group(function () {
+        Route::get('/stock', 'index')->name('stock.index');
+        Route::get('/stock/{medicine}', 'show')->whereNumber('medicine')->name('stock.show');
+    });
 
     // Suppliers. The Pharmacist may look (index only); everything that writes is Administrator only. There is no delete
     // and no details, create or edit page: Details, Add and Edit are modals on the list. The Cashier has no Suppliers
