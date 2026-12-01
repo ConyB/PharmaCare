@@ -1,0 +1,123 @@
+<?php
+
+use App\Enums\ExpiryStatus;
+use App\Enums\MovementDirection;
+use App\Enums\MovementType;
+use App\Models\Medicine;
+use App\Models\MedicineBatch;
+use App\Models\StockMovement;
+use Illuminate\Database\Eloquent\MassAssignmentException;
+use Illuminate\Database\QueryException;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
+
+test('medicine_batches and stock_movements use restrictive foreign keys', function (string $table, array $parents) {
+    $foreignKeys = collect(Schema::getForeignKeys($table));
+
+    expect($foreignKeys)->toHaveCount(count($parents));
+
+    foreach ($parents as $column => $parent) {
+        $foreignKey = $foreignKeys->firstWhere('columns', [$column]);
+
+        expect($foreignKey['foreign_table'])->toBe($parent)
+            ->and($foreignKey['on_delete'])->toBe('restrict');
+    }
+})->with([
+    'medicine_batches' => ['medicine_batches', ['organization_id' => 'organizations', 'branch_id' => 'branches', 'medicine_id' => 'medicines', 'purchase_item_id' => 'purchase_items', 'supplier_id' => 'suppliers']],
+    'stock_movements' => ['stock_movements', ['organization_id' => 'organizations', 'branch_id' => 'branches', 'medicine_id' => 'medicines', 'medicine_batch_id' => 'medicine_batches', 'user_id' => 'users']],
+]);
+
+test('medicine_batches has no unique index: the same lot may arrive twice as two rows', function () {
+    $uniques = collect(Schema::getIndexes('medicine_batches'))->filter(fn (array $index): bool => $index['unique'] && ! $index['primary']);
+
+    expect($uniques)->toBeEmpty();
+
+    $first = MedicineBatch::factory()->create(['batch_number' => 'LOT-1']);
+    $second = MedicineBatch::factory()->create([
+        'organization_id' => $first->organization_id, 'branch_id' => $first->branch_id, 'medicine_id' => $first->medicine_id,
+        'batch_number' => 'LOT-1', 'expiry_date' => $first->expiry_date,
+    ]);
+
+    expect($second->exists)->toBeTrue();
+});
+
+test('the batch indexes serve Medicine Details and the lot check', function () {
+    $indexes = collect(Schema::getIndexes('medicine_batches'))->keyBy('name');
+
+    expect($indexes['medicine_batches_stock_index']['columns'])->toBe(['organization_id', 'branch_id', 'medicine_id', 'expiry_date'])
+        ->and($indexes['medicine_batches_lot_index']['columns'])->toBe(['organization_id', 'medicine_id', 'batch_number']);
+});
+
+test('quantities are unsigned: a negative balance is refused by the database', function () {
+    $batch = MedicineBatch::factory()->create();
+
+    expect(fn () => DB::table('medicine_batches')->where('id', $batch->id)->update(['quantity_remaining' => -1]))->toThrow(QueryException::class);
+});
+
+test('a medicine with a batch cannot be deleted', function () {
+    $batch = MedicineBatch::factory()->create();
+
+    expect(fn () => Medicine::query()->whereKey($batch->medicine_id)->delete())->toThrow(QueryException::class);
+});
+
+test('nothing on a batch or a movement is mass assignable', function () {
+    expect(fn () => new MedicineBatch(['organization_id' => 1, 'branch_id' => 1, 'quantity_remaining' => 5, 'purchase_cost' => '1.00']))->toThrow(MassAssignmentException::class)
+        ->and(fn () => new StockMovement(['organization_id' => 1, 'user_id' => 1, 'quantity' => 5]))->toThrow(MassAssignmentException::class)
+        ->and((new MedicineBatch)->getFillable())->toBe([])
+        ->and((new StockMovement)->getFillable())->toBe([]);
+});
+
+test('a stock movement is never changed or deleted through Eloquent', function () {
+    $movement = StockMovement::factory()->create();
+
+    expect(fn () => $movement->forceFill(['quantity' => 1])->save())->toThrow(LogicException::class)
+        ->and(fn () => $movement->delete())->toThrow(LogicException::class)
+        ->and($movement->fresh()->quantity)->toBe(50);
+});
+
+test('the factories keep the organization consistent and cast the columns', function () {
+    $movement = StockMovement::factory()->create();
+    $batch = $movement->batch;
+
+    expect($batch->medicine->organization_id)->toBe($batch->organization_id)
+        ->and($batch->branch->organization_id)->toBe($batch->organization_id)
+        ->and($movement->organization_id)->toBe($batch->organization_id)
+        ->and($movement->branch_id)->toBe($batch->branch_id)
+        ->and($movement->movement_type)->toBe(MovementType::PurchaseReceipt)
+        ->and($movement->direction)->toBe(MovementDirection::In)
+        ->and($batch->purchase_cost)->toBe('1000.00')
+        ->and($batch->medicine->batches->pluck('id')->all())->toBe([$batch->id])
+        ->and($batch->movements->pluck('id')->all())->toBe([$movement->id]);
+});
+
+test('the scopes limit batches and movements to an organization and a branch', function () {
+    $mine = MedicineBatch::factory()->create();
+    MedicineBatch::factory()->create();
+    MedicineBatch::factory()->create(['organization_id' => $mine->organization_id]);
+
+    expect(MedicineBatch::forOrganization($mine->organization_id)->count())->toBe(2)
+        ->and(MedicineBatch::forOrganization($mine->organization_id)->inBranch($mine->branch_id)->pluck('id')->all())->toBe([$mine->id]);
+
+    $movement = StockMovement::factory()->create(['medicine_batch_id' => $mine->id]);
+    StockMovement::factory()->create();
+
+    expect(StockMovement::forOrganization($mine->organization_id)->inBranch($mine->branch_id)->pluck('id')->all())->toBe([$movement->id]);
+});
+
+test('the expiry status follows section 30: today is Expiring Soon, the warning boundary is inclusive', function (string $expiry, ExpiryStatus $expected) {
+    $today = Carbon::parse('2026-06-15');
+
+    expect(ExpiryStatus::of(Carbon::parse($expiry), $today, 30))->toBe($expected);
+})->with([
+    'yesterday' => ['2026-06-14', ExpiryStatus::Expired],
+    'today' => ['2026-06-15', ExpiryStatus::ExpiringSoon],
+    'last warning day' => ['2026-07-15', ExpiryStatus::ExpiringSoon],
+    'after the window' => ['2026-07-16', ExpiryStatus::Safe],
+]);
+
+test('the expiry status badges use the frozen colours', function () {
+    expect(ExpiryStatus::Expired->badgeClass())->toBe('danger')
+        ->and(ExpiryStatus::ExpiringSoon->badgeClass())->toBe('warning')
+        ->and(ExpiryStatus::Safe->badgeClass())->toBe('success');
+});

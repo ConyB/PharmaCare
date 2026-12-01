@@ -59,7 +59,7 @@ test('a cancelled purchase shows the danger badge and the note, and offers no Ed
         ->toContain('This purchase was cancelled. No stock was received.')
         ->not->toContain('Edit Draft')
         ->not->toContain('Cancel Draft')
-        ->not->toContain('data-unavailable="Receive Stock"');
+        ->not->toContain(route('purchases.receive', $purchase));
 
     $this->get(route('purchases.edit', $purchase))->assertRedirect(route('purchases.show', $purchase));
     $this->get(route('purchases.index', ['status' => 'Cancelled']))->assertSee($purchase->purchase_reference);

@@ -18,8 +18,8 @@ use Illuminate\Support\Facades\DB;
  *
  * Purchases are branch-owned, so only the ACTIVE branch's purchases count, for every role (a Pharmacist could not see the
  * others anyway, and the figures then agree with the Purchases page). Total Purchases and Last Purchase Date count
- * RECEIVED purchases only: a Draft is not yet a purchase made and a Cancelled one never was. Until L10 receives a
- * purchase both figures are a dash (null here), never UGX 0. The list shows every status, each with its badge.
+ * RECEIVED purchases only: a Draft is not yet a purchase made and a Cancelled one never was. Until a purchase of
+ * the branch is received (L10) both figures are a dash (null here), never UGX 0. The list shows every status, each with its badge.
  * Money stays exact: the total is a DECIMAL sum read as text, never a float.
  */
 class SupplierPurchaseHistory

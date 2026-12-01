@@ -7,8 +7,9 @@
   <link rel="stylesheet" href="{{ asset('assets/css/purchases.css') }}">
 @endpush
 
-{{-- $purchase with its branch, supplier, creator, receiver and items (with medicines). Receiving is L10: Receive Stock and
-     View Batches say they are not available yet, the Batches column shows a dash, and "Received" is the stored 0. --}}
+{{-- $purchase with its branch, supplier, creator, receiver and items (with medicines and their batches of the purchase's branch).
+     Receive Stock (a Draft only) opens the receive page. Each item's View Batches opens its own modal (the frozen "<Medicine>
+     Batches" breakdown), rendered here: there is no fetch and no shared #appModal in the Blade shell. --}}
 @section('content')
   <section class="purchases-page">
     <x-page-header class="purchases-header" :title="$purchase->purchase_reference" subtitle="Purchase details and batch receiving traceability."
@@ -26,7 +27,9 @@
             <i data-lucide="circle-x" aria-hidden="true"></i>Cancel Draft
           </x-confirm-form>
         @endcan
-        <button type="button" class="btn btn-primary" data-unavailable="Receive Stock"><i data-lucide="package-check" aria-hidden="true"></i>Receive Stock</button>
+        @can('receive', $purchase)
+          <a class="btn btn-primary" href="{{ route('purchases.receive', $purchase) }}"><i data-lucide="package-check" aria-hidden="true"></i>Receive Stock</a>
+        @endcan
       @endif
     </x-page-header>
 
@@ -62,8 +65,8 @@
                     <td class="numeric">{{ $item->quantity_received }}</td>
                     <td class="numeric">{{ \App\Support\Money::ugx($item->unit_cost) }}</td>
                     <td class="numeric">{{ \App\Support\Money::ugx($item->line_total) }}</td>
-                    <td>—</td>
-                    <td><button type="button" class="btn btn-outline-primary btn-icon" data-unavailable="Batch details" title="View Batches" aria-label="View Batches"><i data-lucide="boxes" aria-hidden="true"></i></button></td>
+                    <td>{{ $item->batches->count() }} {{ $item->batches->count() === 1 ? 'Batch' : 'Batches' }}</td>
+                    <td><button type="button" class="btn btn-outline-primary btn-icon" data-bs-toggle="modal" data-bs-target="#item-batches-{{ $item->id }}" title="View Batches" aria-label="View Batches"><i data-lucide="boxes" aria-hidden="true"></i></button></td>
                   </tr>
                 @endforeach
               </tbody>
@@ -85,4 +88,33 @@
       </aside>
     </div>
   </section>
+
+  @push('modals')
+    @foreach ($purchase->items as $item)
+      <div class="modal fade" id="item-batches-{{ $item->id }}" tabindex="-1" aria-labelledby="item-batches-{{ $item->id }}-title" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered">
+          <div class="modal-content app-modal-content">
+            <div class="modal-header">
+              <h2 class="modal-title h5" id="item-batches-{{ $item->id }}-title">{{ $item->medicine?->name ?? 'Medicine' }} Batches</h2>
+              <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+              @if ($item->batches->isEmpty())
+                <p class="mb-0 text-secondary">No batches have been received for this item.</p>
+              @else
+                <div class="batch-breakdown">
+                  @foreach ($item->batches as $batch)
+                    <div><strong>{{ $batch->batch_number }}</strong><span>{{ $batch->quantity_received }} units · {{ $purchase->branch->name }} · Expiry: {{ $batch->expiry_date->format('d M Y') }}</span></div>
+                  @endforeach
+                </div>
+              @endif
+            </div>
+            <div class="modal-footer">
+              <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Close</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    @endforeach
+  @endpush
 @endsection

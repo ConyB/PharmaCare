@@ -29,23 +29,27 @@ test('the details show the summary, the items, the supplier and the exact totals
         ->toContain('UGX 4,501.55');
 });
 
-test('receiving is not available yet: buttons say so, batches show a dash and no number is invented', function () {
-    [, $organization, $branch] = signedInAs('pharmacist');
+test('a Draft has the Receive Stock link, 0 Batches and a View Batches modal that says none were received', function (string $role) {
+    [, $organization, $branch] = signedInAs($role);
     $purchase = Purchase::factory()->withItems()->create(['organization_id' => $organization->id, 'branch_id' => $branch->id]);
+    $item = $purchase->items->first();
 
     $html = $this->get(route('purchases.show', $purchase))->getContent();
 
-    expect($html)->toContain('data-unavailable="Receive Stock"')
-        ->toContain('data-unavailable="Batch details"')
-        ->toContain('<td>—</td>')
-        ->not->toContain(' Batches</td>');
-});
+    expect($html)->toContain('<a class="btn btn-primary" href="'.route('purchases.receive', $purchase).'"><i data-lucide="package-check" aria-hidden="true"></i>Receive Stock</a>')
+        ->toContain('<td>0 Batches</td>')
+        ->toContain('data-bs-target="#item-batches-'.$item->id.'"')
+        ->toContain('id="item-batches-'.$item->id.'-title">'.e($item->medicine->name).' Batches</h2>')
+        ->toContain('No batches have been received for this item.')
+        ->not->toContain('data-unavailable="Receive Stock"')
+        ->not->toContain('data-unavailable="Batch details"');
+})->with(['admin', 'pharmacist']);
 
-test('a received or cancelled purchase has no Receive Stock button', function (PurchaseStatus $status) {
+test('a received or cancelled purchase has no Receive Stock link', function (PurchaseStatus $status) {
     [, $organization, $branch] = signedInAs('admin');
     $purchase = makePurchase($organization, $branch, ['status' => $status]);
 
-    $this->get(route('purchases.show', $purchase))->assertOk()->assertDontSee('data-unavailable="Receive Stock"', false)->assertSee($status->value);
+    $this->get(route('purchases.show', $purchase))->assertOk()->assertDontSee(route('purchases.receive', $purchase), false)->assertSee($status->value);
 })->with([PurchaseStatus::Received, PurchaseStatus::Cancelled]);
 
 test('the notes are escaped and keep their line breaks', function () {

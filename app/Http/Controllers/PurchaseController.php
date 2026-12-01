@@ -27,8 +27,8 @@ use Throwable;
 /**
  * Procurement > Purchases (full pages, as in the frozen screen). Purchases are BRANCH-owned: every page works in the
  * active branch only (PurchaseBranchGuard), and a purchase of another branch is never shown. The controller authorizes,
- * reads and answers; the saves that need locks are PurchaseService's. Receiving is L10: until then the Receive Stock and
- * View Batches buttons say they are not available yet and nothing about batches is invented.
+ * reads and answers; the saves that need locks are PurchaseService's. Receiving has its own controller
+ * (PurchaseReceivingController).
  */
 class PurchaseController extends Controller
 {
@@ -99,8 +99,12 @@ class PurchaseController extends Controller
 
         $this->guard->sameBranch($request, $purchase);
 
+        // A purchase's batches are always in its own branch; the constraint keeps the modal to that branch whatever happens.
         return view('procurement.purchases.show', [
-            'purchase' => $purchase->load(['branch:id,name', 'supplier', 'creator:id,name', 'receiver:id,name', 'items.medicine']),
+            'purchase' => $purchase->load([
+                'branch:id,name', 'supplier', 'creator:id,name', 'receiver:id,name', 'items.medicine',
+                'items.batches' => fn ($query) => $query->where('branch_id', $purchase->branch_id),
+            ]),
         ]);
     }
 

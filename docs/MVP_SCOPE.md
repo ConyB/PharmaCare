@@ -531,6 +531,8 @@ When a purchase is received, the system should conceptually support:
 
 Receiving must not be represented as a disconnected visual action with no relationship to batches and stock.
 
+Built in L10 (plan D17): a Draft purchase is received in full, in one or more batches per item, creating its batches and `PURCHASE_RECEIPT` stock movements in one transaction. **Partial receiving is not built:** each item's batch quantities must total exactly its ordered quantity; if a delivery differs, the Administrator edits the Draft before receiving.
+
 ---
 
 # 17. Customers Module

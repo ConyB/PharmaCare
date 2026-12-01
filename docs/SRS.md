@@ -628,7 +628,7 @@ Each purchase item shall support purchase unit cost.
 
 ### FR-PUR-009
 
-Purchase items shall support batch information required for stock receiving. (The purchase form does not capture it: batch number, expiry and manufacture date are entered when the stock is received, L10. The columns exist on `purchase_items` and stay empty until then.)
+Purchase items shall support batch information required for stock receiving. (The purchase form does not capture it: batch number, expiry and manufacture date are entered on the Receive Stock page, L10, and saved on `medicine_batches` only, linked to the item by `purchase_item_id`. The `purchase_items` batch columns stay NULL, because one item can arrive in several batches; plan D17.)
 
 ### FR-PUR-010
 
@@ -696,11 +696,11 @@ Stock receiving shall capture or confirm expiry date.
 
 ### FR-REC-006
 
-Stock receiving shall capture purchase cost.
+Stock receiving shall capture purchase cost. (L10: each batch takes the purchase line's `unit_cost` snapshot; the cost is not typed again on the Receive Stock page, as in the frozen screen.)
 
 ### FR-REC-007
 
-Stock receiving shall create or update medicine batch records.
+Stock receiving shall create or update medicine batch records. (L10: receiving only CREATES batch records, one per batch row; a lot received again with the same expiry is its own row, and an existing batch is never updated by receiving; plan D17.)
 
 ### FR-REC-008
 
@@ -1661,7 +1661,7 @@ Quantity received shall be greater than zero when receiving stock.
 
 ### VR-BATCH-003
 
-Batch number shall be validated according to the final database rule.
+Batch number shall be validated according to the final database rule. (Decided in L10, plan D17: required, at most 100 characters, once per item; lot-consistent, so a batch number already received for the same medicine in the organization with a different expiry date is refused. The expiry date must be after today, Africa/Kampala; the manufacture date is optional and not after today.)
 
 ---
 

@@ -59,7 +59,7 @@ npx playwright test              # browser tests in tests/e2e-laravel
 
 The signed-in browser specs read passwords from environment variables (`E2E_ADMIN_PASSWORD`, `E2E_PHARMACIST_PASSWORD`, `E2E_CASHIER_PASSWORD`; optional `E2E_*_IDENTITY`) and are skipped when they are not set. In local development the developer-only component preview is at `/_preview/components` (Administrator only; it never saves anything).
 
-Specs that create or change records (Branches, Categories, Medicines, Suppliers, Customers, Users, Purchases) run only through an isolated script: its own server on port 8001, the `pharmacare_test` database, and random passwords it never prints. It stops if the server is connected to any other database.
+Specs that create or change records (Branches, Categories, Medicines, Suppliers, Customers, Users, Purchases, Receiving) run only through an isolated script: its own server on port 8001, the `pharmacare_test` database, and random passwords it never prints. It stops if the server is connected to any other database.
 
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\e2e-isolated.ps1
@@ -67,7 +67,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\e2e-isolated.ps1
 
 Do not run it at the same time as `php artisan test` (both use `pharmacare_test`).
 
-**Concurrency check (real parallel processes).** Pest cannot show two requests running at the same moment, so `scripts/concurrency-check.php` starts separate PHP processes that hit the purchase routes and the supplier, medicine, user and branch services together. **It WIPES `pharmacare_test`** and refuses to start unless the environment is `testing`, the server is MySQL (not MariaDB) on port 3307 and the connected database is `pharmacare_test`; the parent and every child process check this first. Run it from the project folder, never together with Pest or Playwright:
+**Concurrency check (real parallel processes).** Pest cannot show two requests running at the same moment, so `scripts/concurrency-check.php` starts separate PHP processes that hit the purchase and Receive Stock routes and the supplier, medicine, user and branch services together. **It WIPES `pharmacare_test`** and refuses to start unless the environment is `testing`, the server is MySQL (not MariaDB) on port 3307 and the connected database is `pharmacare_test`; the parent and every child process check this first. Run it from the project folder, never together with Pest or Playwright:
 
 ```powershell
 php scripts/concurrency-check.php --wipe-pharmacare-test

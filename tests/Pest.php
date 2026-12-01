@@ -246,6 +246,47 @@ function purchasePayload(int $supplierId, array $items, int $branchId, array $ov
 }
 
 /**
+ * A Draft in this organization and branch with one line per quantity (each a new Active medicine at UGX 1,000.50).
+ *
+ * @param  list<int>  $quantities
+ */
+function draftToReceive(Organization $organization, Branch $branch, array $quantities = [10, 4]): Purchase
+{
+    return Purchase::factory()
+        ->withItems(array_map(fn (int $quantity): array => [$quantity, '1000.50'], $quantities))
+        ->create(['organization_id' => $organization->id, 'branch_id' => $branch->id])
+        ->load('items');
+}
+
+/**
+ * A valid Receive Stock form body for a Draft: by default one batch row per item with the ordered quantity and an expiry a
+ * year away. $rows replaces an item's rows: [item id => list of [batch number, quantity, manufacture date, expiry date]].
+ *
+ * @param  array<int, list<array{0: string, 1: int|string, 2: ?string, 3: string}>>  $rows
+ * @param  array<string, mixed>  $overrides
+ * @return array<string, mixed>
+ */
+function receivePayload(Purchase $purchase, array $rows = [], array $overrides = []): array
+{
+    $items = [];
+
+    foreach ($purchase->items()->get() as $item) {
+        $batches = $rows[$item->id] ?? [['LOT-'.$item->id, $item->quantity_ordered, null, now()->addYear()->toDateString()]];
+        $items[$item->id] = ['batches' => array_map(fn (array $row): array => [
+            'batch_number' => $row[0], 'quantity_received' => (string) $row[1], 'manufacture_date' => $row[2] ?? '', 'expiry_date' => $row[3],
+        ], $batches)];
+    }
+
+    return [
+        '_page_form' => 'receive',
+        'form_token' => Str::random(40),
+        'items' => $items,
+        'form_complete' => '1',
+        ...$overrides,
+    ];
+}
+
+/**
  * The SQL a callback runs, in order (transaction control statements are not queries and are not listed).
  *
  * @return list<string>

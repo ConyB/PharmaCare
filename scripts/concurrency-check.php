@@ -1,7 +1,8 @@
 <?php
 
 /*
- * REAL PARALLEL CHECK of the purchase locks (L9, plan decision D16). Pest cannot do this: RefreshDatabase wraps each test
+ * REAL PARALLEL CHECK of the purchase and receiving locks (L9 and L10, plan decisions D16 and D17). Rounds A-F are the
+ * purchase saves; rounds G-K are receiving (PurchaseService::receive). Pest cannot do this: RefreshDatabase wraps each test
  * in ONE transaction, so two requests never really run at the same time. This script starts separate PHP processes that
  * wait for the same instant and then hit the real routes and services together, on `pharmacare_test` ONLY.
  *
@@ -31,6 +32,7 @@ use App\Models\Branch;
 use App\Models\Medicine;
 use App\Models\Organization;
 use App\Models\Purchase;
+use App\Models\PurchaseItem;
 use App\Models\Supplier;
 use App\Models\User;
 use App\Services\BranchService;
@@ -286,6 +288,102 @@ function runParent(string $root): int
         $report("F$round. purchase while its administrator is deactivated", $results, $problems);
     }
 
+    // G. The same Draft received by two different forms at the same moment (3 repeats): exactly one receive happens.
+    foreach (range(1, 3) as $round) {
+        $draft = makeDraftWith($world, array_slice($world['medicines'], 3, 2));
+        $results = runRound($root, [
+            receiveJob($draft, $world['admin1'], "G$round", now()->addYear()->toDateString()),
+            receiveJob($draft, $world['pharmacist'], "G$round", now()->addYear()->toDateString()),
+        ]);
+        $row = DB::table('purchases')->find($draft['id']);
+        $problems = failedOnes($results, fn (array $r): bool => ($r['data']['status'] ?? 0) === 302);
+        if ($row->status !== 'Received' || batchCount($draft) !== 2 || movementCount($draft) !== 2) {
+            $problems[] = 'expected one receive (Received, 2 batches, 2 movements); got '.$row->status.', '.batchCount($draft).' batches, '.movementCount($draft).' movements';
+        }
+        $report("G$round. one Draft received by two forms", $results, $problems);
+    }
+
+    // H. Receive against cancel of the same Draft (3 repeats): Received with its batches, or Cancelled with none.
+    foreach (range(1, 3) as $round) {
+        $draft = makeDraftWith($world, array_slice($world['medicines'], 3, 2));
+        $results = runRound($root, [
+            receiveJob($draft, $world['pharmacist'], "H$round", now()->addYear()->toDateString()),
+            ['task' => 'http', 'method' => 'PATCH', 'uri' => '/purchases/'.$draft['id'].'/cancel', 'user_id' => $world['admin1'], 'payload' => []],
+        ]);
+        $row = DB::table('purchases')->find($draft['id']);
+        $problems = failedOnes($results, fn (array $r): bool => ($r['data']['status'] ?? 0) === 302);
+        $received = $row->status === 'Received' && batchCount($draft) === 2 && movementCount($draft) === 2;
+        $cancelled = $row->status === 'Cancelled' && batchCount($draft) === 0 && movementCount($draft) === 0;
+        if (! $received && ! $cancelled) {
+            $problems[] = 'a mixture: status '.$row->status.' with '.batchCount($draft).' batches';
+        }
+        $report("H$round. one Draft: receive against cancel (".($received ? 'received' : 'cancelled').')', $results, $problems);
+    }
+
+    // I. Receive against edit of the same Draft (3 repeats): received (the edit refused) or edited (the receive stale).
+    foreach (range(1, 3) as $round) {
+        $draft = makeDraftWith($world, array_slice($world['medicines'], 3, 2));
+        $results = runRound($root, [
+            receiveJob($draft, $world['admin2'], "I$round", now()->addYear()->toDateString()),
+            draftEditJob($draft, 'Edit against receive'),
+        ]);
+        $row = DB::table('purchases')->find($draft['id']);
+        $problems = failedOnes($results, fn (array $r): bool => ($r['data']['status'] ?? 0) === 302);
+        $received = $row->status === 'Received' && $row->notes !== 'Edit against receive' && batchCount($draft) === 2;
+        $edited = $row->status === 'Draft' && $row->notes === 'Edit against receive' && batchCount($draft) === 0 && movementCount($draft) === 0;
+        if (! $received && ! $edited) {
+            $problems[] = 'a mixture: status '.$row->status.', notes "'.$row->notes.'", '.batchCount($draft).' batches';
+        }
+        $report("I$round. one Draft: receive against edit (".($received ? 'received' : 'edited').')', $results, $problems);
+    }
+
+    // J. Two Drafts of the same medicine received at once with the same batch number and DIFFERENT expiry dates
+    //    (3 repeats): the lot rule lets exactly one through.
+    foreach (range(1, 3) as $round) {
+        $medicine = Medicine::factory()->create(['organization_id' => $world['org']]);
+        $first = makeDraftWith($world, [$medicine->id]);
+        $second = makeDraftWith($world, [$medicine->id]);
+        $results = runRound($root, [
+            receiveJob($first, $world['admin1'], "LOT-J$round", now()->addYear()->toDateString()),
+            receiveJob($second, $world['pharmacist'], "LOT-J$round", now()->addYears(2)->toDateString()),
+        ]);
+        $statuses = DB::table('purchases')->whereIn('id', [$first['id'], $second['id']])->orderBy('id')->pluck('status')->all();
+        $lots = DB::table('medicine_batches')->where('medicine_id', $medicine->id)->where('batch_number', "LOT-J$round")->count();
+        $problems = failedOnes($results, fn (array $r): bool => ($r['data']['status'] ?? 0) === 302);
+        if (count(array_keys($statuses, 'Received', true)) !== 1 || $lots !== 1) {
+            $problems[] = 'expected exactly one receive; statuses '.implode(',', $statuses).", $lots batch(es) with that number";
+        }
+        $report("J$round. same lot, different expiry, two Drafts", $results, $problems);
+    }
+
+    // K. Three receives that share medicines and a supplier, while a purchase is created, that supplier and those medicines
+    //    are saved, and a user and a branch are created (3 rounds): every one succeeds and nothing waits in a circle.
+    foreach (range(1, 3) as $round) {
+        $shared = array_slice($world['medicines'], 6, 3);
+        $drafts = [makeDraftWith($world, $shared), makeDraftWith($world, array_slice($shared, 0, 2)), makeDraftWith($world, array_slice($shared, 1, 2))];
+        $jobs = [];
+        foreach ($drafts as $n => $draft) {
+            $jobs[] = receiveJob($draft, $n === 1 ? $world['pharmacist'] : $world['admin1'], "K$round-$n", now()->addYear()->toDateString());
+        }
+        $jobs[] = purchaseCreateJob($world, 'admin2');
+        $jobs[] = ['task' => 'supplier-update', 'supplier_id' => $world['suppliers'][0]];
+        foreach ($shared as $medicineId) {
+            $jobs[] = ['task' => 'medicine-update', 'medicine_id' => $medicineId];
+        }
+        $jobs[] = ['task' => 'user-create', 'actor_id' => $world['admin2'], 'branch_id' => $world['main'], 'tag' => 'K'.$round.'-'.bin2hex(random_bytes(3))];
+        $jobs[] = ['task' => 'branch-create', 'org' => $world['org'], 'tag' => 'K'.$round.'-'.bin2hex(random_bytes(3))];
+
+        $results = runRound($root, $jobs);
+        $problems = array_merge(failedOnes($results), duplicateReferences($world['org']));
+        foreach ($drafts as $draft) {
+            $items = count($draft['items']);
+            if (DB::table('purchases')->where('id', $draft['id'])->value('status') !== 'Received' || batchCount($draft) !== $items || movementCount($draft) !== $items) {
+                $problems[] = 'draft '.$draft['id'].' was not received exactly once';
+            }
+        }
+        $report("K$round. receives + purchase/supplier/medicine/user/branch saves", $results, $problems);
+    }
+
     echo "\n";
 
     if ($failures !== []) {
@@ -306,7 +404,7 @@ function runParent(string $root): int
 }
 
 /**
- * @return array{org: int, main: int, admin1: int, admin2: int, suppliers: array<int, int>, medicines: array<int, int>}
+ * @return array{org: int, main: int, admin1: int, admin2: int, pharmacist: int, suppliers: array<int, int>, medicines: array<int, int>}
  */
 function buildWorld(): array
 {
@@ -314,12 +412,14 @@ function buildWorld(): array
     $main = Branch::factory()->main()->create(['organization_id' => $org->id, 'name' => 'Main Branch']);
     $admin1 = User::factory()->admin()->create(['organization_id' => $org->id, 'branch_id' => null]);
     $admin2 = User::factory()->admin()->create(['organization_id' => $org->id, 'branch_id' => null]);
+    $pharmacist = User::factory()->pharmacist()->create(['organization_id' => $org->id, 'branch_id' => $main->id]);
 
     return [
         'org' => $org->id,
         'main' => $main->id,
         'admin1' => $admin1->id,
         'admin2' => $admin2->id,
+        'pharmacist' => $pharmacist->id,
         'suppliers' => Supplier::factory()->count(6)->create(['organization_id' => $org->id])->pluck('id')->values()->all(),
         'medicines' => Medicine::factory()->count(12)->create(['organization_id' => $org->id])->pluck('id')->values()->all(),
     ];
@@ -349,6 +449,54 @@ function makeDraft(array $world): array
     ]);
 
     return ['id' => $purchase->id, 'version' => $purchase->fresh()->updated_at->getTimestamp(), 'branch' => $world['main'], 'supplier' => $world['suppliers'][0], 'admin' => $world['admin1'], 'medicines' => $purchase->items->pluck('medicine_id')->all()];
+}
+
+/** A Draft in the main branch with one line (5 at 10.00) per given medicine, made directly in the database. */
+function makeDraftWith(array $world, array $medicineIds): array
+{
+    $purchase = Purchase::factory()->create([
+        'organization_id' => $world['org'], 'branch_id' => $world['main'], 'supplier_id' => $world['suppliers'][0], 'created_by' => $world['admin1'],
+    ]);
+    $items = [];
+
+    foreach ($medicineIds as $medicineId) {
+        $item = PurchaseItem::line($medicineId, 5, '10.00', '50.00');
+        $item->purchase_id = $purchase->id;
+        $item->save();
+        $items[] = $item->id;
+    }
+
+    $total = number_format(50 * count($items), 2, '.', '');
+    $purchase->forceFill(['subtotal' => $total, 'total_amount' => $total])->save();
+
+    return [
+        'id' => $purchase->id, 'version' => $purchase->fresh()->updated_at->getTimestamp(), 'branch' => $world['main'], 'supplier' => $world['suppliers'][0],
+        'admin' => $world['admin1'], 'medicines' => $medicineIds, 'items' => $items,
+    ];
+}
+
+/** A Receive Stock request as a browser would send it: one batch of 5 per item, with its own one-time token. */
+function receiveJob(array $draft, int $userId, string $lot, string $expiry): array
+{
+    $items = [];
+    foreach ($draft['items'] as $itemId) {
+        $items[$itemId] = ['batches' => [['batch_number' => $lot, 'quantity_received' => '5', 'manufacture_date' => '', 'expiry_date' => $expiry]]];
+    }
+
+    return [
+        'task' => 'http', 'method' => 'POST', 'uri' => '/purchases/'.$draft['id'].'/receive', 'user_id' => $userId,
+        'payload' => ['_page_form' => 'receive', 'form_token' => bin2hex(random_bytes(20)), 'items' => $items, 'form_complete' => '1'],
+    ];
+}
+
+function batchCount(array $draft): int
+{
+    return (int) DB::table('medicine_batches')->whereIn('purchase_item_id', $draft['items'])->count();
+}
+
+function movementCount(array $draft): int
+{
+    return (int) DB::table('stock_movements')->where('reference_type', 'Purchase')->where('reference_id', $draft['id'])->count();
 }
 
 function draftEditJob(array $draft, string $notes): array
