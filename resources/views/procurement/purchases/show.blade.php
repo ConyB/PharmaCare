@@ -13,23 +13,21 @@
   <section class="purchases-page">
     <x-page-header class="purchases-header" :title="$purchase->purchase_reference" subtitle="Purchase details and batch receiving traceability."
       :crumbs="[['label' => 'Procurement'], ['label' => 'Purchases', 'url' => route('purchases.index')], ['label' => $purchase->purchase_reference]]">
-      <div class="purchase-detail-actions">
-        <span class="badge-status neutral">Branch: {{ $purchase->branch->name }}</span>
-        <a class="btn btn-secondary" href="{{ route('purchases.index') }}"><i data-lucide="arrow-left" aria-hidden="true"></i>Back to Purchases</a>
-        @if ($purchase->isDraft())
-          @can('update', $purchase)
-            <a class="btn btn-outline-primary" href="{{ route('purchases.edit', $purchase) }}"><i data-lucide="pencil" aria-hidden="true"></i>Edit Draft</a>
-          @endcan
-          @can('cancel', $purchase)
-            <x-confirm-form :action="route('purchases.cancel', $purchase)" method="PATCH" title="Cancel this Draft purchase?"
-              message="It will be marked Cancelled and can no longer be edited or received. No stock is affected and the record is kept."
-              confirm-label="Cancel Draft" :label="'Cancel Draft purchase '.$purchase->purchase_reference" class="btn btn-outline-danger">
-              <i data-lucide="circle-x" aria-hidden="true"></i>Cancel Draft
-            </x-confirm-form>
-          @endcan
-          <button type="button" class="btn btn-primary" data-unavailable="Receive Stock"><i data-lucide="package-check" aria-hidden="true"></i>Receive Stock</button>
-        @endif
-      </div>
+      <span class="badge-status neutral">Branch: {{ $purchase->branch->name }}</span>
+      <a class="btn btn-secondary" href="{{ route('purchases.index') }}"><i data-lucide="arrow-left" aria-hidden="true"></i>Back to Purchases</a>
+      @if ($purchase->isDraft())
+        @can('update', $purchase)
+          <a class="btn btn-outline-primary" href="{{ route('purchases.edit', $purchase) }}"><i data-lucide="pencil" aria-hidden="true"></i>Edit Draft</a>
+        @endcan
+        @can('cancel', $purchase)
+          <x-confirm-form :action="route('purchases.cancel', $purchase)" method="PATCH" title="Cancel this Draft purchase?"
+            message="It will be marked Cancelled and can no longer be edited or received. No stock is affected and the record is kept."
+            confirm-label="Cancel Draft" :label="'Cancel Draft purchase '.$purchase->purchase_reference" class="btn btn-outline-danger">
+            <i data-lucide="circle-x" aria-hidden="true"></i>Cancel Draft
+          </x-confirm-form>
+        @endcan
+        <button type="button" class="btn btn-primary" data-unavailable="Receive Stock"><i data-lucide="package-check" aria-hidden="true"></i>Receive Stock</button>
+      @endif
     </x-page-header>
 
     <div class="purchase-detail-layout">
