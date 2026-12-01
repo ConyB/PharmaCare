@@ -165,16 +165,19 @@ test.describe('Purchases', () => {
     await expect(page.locator('tbody tr')).toHaveCount(2);
   });
 
-  test('details: receiving is not available yet, batches show a dash', async ({ page }) => {
+  test('details: a Draft links to Receive Stock, shows 0 Batches and an empty View Batches modal', async ({ page }) => {
     await signIn(page, 'admin', `/purchases?search=${encodeURIComponent(firstReference)}`);
     await page.locator(`a[aria-label="View ${firstReference}"]`).click();
     await expect(page.locator('h1')).toHaveText(firstReference);
 
-    await page.locator('.page-header-actions button', { hasText: 'Receive Stock' }).click();
-    await expect(toast(page, 'Receive Stock is not available yet.')).toBeVisible();
+    await expect(page.locator('.purchase-items-detail tbody tr').first().locator('td').nth(5)).toHaveText('0 Batches');
     await page.locator('button[aria-label="View Batches"]').first().click();
-    await expect(toast(page, 'Batch details is not available yet.')).toBeVisible();
-    await expect(page.locator('.purchase-items-detail tbody tr').first().locator('td').nth(5)).toHaveText('—');
+    await expect(page.locator('.modal.show .modal-body')).toHaveText('No batches have been received for this item.');
+    await page.locator('.modal.show .modal-footer button', { hasText: 'Close' }).click();
+
+    // Receiving itself is covered by receiving.spec.cjs; here only the link is followed (this Draft is cancelled later).
+    await page.locator('.page-header-actions a', { hasText: 'Receive Stock' }).click();
+    await expect(page.locator('h1')).toHaveText('Receive Stock');
   });
 
   test('a failed save keeps every row, shows the one message under the table and marks the bad row', async ({ page }) => {
@@ -361,7 +364,7 @@ test.describe('Purchases', () => {
     await expect(modal).toBeVisible();
     await expect(modal.locator('.supplier-history h3')).toHaveText('Purchase History');
     await expect(modal.locator('[data-history-scope]')).toHaveText('Purchases in Main Branch.');
-    // Nothing is Received until L10: dashes, never UGX 0. The Cancelled purchase is listed.
+    // This spec receives nothing (receiving.spec.cjs uses its own supplier): dashes, never UGX 0. The Cancelled purchase is listed.
     await expect(modal.locator('[data-history-total]')).toHaveText('—');
     await expect(modal.locator('[data-history-last]')).toHaveText('—');
     await expect(modal.locator('[data-history-rows] tr')).not.toHaveCount(0);
@@ -390,10 +393,10 @@ test.describe('Purchases', () => {
     expect(response.status()).toBe(403);
     const edit = await page.goto(`${address}/edit`);
     expect(edit.status()).toBe(403);
-    // The dashboard shortcut for receiving still says it is not available yet.
+    // The dashboard shortcut for receiving opens the purchase list (L10).
     await page.goto('/dashboard');
     await page.locator('.quick-action', { hasText: 'Receive Stock' }).click();
-    await expect(toast(page, 'Receive Stock is not available yet.')).toBeVisible();
+    await expect(page).toHaveURL(/\/purchases$/);
   });
 
   test('the cashier gets 403 and has no Purchases item', async ({ page }) => {

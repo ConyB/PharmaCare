@@ -110,7 +110,9 @@ test.describe('Medicines (Administrator)', () => {
     await expect(page.locator('h1')).toHaveText(name);
     await expect(page.locator('.medicine-definition')).toContainText('UGX 25,000');
     await expect(page.locator('.medicine-definition')).toContainText('Added by the browser test');
-    await expect(page.locator('.medicine-stock-metric strong')).toHaveText(['—', '—', '—', '—']);
+    // Current Saleable Stock and Stock Status wait for L11; a new medicine has 0 batches and no valid expiry (L10).
+    await expect(page.locator('.medicine-stock-metric strong')).toHaveText(['—', '—', '0', '—']);
+    await expect(page.locator('.medicine-batch-table tbody')).toHaveText('No stock batches');
   });
 
   test('a failed save returns to the form with the errors, the typed values and the error toast', async ({ page }) => {

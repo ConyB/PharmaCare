@@ -7,3 +7,5 @@
 /* L9 (Laravel): the filter bar also holds the From and To dates and a Search button, so its controls are narrower to stay on one line at 1366px. The Previous / Next pager is the frozen pair of secondary buttons. */
 .purchases-page .filter-bar .search-control{flex:2 1 200px}.purchases-page .filter-bar .filter-control{flex:1 1 140px}.purchases-page .filter-bar .purchase-date-control{flex:0 1 150px;max-width:none}.previous-next-pager{display:inline-flex;gap:.5rem}.previous-next-pager .btn.disabled{pointer-events:none;opacity:.65}
 @media(max-width:767.98px){.purchases-header .page-header-actions{justify-content:flex-start}.purchases-header .page-header-actions form{display:block;width:100%}}
+/* L10 (Laravel): a grid item's min-width is auto, so the 760px batch table widened the whole receiving card past a phone screen (Add Batch off-screen). min-width:0 keeps the card in the page and lets only the table scroll inside it. */
+.receiving-item{min-width:0}
