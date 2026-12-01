@@ -5,9 +5,9 @@
   <link rel="stylesheet" href="{{ asset('assets/css/medicines.css') }}">
 @endpush
 
-{{-- $medicine with its category. Batches and stock do not exist until L10/L11, so the batch table and the stock
-     summary say so and show dashes: no invented numbers. L10 fills the batch table, the batch count and the nearest
-     expiry; L11 fills the saleable stock and the stock status and turns View Stock into a link. --}}
+{{-- $medicine with its category. $batchContext (App\Support\MedicineBatchContext): the active branch's first four batches with
+     their expiry status, the batch count and the nearest valid expiry. Every role sees the same table (frozen). Current
+     stock does not exist until L11: Current Saleable Stock and Stock Status show dashes and View Stock is not available yet. --}}
 @section('content')
   <section class="medicines-page">
     <x-page-header :title="$medicine->name" :subtitle="$medicine->generic_name ?: 'Medicine catalog record.'"
@@ -43,7 +43,13 @@
           <div class="table-responsive">
             <table class="table app-table">
               <thead><tr><th>Batch Number</th><th class="numeric">Quantity Remaining</th><th>Expiry Date</th><th>Expiry Status</th></tr></thead>
-              <tbody><tr><td colspan="4" class="text-center text-secondary py-4">Batch details will appear once stock receiving is available.</td></tr></tbody>
+              <tbody>
+                @forelse ($batchContext->batches as ['batch' => $batch, 'status' => $expiryStatus])
+                  <tr><td>{{ $batch->batch_number }}</td><td class="numeric">{{ $batch->quantity_remaining }}</td><td>{{ $batch->expiry_date->format('d M Y') }}</td><td><span class="badge-status {{ $expiryStatus->badgeClass() }}">{{ $expiryStatus->value }}</span></td></tr>
+                @empty
+                  <tr><td colspan="4" class="text-center text-secondary py-4">No stock batches</td></tr>
+                @endforelse
+              </tbody>
             </table>
           </div>
         </article>
@@ -55,8 +61,8 @@
           <div class="medicine-stock-grid">
             <div class="medicine-stock-metric"><span>Current Saleable Stock</span><strong>—</strong></div>
             <div class="medicine-stock-metric"><span>Stock Status</span><strong>—</strong></div>
-            <div class="medicine-stock-metric"><span>Number of Batches</span><strong>—</strong></div>
-            <div class="medicine-stock-metric"><span>Nearest Valid Expiry</span><strong>—</strong></div>
+            <div class="medicine-stock-metric"><span>Number of Batches</span><strong>{{ $batchContext->count }}</strong></div>
+            <div class="medicine-stock-metric"><span>Nearest Valid Expiry</span><strong>{{ $batchContext->nearestExpiry?->format('d M Y') ?? '—' }}</strong></div>
           </div>
           <button class="btn btn-outline-primary w-100 mt-3" type="button" data-unavailable="Current Stock"><i data-lucide="boxes" aria-hidden="true"></i>View Stock</button>
         </article>

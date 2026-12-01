@@ -10,11 +10,15 @@ use App\Models\MedicineCategory;
 use App\Services\CsvImport\CsvImportService;
 use App\Services\CsvImport\MedicineCsvImport;
 use App\Services\MedicineService;
+use App\Support\ActiveBranch;
+use App\Support\ExpiryWarning;
 use App\Support\ListFilter;
+use App\Support\MedicineBatchContext;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\View\View;
 
@@ -78,11 +82,17 @@ class MedicineController extends Controller
         ]);
     }
 
-    public function show(Medicine $medicine): View
+    /**
+     * Every role sees the same page (frozen). The batch context is the ACTIVE branch's; the stock summary stays for L11.
+     */
+    public function show(Request $request, Medicine $medicine, ActiveBranch $activeBranch): View
     {
         Gate::authorize('view', $medicine);
 
-        return view('inventory.medicines.show', ['medicine' => $medicine->load('category:id,name')]);
+        return view('inventory.medicines.show', [
+            'medicine' => $medicine->load('category:id,name'),
+            'batchContext' => MedicineBatchContext::for($medicine, $activeBranch->current($request), Carbon::today(), ExpiryWarning::days($medicine->organization_id)),
+        ]);
     }
 
     public function create(Request $request): View
