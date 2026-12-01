@@ -11,7 +11,7 @@ use App\Models\Supplier;
 use App\Models\User;
 use App\Services\PurchaseService;
 use App\Support\PurchaseFieldRules;
-use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Facades\DB;
 
 /**
  * An Administrator and a Draft with two lines, ready to be edited.
@@ -128,8 +128,8 @@ test('an edit never changes a medicine price and creates no batch or movement', 
     putPurchase($purchase, editPayload($purchase));
 
     expect($medicine->fresh()->selling_price)->toBe($price)
-        ->and(Schema::hasTable('medicine_batches'))->toBeFalse()
-        ->and(Schema::hasTable('stock_movements'))->toBeFalse();
+        ->and(DB::table('medicine_batches')->count())->toBe(0)
+        ->and(DB::table('stock_movements')->count())->toBe(0);
 });
 
 test('only a Draft can be edited: a received or cancelled purchase is sent to its details with a warning', function (PurchaseStatus $status) {

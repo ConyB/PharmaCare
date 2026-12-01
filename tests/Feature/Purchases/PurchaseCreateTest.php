@@ -86,12 +86,13 @@ test('references are sequential within the organization and each organization ha
 test('creating a purchase changes no medicine price and creates no stock, batch or movement', function () {
     [, , $branch, $supplier, $first] = purchaseWorkspace();
     $before = $first->fresh()->selling_price;
-    $tables = collect(DB::select('show tables'))->map(fn ($row) => array_values((array) $row)[0]);
 
     postPurchase(purchasePayload($supplier->id, [[$first->id, 5, '123456.78']], $branch->id));
 
+    // Only receiving (L10) creates stock: a Draft makes no batch and no movement.
     expect($first->fresh()->selling_price)->toBe($before)
-        ->and($tables->intersect(['medicine_batches', 'stock_movements'])->all())->toBe([]);
+        ->and(DB::table('medicine_batches')->count())->toBe(0)
+        ->and(DB::table('stock_movements')->count())->toBe(0);
 });
 
 test('the unit cost is a snapshot: a later catalog change does not touch the saved purchase', function () {

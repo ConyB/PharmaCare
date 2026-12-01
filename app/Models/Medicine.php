@@ -9,6 +9,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 /**
  * A medicine of the organization's catalog, shared by all its branches. Medicine is not Batch: there is no stock,
@@ -48,6 +49,16 @@ class Medicine extends Model
     public function category(): BelongsTo
     {
         return $this->belongsTo(MedicineCategory::class, 'medicine_category_id');
+    }
+
+    /**
+     * Every batch of this medicine, in every branch. Scope it with MedicineBatch::forOrganization() / inBranch().
+     *
+     * @return HasMany<MedicineBatch, $this>
+     */
+    public function batches(): HasMany
+    {
+        return $this->hasMany(MedicineBatch::class);
     }
 
     /**
