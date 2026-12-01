@@ -9,6 +9,7 @@ use App\Models\MedicineBatch;
 use App\Models\MedicineCategory;
 use App\Support\CurrentStock;
 use App\Support\ListFilter;
+use App\Support\StockAdjustmentToken;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -16,8 +17,8 @@ use Illuminate\Support\Facades\Gate;
 use Illuminate\View\View;
 
 /**
- * Inventory > Current Stock (L11A, read-only). Every figure comes from App\Support\CurrentStock for the ACTIVE branch;
- * nothing here writes a batch, a movement or a quantity.
+ * Inventory > Current Stock (L11A). Every figure comes from App\Support\CurrentStock for the ACTIVE branch; nothing here
+ * writes a batch, a movement or a quantity (the Administrator's Stock Details modals post to StockAdjustmentController).
  */
 class StockController extends Controller
 {
@@ -103,11 +104,23 @@ class StockController extends Controller
             return redirect()->to($batches->url($batches->lastPage()));
         }
 
+        // The Administrator's Adjust / Write Off modal lists EVERY batch of the medicine in the branch, not only this page's
+        // (L11B), in the table's order. Nobody else gets the list, the modals or a token.
+        $canAdjust = $request->user()->can('adjust', MedicineBatch::class);
+
         return view('inventory.stock.show', [
             'stock' => $stock,
             'branch' => $stock->branch,
             'medicine' => $stock->forMedicine($medicine),
             'batches' => $batches,
+            'canAdjust' => $canAdjust,
+            'adjustable' => $canAdjust ? MedicineBatch::forOrganization($stock->organizationId)
+                ->inBranch($stock->branch)
+                ->where('medicine_id', $medicine->id)
+                ->orderBy('expiry_date')
+                ->orderBy('id')
+                ->get(['id', 'batch_number', 'expiry_date', 'quantity_received', 'quantity_remaining']) : collect(),
+            'token' => $canAdjust ? StockAdjustmentToken::issue() : null,
         ]);
     }
 }

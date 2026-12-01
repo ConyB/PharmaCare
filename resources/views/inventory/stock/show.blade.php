@@ -7,10 +7,19 @@
   <link rel="stylesheet" href="{{ asset('assets/css/stock.css') }}">
 @endpush
 
+@if ($canAdjust)
+  @push('scripts')
+    <script src="{{ asset('assets/js/stock-adjustment.js') }}"></script>
+  @endpush
+@endif
+
 {{-- $medicine: the medicine with its active-branch figures (CurrentStock::forMedicine) and category. $batches: paginator of its
      batches in the active branch (frozen order: expiry, then id), with supplier and purchase loaded. $branch, $stock.
      The Cashier gets no Quantity Received, Received Date or Purchase Cost column (MedicineBatchPolicy::viewReceivingDetails):
-     the values are not in the HTML. Read-only: no stock is written from this page. --}}
+     the values are not in the HTML.
+     $canAdjust (MedicineBatchPolicy::adjust, the Administrator only, L11B): the Adjust / Write Off button and modal, a deliberate
+     addition to the frozen page, with $adjustable (every batch of the medicine in the branch) and the one-time $token. Nobody
+     else gets the buttons, the modals or the warning. --}}
 @section('content')
   @php
       $receiving = auth()->user()->can('viewReceivingDetails', \App\Models\MedicineBatch::class);
@@ -20,7 +29,16 @@
     <x-page-header :title="$medicine->name.' — Stock Details'" :subtitle="'Batch visibility for '.$branch->name.'.'"
       :crumbs="[['label' => 'Inventory'], ['label' => 'Current Stock', 'url' => route('stock.index')], ['label' => $medicine->name]]">
       <a class="btn btn-secondary" href="{{ route('stock.index') }}"><i data-lucide="arrow-left" aria-hidden="true"></i>Back to Current Stock</a>
+      @if ($canAdjust)
+        <x-modal-button target="stock-adjust" class="btn btn-outline-primary" :disabled="$adjustable->isEmpty()" :title="$adjustable->isEmpty() ? 'There is no batch of this medicine in this branch to adjust.' : null"><i data-lucide="sliders-horizontal" aria-hidden="true"></i>Adjust / Write Off</x-modal-button>
+      @endif
     </x-page-header>
+
+    @if ($canAdjust && $medicine->status === \App\Enums\RecordStatus::Inactive)
+      <div class="alert alert-warning" role="alert" data-inactive-warning>
+        This medicine is inactive. Opening Stock and Adjustment In are not possible until an Administrator reactivates it; Adjustment Out and write-offs are still possible.
+      </div>
+    @endif
 
     <div class="stock-details">
       <div>
@@ -86,6 +104,10 @@
       </aside>
     </div>
   </section>
+
+  @if ($canAdjust)
+    @include('inventory.stock._adjust-modal', ['medicine' => $medicine, 'branch' => $branch, 'stock' => $stock, 'adjustable' => $adjustable, 'token' => $token, 'page' => $batches->currentPage()])
+  @endif
 
   @push('modals')
     @foreach ($batches as $batch)

@@ -12,6 +12,7 @@ use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\MedicineController;
 use App\Http\Controllers\PurchaseController;
 use App\Http\Controllers\PurchaseReceivingController;
+use App\Http\Controllers\StockAdjustmentController;
 use App\Http\Controllers\StockController;
 use App\Http\Controllers\StockMovementController;
 use App\Http\Controllers\SupplierController;
@@ -88,6 +89,13 @@ Route::middleware(['auth', 'active', 'no-store'])->group(function () {
     Route::controller(StockController::class)->group(function () {
         Route::get('/stock', 'index')->name('stock.index');
         Route::get('/stock/{medicine}', 'show')->whereNumber('medicine')->name('stock.show');
+    });
+
+    // Adjust / Write Off from Stock Details (L11B, plans D18 and D19): the Administrator only. The role middleware answers
+    // 403 before the {medicine} lookup; the policy checks again. The branch is always the ACTIVE branch, the batch is
+    // checked by StockAdjustmentService on its locked row. There is no edit, reversal or delete of a movement.
+    Route::middleware('role:ADMIN')->controller(StockAdjustmentController::class)->group(function () {
+        Route::post('/stock/{medicine}/adjustments', 'store')->whereNumber('medicine')->name('stock.adjustments.store');
     });
 
     // Stock Movements (L11A): the read-only ledger of the ACTIVE branch for the Administrator and the Pharmacist. The

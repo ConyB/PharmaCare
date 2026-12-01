@@ -64,3 +64,13 @@ test('a display-only select is disabled and marked', function () {
         ->assertSee('<option value="Active" selected>', false);
 
 });
+
+test('a select gives options escaped data attributes only when asked (L11B option-data)', function () {
+    $data = ['options' => ['' => 'Choose', '7' => 'Seven'], 'extra' => ['7' => ['remaining' => 3, 'number' => '"<b>']]];
+    view()->share('errors', new ViewErrorBag);
+
+    $this->blade('<x-form.select name="batch_id" label="Batch" :options="$options" :option-data="$extra" />', $data)
+        ->assertSee('data-remaining="3" data-number="&quot;&lt;b&gt;">Seven</option>', false)
+        ->assertSee('<option value="" selected>Choose</option>', false);
+    $this->blade('<x-form.select name="batch_id" label="Batch" :options="$options" />', $data)->assertDontSee('data-remaining', false);
+});
