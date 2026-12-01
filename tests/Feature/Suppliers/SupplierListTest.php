@@ -168,5 +168,8 @@ test('the details data of a row is complete and carries the stored values', func
 
     expect($details)->toMatchArray(['name' => 'Detail One', 'contact_person' => 'Jane', 'phone' => '+256 700 000000', 'email' => 'jane@example.test', 'address' => "Line 1\nLine 2", 'notes' => 'A note', 'status' => 'Inactive'])
         ->and($details['created'])->toBe(now()->format('d M Y'));
-    expect($html)->toContain('Purchase records will appear here as procurement transactions are recorded.');
+    // L9 replaced the prototype's "Purchase records will appear here" notice with the real history (SupplierPurchaseHistoryTest).
+    expect($html)->toContain('<h3>Purchase History</h3>')
+        ->not->toContain('Purchase records will appear here as procurement transactions are recorded.')
+        ->and($details['purchases'])->toMatchArray(['count' => 0, 'total' => null, 'last_date' => null, 'rows' => [], 'branch' => 'Main Branch']);
 });

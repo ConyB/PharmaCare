@@ -9,7 +9,9 @@ use App\Models\Supplier;
 use App\Services\CsvImport\CsvImportService;
 use App\Services\CsvImport\SupplierCsvImport;
 use App\Services\SupplierService;
+use App\Support\ActiveBranch;
 use App\Support\ListFilter;
+use App\Support\SupplierPurchaseHistory;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -18,13 +20,14 @@ use Illuminate\View\View;
 
 /**
  * Procurement > Suppliers. The list is one page; Details, Add and Edit are modals on it (as in the frozen screen).
- * The controller authorizes, reads and answers. Purchase history does not exist until L9.
+ * The controller authorizes, reads and answers. The Details modal's purchase history comes from SupplierPurchaseHistory.
+ * It covers the active branch only (purchases are branch-owned) and is read for the suppliers of this page only.
  */
 class SupplierController extends Controller
 {
     private const PER_PAGE = 10;
 
-    public function index(Request $request, CsvImportService $csvImport, SupplierCsvImport $import): View|RedirectResponse
+    public function index(Request $request, CsvImportService $csvImport, SupplierCsvImport $import, ActiveBranch $activeBranch, SupplierPurchaseHistory $history): View|RedirectResponse
     {
         Gate::authorize('viewAny', Supplier::class);
 
@@ -55,6 +58,8 @@ class SupplierController extends Controller
             return redirect()->to($suppliers->url($suppliers->lastPage()));
         }
 
+        $branch = $activeBranch->current($request);
+
         // The summary counts the whole organization, whatever the filters are.
         $counts = Supplier::forOrganization($organizationId)->toBase()->selectRaw('status, count(*) as total')->groupBy('status')->pluck('total', 'status');
         $active = (int) ($counts[RecordStatus::Active->value] ?? 0);
@@ -69,6 +74,9 @@ class SupplierController extends Controller
             'canManage' => $user->can('create', Supplier::class),
             'import' => $import,
             'importState' => $user->can('create', Supplier::class) ? $csvImport->pageState($import, $user) : null,
+            // The branch the purchase history is about (the user's working branch), and the history of this page's suppliers.
+            'historyBranch' => $branch,
+            'history' => $branch === null ? [] : $history->forSuppliers($suppliers->getCollection()->pluck('id'), $organizationId, $branch),
         ]);
     }
 

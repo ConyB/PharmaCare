@@ -19,7 +19,52 @@
     slot(key).replaceChildren(anchor);
   }
 
+  // Purchase history of the working branch. The figures and rows come from the server (SupplierPurchaseHistory); every
+  // value is set with textContent, and the links are the server's own purchase addresses.
+  function fillHistory(purchases) {
+    const part = name => modal.querySelector(`[data-history-${name}]`);
+    const history = purchases || { count: 0, total: null, last_date: null, rows: [], branch: null, shown: 10 };
+
+    part('scope').textContent = history.branch ? `Purchases in ${history.branch}.` : 'Choose an active branch to see purchases.';
+    part('total').textContent = history.total || '—';
+    part('last').textContent = history.last_date || '—';
+
+    const empty = part('empty');
+    const table = part('table');
+    const more = part('more');
+    const body = part('rows');
+    body.replaceChildren();
+
+    empty.hidden = history.rows.length > 0;
+    empty.textContent = history.branch ? `No purchases recorded for this supplier in ${history.branch} yet.` : '';
+    table.hidden = history.rows.length === 0;
+    more.hidden = history.count <= history.rows.length;
+    more.textContent = `Showing the latest ${history.rows.length} of ${history.count} purchases.`;
+
+    history.rows.forEach(row => {
+      const tr = document.createElement('tr');
+      const reference = document.createElement('td');
+      const link = document.createElement('a');
+      link.href = row.url;
+      link.textContent = row.reference;
+      reference.append(link);
+      const date = document.createElement('td');
+      date.textContent = row.date;
+      const amount = document.createElement('td');
+      amount.className = 'numeric';
+      amount.textContent = row.amount;
+      const status = document.createElement('td');
+      const badge = document.createElement('span');
+      badge.className = `badge-status ${['success', 'danger', 'info'].includes(row.status_class) ? row.status_class : 'neutral'}`;
+      badge.textContent = row.status;
+      status.append(badge);
+      tr.append(reference, date, amount, status);
+      body.append(tr);
+    });
+  }
+
   function fill(supplier) {
+    fillHistory(supplier.purchases);
     text('name', supplier.name);
     text('contact_person', supplier.contact_person);
     link('phone', supplier.phone, `tel:${(supplier.phone || '').replace(/[\s-]/g, '')}`);

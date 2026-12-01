@@ -640,7 +640,7 @@ Allowed:
 - Activate / Deactivate
 - Search
 - Filter
-- View purchase history (a notice only until L9)
+- View purchase history (the working branch's purchases, since L9)
 
 There is no Delete (plan D13): a supplier is retired by deactivation.
 
@@ -694,6 +694,8 @@ Allowed:
 
 Completed purchases should not be freely editable.
 
+Purchases are branch-owned: every purchase list, page and action works in the ACTIVE branch only. A Pharmacist sees the purchases of the assigned branch; an Administrator sees the branch they are working in and is told when a purchase belongs to another branch. Cancelling is for a Draft only, one-way, and never deletes the record (plan D16).
+
 ---
 
 ## Pharmacist
@@ -705,8 +707,8 @@ Allowed:
 - Filter
 - View purchase details
 - View medicine items
-- Participate in stock receiving where authorized
-- Confirm medicine/batch receiving details where workflow requires
+- Participate in stock receiving where authorized (L10; the Purchases screen of L9 is view-only for the Pharmacist)
+- Confirm medicine/batch receiving details where workflow requires (L10)
 
 Not normally allowed:
 

@@ -60,6 +60,8 @@
                   'status' => $supplier->status->value,
                   'created' => $supplier->created_at?->format('d M Y'),
                   'updated' => $supplier->updated_at?->format('d M Y'),
+                  // Purchases of the working branch only (SupplierPurchaseHistory); the same shape for every supplier.
+                  'purchases' => ($history[$supplier->id] ?? ['count' => 0, 'total' => null, 'last_date' => null, 'rows' => []]) + ['branch' => $historyBranch?->name, 'shown' => \App\Support\SupplierPurchaseHistory::ROWS],
               ];
           @endphp
           <tr>
@@ -122,10 +124,22 @@
                 <div class="category-view-item"><dt>{{ $label }}</dt><dd data-detail="{{ $key }}"></dd></div>
               @endforeach
             </dl>
-            {{-- Purchases arrive in L9; until then only the prototype's notice is shown. --}}
-            <div class="supplier-future-context">
+            {{-- Purchase history of the working branch: the figures and the newest rows come from the row's data (supplier-details.js fills them). --}}
+            <div class="supplier-future-context supplier-history" data-history>
               <h3>Purchase History</h3>
-              <p>Purchase records will appear here as procurement transactions are recorded.</p>
+              <p class="supplier-history-scope" data-history-scope></p>
+              <dl class="supplier-history-summary">
+                <div><dt>Total Purchases</dt><dd data-history-total></dd></div>
+                <div><dt>Last Purchase Date</dt><dd data-history-last></dd></div>
+              </dl>
+              <p class="supplier-history-empty" data-history-empty hidden></p>
+              <div class="table-responsive" data-history-table hidden>
+                <table class="table app-table supplier-history-table">
+                  <thead><tr><th>Reference</th><th>Date</th><th class="numeric">Amount</th><th>Status</th></tr></thead>
+                  <tbody data-history-rows></tbody>
+                </table>
+              </div>
+              <p class="supplier-history-more" data-history-more hidden></p>
             </div>
           </div>
           <div class="modal-footer">

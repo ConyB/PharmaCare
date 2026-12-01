@@ -66,9 +66,9 @@ Hash route ids are internal (`activeId`) and are not the same as the INFORMATION
 | Batch details | `#batch-details/{batchId}` | `batch-details.js` | **modal** over stock details | — (batch is contextual per IA §3) | modal partial included by stock, movements, alerts, purchases, sale views |
 | Stock Movements | `#movements` | `stock-movements.js` | page + detail **modal** | `/stock-movements` | `inventory/stock-movements/index.blade.php` (+ modal partial) |
 | Suppliers | `#suppliers` | `suppliers.js` | page + **modal** forms (add/edit/view) | `/suppliers` (Details, Add and Edit are modals on the list; there is no `/suppliers/{id}` page) | `procurement/suppliers/index.blade.php` (+ `_fields.blade.php`; built in L6; `supplier-details.js` fills the Details modal) |
-| Purchases list | `#purchases` | `purchases.js` (`index`) | page | `/purchases` | `procurement/purchases/index.blade.php` |
-| New / Edit Draft Purchase | `#purchase-create`, `#purchase-edit/{id}` | `purchases.js` (`form`) | full page form | `/purchases/create` (edit: —) | `procurement/purchases/create.blade.php`, `edit.blade.php` |
-| Purchase details | `#purchase-details/{id}` | `purchases.js` (`details`) | page + batches **modal** | `/purchases/{id}` | `procurement/purchases/show.blade.php` |
+| Purchases list | `#purchases` | `purchases.js` (`index`) | page | `/purchases` (`purchases.index`; built in L9, Administrator and Pharmacist) | `procurement/purchases/index.blade.php` (Previous/Next pager: `vendor/pagination/previous-next.blade.php`) |
+| New / Edit Draft Purchase | `#purchase-create`, `#purchase-edit/{id}` | `purchases.js` (`form`) | full page form | `/purchases/create` and `/purchases/{id}/edit` (L9, answer to question 23; Administrator only; `purchases.create|store|edit|update`, and `purchases.cancel` is a PATCH from the details page) | `procurement/purchases/create.blade.php`, `edit.blade.php` (shared `_form.blade.php` and `_item-row.blade.php`; `purchase-form.js` adds and removes rows) |
+| Purchase details | `#purchase-details/{id}` | `purchases.js` (`details`) | page + batches **modal** | `/purchases/{id}` (`purchases.show`, L9; the batches modal is L10, until then View Batches says it is not available yet) | `procurement/purchases/show.blade.php` |
 | Receive Stock | `#purchase-receive/{id}` | `purchases.js` (`receive`) | full page form | `/purchases/{id}/receive` | `procurement/purchases/receive.blade.php` |
 | Point of Sale | `#pos` | `sales.js` (`pos`) | page (cart in JS memory) | `/pos` | `sales/pos.blade.php` |
 | Prescription dispensing (POS variant) | `#pos` with prescription context | `sales.js` (`prescriptionPos`) | same route, locked cart | — | `sales/pos.blade.php` variant or partial |
@@ -270,7 +270,7 @@ These are observations only. I have not decided which side is correct.
 4. **Branches in the sidebar documents.** `ROLE_PERMISSION_MATRIX.md` §29 (Administrator sidebar) and `INFORMATION_ARCHITECTURE.md` §3 (navigation) list Administration → Users only. Matrix §1 and IA §1 (Branch Context) approve branch management, but neither defines a Branches route or sidebar entry.
 5. **Stock adjustments.** Matrix §12 lets Administrator record approved, damaged and expired-stock adjustments. The prototype has **no UI to record an adjustment or write-off**. Adjustment and write-off movements exist only as seed records.
 6. **Sale cancellation.** Matrix §21 allows Administrator to cancel under controlled rules. The prototype has **no cancel-sale action**, though a cancelled-status filter and badge exist.
-7. **Purchase cancellation.** Matrix §14 lets Administrator "Cancel draft purchase". The prototype has no cancel action, though the `Cancelled` status renders and filters.
+7. **Purchase cancellation.** Matrix §14 lets Administrator "Cancel draft purchase". The prototype has no cancel action, though the `Cancelled` status renders and filters. **Resolved in L9 (plan D16):** the Administrator can cancel a Draft (a confirmation button on the details page, one-way, never a delete).
 8. **Profile image.** Matrix §27 allows every role to update a profile image. The prototype's profile page has no image control, though `profileImage` exists on the user records.
 9. **Settings fields.** Matrix §28 mentions configuring currency presentation and low-stock defaults. The prototype's currency field is read-only and `defaultLowStockThreshold` has no input.
 10. **Delete.** Matrix grants "Delete where safe" to Administrator in several modules. The prototype has no delete action anywhere; it uses status toggles only.
@@ -418,6 +418,7 @@ Each item is a question. I did not guess an answer.
 4. **Pharmacist and the Purchases Report.** Should Pharmacist see the Purchases Report tab (which shows purchase values)?
 5. **Stock adjustments and write-offs.** The prototype has no screen for adjustments, damaged stock or expired write-off. Where does this workflow live (a page, a modal on Current Stock, or a modal on Stock Movements), and which roles can use it?
 6. **Sale and purchase cancellation.** Should a Cancel action for sales and Draft purchases be built? The prototype shows `Cancelled` records but no way to create one. For sales, the matrix says refunds are deferred and reversal must not be simulated as Edit.
+    **Answered for Draft purchases (L9):** built, Administrator only, Draft only, one-way, never a delete (plan D16). Sale cancellation is still open (decide before L12).
 7. **Reference number format for sales and receipts.** `sales.js` writes `SAL-<5 digits>` and `RCP-<5 digits>` (no year); CLAUDE.md and the seed records use `SAL-<year>-<6 digits>`. Which is intended? Is the `ADJ-` reference used only by the future adjustment workflow?
 8. **Receiving rule for expiry today.** `purchases.js` rejects a batch whose expiry is today ("Every batch needs a future expiry date."). CLAUDE.md states a batch expiring today is still saleable that day. Should receiving accept an expiry date of today?
 9. **Batch number uniqueness.** `purchases.js` rejects a batch number that already exists anywhere in the (mock) batch list, across all medicines and branches. CLAUDE.md says strict batch uniqueness is not confirmed against real supplier data and must not be enforced without approval. Which rule should the Form Request apply?
@@ -435,6 +436,7 @@ Each item is a question. I did not guess an answer.
 15. **Uniqueness scope.** The JS checks category name, supplier name, branch code, user email and username against the whole in-memory list. The DB design says category names and branch codes are unique "within an organization", while `users.email` and `users.username` are marked UNIQUE without an organization qualifier. Should user email and username uniqueness be global and the others per organization?
     **Answered for Users (L8):** global, as the unique indexes are (an email used in another organization also gives "Email must be unique."); case is ignored by the column collation.
 16. **Medicine and customer inactive links.** Prescription and purchase forms keep an inactive customer, supplier or medicine as the "current" option while editing. Should the Laravel forms keep this behaviour?
+    **Answered for purchases (L9):** yes. An edit keeps the Draft's current supplier and medicines selectable and savable after they were deactivated; a NEW inactive supplier or medicine is refused. Whether receiving must refuse a deactivated supplier or medicine is open for L10. Prescriptions are still open.
 17. **Receipt content frozen or live.** The receipt takes pharmacy name, logo, header and footer from the current settings and medicine names from the current catalogue. AGENTS.md §59 says changing branding must not change a historical transaction's core identity. Should the receipt use frozen values or live settings for header, footer and logo?
 18. **Receipt page shell.** The prototype prints the receipt inside the app shell with CSS hiding. The plan §17 says receipt print layouts should remain separate. Is the receipt to be its own layout in Blade?
 19. **Topbar branch switcher and POS draft.** On branch change the prototype clears the POS draft with a warning toast. Should Laravel preserve this?
@@ -445,6 +447,7 @@ Each item is a question. I did not guess an answer.
     **Answered (L7):** `/customers/create` and `/customers/{customer}/edit` (full pages, as the frozen screen); the IA was corrected (plan D14).
 22. **Prescription edit route.** IA defines `/prescriptions/create` and `/prescriptions/{id}` but no edit URL; the prototype has an edit page.
 23. **Purchase edit route.** Same for `/purchases/{id}/edit`.
+    **Answered (L9):** `/purchases/{purchase}/edit` (`purchases.edit`, PUT `purchases.update`), Administrator only, a Draft of the working branch only; the IA was corrected (plan D16).
 24. **Dashboard role content.** Should the Laravel dashboard keep the three role-specific variants exactly as in the prototype (the Cashier variant shows only that cashier's own sales and receipts)?
 25. **Reports.** The prototype includes CSV export (client-side Blob) and a seven-tab single page. Matrix §25 mentions "export UI where available". Is CSV export in scope for the MVP? AGENTS.md reports are read-only.
 26. **Report scope "All Branches".** `reports.js` implements it as a read-only reporting scope for Administrator. Should the inventory, low-stock and expiry reports include it as built?
@@ -646,6 +649,8 @@ Toasts: "Pharmacy profile updated successfully.", "Receipt settings updated succ
 | Edit guard | only a Draft in the active branch | error toast "This Draft purchase is no longer editable in the active branch." |
 
 Error placement: a single line (first failing rule wins). Toasts: "Draft purchase created successfully.", "Purchase updated successfully.". Branch is shown read-only ("Branch is fixed when the purchase is created.").
+
+**In Laravel (L9):** the same fields, the same combined item message under the table (plus a red border on the bad cell) and the same toasts. Quantity is a whole number from 1 to 4,294,967,295 (no exponent notation), unit cost has at most two decimals, purchase date runs from 1 January 2000 to today, at most 100 item rows, and a request cut off by PHP's `max_input_vars` is refused (the last field of the form is `form_complete`). Totals are calculated by the server in exact cents. Added by the server: a one-time save token (a double submit makes one purchase), a version check on Edit (a stale page is refused), and the branch check (a form opened in one branch cannot save into another).
 
 ### 10.13 Receive stock (`purchases.js`, `#receiveForm`)
 

@@ -16,7 +16,7 @@
       <x-dashboard.section title="Recent Sales" action="Sales History" action-label="View All Sales">
         <x-dashboard.empty title="No recent sales." text="Completed sales will appear here." />
       </x-dashboard.section>
-      <x-dashboard.section title="Recent Purchases" action="Purchases" action-label="View All Purchases">
+      <x-dashboard.section title="Recent Purchases" action="Purchases" route="purchases.index" action-label="View All Purchases">
         <x-dashboard.empty title="No recent purchases." text="New receiving activity will appear here." />
       </x-dashboard.section>
     </div>
@@ -25,7 +25,7 @@
         <x-dashboard.quick-actions :actions="[
           ['label' => 'Add Medicine', 'description' => 'Update catalog', 'icon' => 'plus', 'page' => 'Medicines', 'route' => 'medicines.create'],
           ['label' => 'Add Supplier', 'description' => 'Manage suppliers', 'icon' => 'truck', 'page' => 'Suppliers', 'route' => 'suppliers.index'],
-          ['label' => 'New Purchase', 'description' => 'Record procurement', 'icon' => 'clipboard-plus', 'page' => 'Purchases'],
+          ['label' => 'New Purchase', 'description' => 'Record procurement', 'icon' => 'clipboard-plus', 'page' => 'Purchases', 'route' => 'purchases.create'],
           ['label' => 'Open POS', 'description' => 'Start a sale', 'icon' => 'monitor-smartphone', 'page' => 'Point of Sale', 'primary' => true],
           ['label' => 'View Reports', 'description' => 'Operational reports', 'icon' => 'chart-no-axes-combined', 'page' => 'Reports'],
           ['label' => 'Manage Users', 'description' => 'User access', 'icon' => 'user-cog', 'page' => 'Users', 'route' => 'users.index'],

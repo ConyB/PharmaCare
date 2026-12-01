@@ -14,7 +14,8 @@ use Illuminate\Support\Facades\DB;
  * The branch rules that must hold even if two requests arrive at once.
  *
  * Every change runs in one transaction that first locks ALL of the organization's branch rows
- * (always in id order, so two requests cannot lock them in opposite orders). With the locks held
+ * (Branch::lockAllOf: the rows are LOCKED in (organization_id, code) index order, so two requests cannot lock them in
+ * opposite orders; its orderBy('id') only orders the rows it returns). With the locks held
  * the rules are checked against the current data, so:
  *  - there is always exactly one main branch;
  *  - the main branch, or a branch with active staff, is never deactivated.
@@ -145,7 +146,7 @@ class BranchService
      */
     private function lockBranchesOf(int $organizationId): Collection
     {
-        return Branch::forOrganization($organizationId)->orderBy('id')->lockForUpdate()->get();
+        return Branch::lockAllOf($organizationId);
     }
 
     /**

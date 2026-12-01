@@ -628,7 +628,7 @@ Each purchase item shall support purchase unit cost.
 
 ### FR-PUR-009
 
-Purchase items shall support batch information required for stock receiving.
+Purchase items shall support batch information required for stock receiving. (The purchase form does not capture it: batch number, expiry and manufacture date are entered when the stock is received, L10. The columns exist on `purchase_items` and stay empty until then.)
 
 ### FR-PUR-010
 
@@ -665,6 +665,10 @@ The system shall support filtering by date.
 ### FR-PUR-018
 
 The system shall support filtering by purchase status.
+
+### FR-PUR-019
+
+The system shall allow an Administrator to cancel a Draft purchase. Cancelling is one-way, never deletes the record and never affects stock.
 
 ---
 

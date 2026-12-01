@@ -784,7 +784,7 @@ Found while completing L0. Decided items carry their answer; open items name the
 
   Re-run `composer audit` before upgrading: the list changes. The MVP sends no email, which lowers the exposure of the mailer advisories.
 - No screen or phase exists for stock adjustments and write-offs. Decide **before L11**.
-- No screen or phase exists for sale cancellation and draft purchase cancellation. Decide **before L12**.
+- No screen or phase exists for SALE cancellation. Decide **before L12**. (Draft purchase cancellation was built in L9, decision D16.)
 
 ---
 
@@ -1272,6 +1272,8 @@ use approved values from DATABASE_DESIGN.md.
 Important:
 
 Purchase Branch becomes immutable after creation according to frozen architecture.
+
+Built in L9 (decision D16): `/purchases` as full pages in the active branch, Create / Edit Draft / Cancel Draft, `PurchaseService` under a fixed lock order, `ReferenceNumberService`, exact integer-cent totals, and the purchase history in Supplier Details. Receiving stays in L10.
 
 Acceptance:
 
@@ -3223,7 +3225,7 @@ Affected:   L3, L3B, L4 and every later module screen.   Migration: None.
 Decision:   1. Branches at /branches, Administrator only (role middleware + BranchPolicy). {branch} is bound
                to the Administrator's own organization only (Route::bind): another organization's
                branch is a 404. No delete route, no details page; Details is a modal.
-            2. BranchService locks ALL of the organization's branch rows (id order) inside one
+            2. BranchService locks ALL of the organization's branch rows (in (organization_id, code) index order since L9, Branch::lockAllOf) inside one
                transaction and checks the rules under the lock: exactly one main branch, only an active
                branch can be main, the main branch cannot be deactivated, a branch with active assigned
                staff cannot be deactivated. A submitted is_main=0 on the main branch is refused; an
@@ -3409,7 +3411,7 @@ Decision:   1. Suppliers at /suppliers (view procurement/suppliers/index.blade.p
             8. Details links: tel: is the phone with spaces (non-breaking ones included) and hyphens removed, the + kept,
                nothing encoded; mailto: is the address percent-encoded with the @ kept, so a ? or # in it cannot add mail
                headers. Both are built in supplier-details.js from the server's escaped data; text is set with textContent.
-            9. Purchase History shows only the prototype's notice until L9 (ROADMAP.md lists what L9/L10 add). The
+            9. Purchase History showed only the prototype's notice until L9 (done in L9, decision D16). The
                administrator dashboard's Add Supplier shortcut links to the list (the prototype only navigated there).
            10. Filters follow D9 (a GET form with a Search button), a known difference from the prototype's live search.
                The last field of the modal form drops the shared margin (one rule in suppliers.css) so the modal is the
@@ -3549,7 +3551,7 @@ Decision:   1. Users & Staff at /users, Administrator only (role middleware, whi
                branch only. Nobody can deactivate themselves or change their own role. At least one active Administrator
                always remains.
             6. LOCKS (UserService). Every add, edit, activate and deactivate runs in one transaction that locks, in this
-               order: (1) all the organization's branch rows by id (the same lock as BranchService, so a branch cannot be
+               order: (1) all the organization's branch rows (Branch::lockAllOf, locked in (organization_id, code) index order; the same lock as BranchService, so a branch cannot be
                deactivated while a user is assigned to it), (2) all its Administrator rows by id (the acting Administrator
                is one of them, and the last-Administrator count is made on exactly these rows), (3) the target row. The
                branch lock is the FIRST statement. The organization-row lock of Suppliers is deliberately NOT used: a
@@ -3590,6 +3592,114 @@ Affected:   L8, L18 (own password, Phone B, Profile must not change role), L21 (
 Migration:  None.
 Frontend:   Users as the prototype; Branch field follows the role; Details Edit button; a password show/hide button.
 SaaS:       None. Every query is scoped to the user's organization.
+```
+
+**D16 — L9 Purchases (approved)**
+
+```text
+Decision:   1. Purchases at /purchases (view procurement/purchases/*), full pages, in the ACTIVE branch only. Routes:
+               purchases.index and purchases.show (Administrator, Pharmacist), purchases.create|store|edit|update|cancel
+               (Administrator). The Cashier gets 403 and has no sidebar item. The role middleware answers before the
+               {purchase} lookup (D12 item 4); {purchase} finds only the user's organization (another organization's is a
+               404) and PurchaseBranchGuard checks the branch: a Pharmacist gets a plain 404 for another branch's purchase,
+               an Administrator gets a 404 page saying it belongs to another branch (no reference, supplier, branch name
+               or amount). There is no delete, no CSV import (/imports/purchases stays 404) and no print view. 8 per page,
+               newest purchase date first, a Previous/Next-only pager (frozen screen; new vendor.pagination.previous-next
+               view and an opt-in `pager` prop on x-table-card, reusable by L11), search over reference and supplier name,
+               Status, Supplier and From/To date filters (the date filter is FR-PUR-017; the frozen screen had none).
+            2. Two migrations exactly as DATABASE_DESIGN.md sections 16 and 17, restrictive foreign keys, unique
+               (organization_id, purchase_reference). The receiving columns exist and L9 never fills them
+               (quantity_received default 0). No unique (purchase_id, medicine_id) index. Status is the PurchaseStatus enum.
+               Ownership, status, reference and totals are not mass assignable.
+            3. CANCEL DRAFT (decision 1 of the L9 prompt): built. Administrator only, Draft only, one-way, never a delete, a
+               confirmation button on the details page, safe to repeat (an info toast), a Received purchase is refused. No
+               cancelled_by/at column was added. ROADMAP.md and FRONTEND_INVENTORY.md notes that deferred it were corrected.
+            4. LOCK ORDER (every purchase save; L10 receiving must follow it): (1) the branch row(s): create locks ALL the
+               organization's branch rows FOR UPDATE (Branch::lockAllOf, the same first lock as BranchService and
+               UserService, so a purchase, a branch change and a user change of one organization run one after another and
+               two creates never read the same "highest number"); edit and cancel lock the ONE branch row FOR SHARE; (2) the
+               acting user FOR SHARE (must still be an active Administrator, else 403, as UserService checks); (3) the
+               ORGANIZATION row FOR SHARE; (4) the purchase row FOR UPDATE (edit, cancel; a create has no row yet); (5) the
+               supplier row FOR SHARE; (6) the medicine rows FOR SHARE in id order; then the inserts. The first statement is a
+               locking read and no plain SELECT comes before the purchase row is locked, so the snapshot of REPEATABLE READ
+               cannot be older than the lock; the status of the branch, supplier and medicines is read from the locked rows.
+               WHY: an insert makes InnoDB take shared locks on the parent rows in the alphabetical order of the constraint
+               names (verified: SHOW CREATE TABLE lists them that way), not in an order we choose, so the parents are locked
+               explicitly. SupplierService and MedicineService hold the organization row FOR UPDATE and then their own row,
+               so a purchase that held a supplier row while waiting for the organization row would close a circle with
+               them; and a purchase that locked the organization row FOR UPDATE first would close one with BranchService and
+               UserService (they hold branch and user rows and then need a shared lock on the organization row to insert).
+               CORRECTION to the L10 rule as first written (branch, purchase, supplier, medicines, then batches): the batch
+               insert (medicine_batches.organization_id) takes a shared lock on the organization row while receiving already
+               holds the supplier row, and SupplierService holds the organization row FOR UPDATE while it waits for that
+               supplier row. The organization row therefore comes BEFORE the supplier and medicine rows (ROADMAP.md, L9).
+            5. Retry on the unique violation was not chosen (a retry needs a NEW transaction under REPEATABLE READ, and
+               concurrent duplicate-key inserts are a known InnoDB deadlock source); the composite unique index stays the
+               safety net. L12-L14 may choose retry for sales (the all-branches lock would serialize every checkout).
+            6. REFERENCE NUMBERS: ReferenceNumberService finds the highest saved number of the organization, type and year
+               under the caller's lock (it does not lock itself) and adds one. The year is the year of creation (the server
+               clock, Africa/Kampala, read inside the transaction). The suffix is a fixed six digits; after 999999 the save is
+               refused (ReferenceSequenceFull), never widened. ReferenceType has one case now; L12-L14 add Sale, Receipt and
+               Prescription. A rolled-back save leaves nothing behind.
+            7. MONEY: exact integer cents (Money::toCents/fromCents), never a float. The multiplication is checked BEFORE it is
+               made, so a quantity of 4,294,967,295 at the largest cost cannot overflow; a line total or a total above
+               9,999,999,999,999.99 is a validation message, never a database error. unit_cost and line_total are
+               snapshots; a catalog change never touches a saved purchase and a purchase never changes a selling price.
+            8. FIELDS (PurchaseFieldRules): supplier required, of this organization, Active (an edit keeps the Draft's current
+               supplier); purchase date a real date from 2000-01-01 to today; invoice number max 100; notes max 1000; 1 to 100
+               rows, each an Active medicine of this organization (or already on the Draft), once, a whole quantity 1 to
+               4,294,967,295 (no exponent notation) and a cost with at most two decimals. The frozen messages and the single
+               combined item message under the table are kept, plus specific messages for what the frozen screen could not
+               have (too many rows, quantity or total too large, a cut-off form); a red border marks the bad cell. PHP drops
+               fields beyond max_input_vars silently, so the form's LAST field is form_complete and a missing one refuses
+               the save. Nothing a request contains can cause a server error.
+            9. A form carries the branch it showed; the server only COMPARES it with its own active branch (a form opened in
+               one branch cannot save into another after the Administrator switched branch). The branch must still be
+               Active inside the transaction. The branch of a purchase never changes.
+           10. DOUBLE SUBMIT: the button is disabled on the first click (forms.js) and every New Purchase form carries a
+               one-time token (PurchaseSaveToken): Cache::add (atomic, tied to organization and user, only the hash is
+               stored) claims it before the save, the saved purchase id is remembered only AFTER the commit, and the token
+               is released on every failure. A repeat is sent to that user's own saved purchase, or told the first request
+               is still saving. A saved token is remembered for 24 hours, a pending one for 2 minutes. NOT protected: two
+               forms opened separately make two purchases.
+           11. EDIT replaces the header and ALL items together (nothing references a Draft's items; the form has no item ids,
+               so there is nothing to forge) and always moves updated_at. A stale page (updated_at differs) is refused:
+               "changed by someone else ... Reload". A Draft keeps its current supplier and medicines when they are
+               deactivated; whether L10 receiving must refuse them is OPEN (decided in L10). A branch with Drafts may be
+               deactivated (BranchService unchanged); its Drafts reappear when it is reactivated.
+           12. SUPPLIER HISTORY: Supplier Details shows the working branch's purchases for every role: Total Purchases (the
+               exact UGX sum of RECEIVED purchases, a dash when there are none) and Last Purchase Date (Received only), and
+               the newest 10 purchases of every status. Read for the page's suppliers in two queries (SupplierPurchaseHistory)
+               and embedded in each row's data; no fetch, no new route, no Purchase Count in the list.
+           13. DASHBOARD: the section links "View All Purchases" and "View Purchases" and the Administrator's New Purchase
+               shortcut are links; the Pharmacist's Receive Stock shortcut stays "Receive Stock is not available yet." until
+               L10. x-dashboard.section got an optional `route` prop. Panels are unchanged.
+           14. purchases.css had two syntax errors (margin:0 0:.85rem and repeat(2,minmax(0,1fr)} ) that dropped its phone
+               rules; fixed (two characters).
+           15. FOUND BY scripts/concurrency-check.php AND FIXED: with real parallel processes, BranchService.create,
+               UserService.create and Branch deactivate deadlocked intermittently on the all-branches lock statement
+               (roughly 1 full run in 3 before the fix; none without purchases in the mix, so the longer overlap that
+               purchases cause exposed it). EXPLAIN shows the statement reading the PRIMARY key (a full scan, id order) with
+               only a `where` on organization_id, while the same statement can also be planned through the
+               (organization_id, code) unique index (code order); InnoDB takes row locks in the order it reads them, so two
+               overlapping transactions with different plans lock in opposite orders. A primary key scan also locks the
+               rows of every organization it examines. Branch::lockAllOf() forces the unique index (one order, only this
+               organization's rows) and is now the one place that statement exists (BranchService, UserService and
+               PurchaseService call it; their behaviour is otherwise unchanged and their tests pass unchanged). The cause is
+               the most likely one consistent with the plan and with the deadlocks stopping after the change; InnoDB's
+               deadlock report is not readable here (no PROCESS privilege).
+               After the fix: 7 consecutive full runs of the script (A: 8 purchases together; B x5: purchases with supplier, medicine, user and branch saves; C: 3 different Drafts edited together; D x3: one Draft edited against cancelled; E x3: the same token twice; F x3: a purchase while its Administrator is deactivated) all passed with 0 failed checks and 0 retries (no deadlock). Before the fix about 1 run in 3 failed in the first B round.
+Reason:     Purchases are branch-owned money records that L10 and L12 build on, and two requests arriving together must
+            never duplicate a number, mix branches, undo each other or wait for each other in a circle.
+Affected:   L9, L10 (the lock order, receiving buttons, open question on inactive supplier/medicine), L11, L12-L14 (reference
+            numbers), L15, L16, L17 (ROADMAP.md), BranchService and UserService (one line each), INFORMATION_ARCHITECTURE.md
+            sections 18-20, ROLE_PERMISSION_MATRIX.md section 14, MVP_SCOPE.md section 15, SRS.md, DATABASE_DESIGN.md
+            sections 16, 17, 41 and 50, FRONTEND_INVENTORY.md, AGENTS.md section 29, CLAUDE.md, README.md.
+Migration:  purchases and purchase_items (DATABASE_DESIGN.md sections 16 and 17); no other table.
+Frontend:   Purchases as the prototype; Previous/Next pager; date filter; red border on a bad item cell; purchase-form.js;
+            history in Supplier Details; purchases.css fix.
+SaaS:       None. Every query is scoped to the user's organization and branch; the all-branches lock is now per organization
+            (it no longer locks other organizations' branches).
 ```
 
 ---

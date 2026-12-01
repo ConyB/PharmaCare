@@ -18,8 +18,9 @@ use Illuminate\Support\Facades\DB;
  * The user rules that must hold even if two requests arrive at once. Every change runs in ONE transaction that takes
  * the same locks in the same order, so two requests cannot lock in opposite orders (no deadlock):
  *
- *   1. all of the organization's branch rows, by id        (the same lock as BranchService, so a branch cannot be
- *                                                            deactivated while a user is being assigned to it)
+ *   1. all of the organization's branch rows              (Branch::lockAllOf, the same lock as BranchService, so a
+ *                                                            branch cannot be deactivated while a user is being
+ *                                                            assigned to it; locked in (organization_id, code) index order)
  *   2. all of the organization's Administrator rows, by id (the acting Administrator is one of them, and the
  *                                                            last-Administrator count is made on exactly these rows)
  *   3. the target user's row, if it is not an Administrator
@@ -27,7 +28,7 @@ use Illuminate\Support\Facades\DB;
  * The first statement of the transaction must be the branch lock: MySQL's REPEATABLE READ takes its snapshot at the
  * first plain SELECT, and every later check must see what the previous lock holder committed. With the locks held the
  * rules are checked against the current data, never against what the controller loaded earlier. BranchService locks
- * only branches (in the same id order) and never user rows, so the two cannot wait for each other in a circle.
+ * only branches (the same Branch::lockAllOf, in the same index order) and never user rows, so the two cannot wait for each other in a circle.
  *
  * The Form Requests have validated the field values; this class never trusts the controller for the rules below.
  * It never touches any past record: a user's role, branch or status is not stored anywhere else.
@@ -219,7 +220,7 @@ class UserService
     {
         $organizationId = $actor->organization_id;
 
-        $branches = Branch::forOrganization($organizationId)->orderBy('id')->lockForUpdate()->get();
+        $branches = Branch::lockAllOf($organizationId);
 
         $adminRoleId = Role::query()->where('code', RoleCode::Admin->value)->value('id');
 

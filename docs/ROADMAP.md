@@ -40,8 +40,9 @@ Practical build roadmap for the JOCINA Pharmacy Management System, from first co
 - `npm audit` review (still open after the removal; do not run `npm audit fix` without approval), and the old prototype Playwright specs that cannot run.
 - ~~Before L3: Cashier access to Reports and to prescriptions~~ — decided in L2 (D8): the Cashier has neither, as in `ROLE_PERMISSION_MATRIX.md` §29.
 - **Before deployment (L21), a separate task:** `composer audit` reports security advisories on the locked packages; L4 upgraded nothing for them (see the plan, "Open items from L0", for the list).
+- **Invalid UTF-8 (found in the L9 review, not fixed outside Purchases):** bytes that are not valid UTF-8 in a text field cause a 500 (MySQL error 1366) on Suppliers, Categories and Medicines, confirmed by a throwaway test on their Add forms (Suppliers: name and notes; Categories: name and description; Medicines: name and description). Branches answered with a redirect, not a 500, so no gap was confirmed there. Customers, Users and Purchases already run `mb_scrub` first in their `*FieldRules::clean()`. Fix the three modules the same way (`mb_scrub($value, 'UTF-8')` before `Text::...`, in `SupplierFieldRules`, `CategoryFieldRules` and `MedicineFieldRules`), each with a failing test first, and check the CSV imports of the same modules (they share those rules). Decide when to schedule it (before L21 at the latest).
 - Before L11: no screen or phase exists for stock adjustments and write-offs.
-- Before L12: no screen or phase exists for sale and draft purchase cancellation.
+- Before L12: no screen or phase exists for SALE cancellation. (Draft purchase cancellation was built in L9, plan D16.)
 
 ---
 
@@ -166,7 +167,7 @@ Catalog only. **No** batch number, expiry, stock or cost on `medicines`. A dupli
 ### L6 — Suppliers
 Suppliers at `/suppliers`: list, search, filter, Details, Add, Edit (all modals on the list) and status-based deactivation. Administrator: everything, including CSV import and the template; Pharmacist: look only; Cashier: 403. **No delete** (a supplier is retired by deactivation, plan D13). CSV import reuses the L4 mechanism with one class and one config line. A duplicate is the same name (case and accents ignored, inactive included), checked under a lock on the organization row (D13).
 **Purchase history does not exist until purchases do.** The Details modal shows only the prototype's notice. What later phases must change:
-- **L9:** replace the notice in the Supplier Details modal (`procurement/suppliers/index.blade.php`, `.supplier-future-context`) with the purchase summary (Total Purchases, Last Purchase Date) and the history table (reference, date, amount, status), and add a Purchase Count figure only if you want one in the list (the frozen list has none). The purchase form lists Active suppliers plus the purchase's current supplier when editing. Purchases refer to a supplier with a restrictive foreign key; a supplier with history is deactivated, never deleted.
+- **L9 (done, plan D16):** the notice was replaced by the working branch's purchase history (Total Purchases and Last Purchase Date from Received purchases only, and the newest 10 purchases of every status). There is no Purchase Count in the list. The purchase form lists Active suppliers plus the purchase's current supplier when editing. Purchases refer to a supplier with a restrictive foreign key; a supplier with history is deactivated, never deleted.
 - **L10:** `medicine_batches.supplier_id` (copied from the purchase) feeds the Supplier line of the batch details; nothing changes on the Suppliers page.
 - **L16:** the Add Supplier dashboard shortcut already links to the list.
 - [x] L6 complete
@@ -203,6 +204,19 @@ Administrator-only. Branch assignment, role assignment, deactivation, password h
 - `purchase_items.unit_cost` is a snapshot
 - Introduce `ReferenceNumberService` (`PUR-YYYY-NNNNNN`): unique per organization, one sequence per organization, type and year, safe under concurrency, no counter table
 
+**Built in L9 (plan D16):** `Procurement → Purchases` at `/purchases` as full pages in the ACTIVE branch (list 8 per page with search, Status, Supplier and From/To date filters and a Previous/Next pager; details; New Purchase; Edit Draft; Cancel Draft). Administrator: everything; Pharmacist: list and details; Cashier: 403. A purchase of another branch is a 404 (an Administrator is told it belongs to another branch, with no data). `PurchaseService` saves the header and all items in ONE transaction under one fixed lock order; the reference number comes from `ReferenceNumberService` under that lock; totals are exact integer cents; a one-time save token stops a double submit; an edit that is stale is refused; cancel is one-way and never a delete. Receiving columns exist but L9 never fills them. The Supplier Details modal shows the working branch's purchase history. `scripts/concurrency-check.php` proves the locks with real parallel processes on `pharmacare_test`.
+
+**The lock order (every purchase save, and L10 receiving):** (1) the branch row(s): `Branch::lockAllOf()` FOR UPDATE for a create, the one branch row FOR SHARE for an edit, cancel or receive; (2) the acting user FOR SHARE (must still be an active Administrator or Pharmacist as the action requires); (3) the ORGANIZATION row FOR SHARE; (4) the purchase row FOR UPDATE; (5) the supplier row FOR SHARE; (6) the medicine rows FOR SHARE in id order; only then any insert. The first statement is a locking read, and no plain SELECT comes before the purchase row is locked (under REPEATABLE READ the snapshot is taken at the first plain SELECT).
+**Correction made in L9:** an earlier draft of the L10 rule went branch, purchase, supplier, medicines, then inserted batches. That can deadlock: a batch insert (`medicine_batches.organization_id`) takes a shared lock on the organization row while receiving already holds the supplier row, and `SupplierService` holds the organization row FOR UPDATE while it waits for that supplier row. The organization row therefore always comes BEFORE the supplier and medicine rows.
+
+**What later phases must respect:**
+- **L10 (receiving):** follow the lock order above; check under the lock that the branch is Active and the purchase is still a Draft, and use the purchase's own branch for every batch and movement. **Open, decide in L10:** whether receiving must refuse a purchase whose supplier or a medicine has been deactivated since the Draft was made (L9 lets a Draft keep its current supplier and medicines when they are deactivated, and refuses only a NEW inactive choice). Turn the Receive Stock buttons (list and details) and the View Batches button into the real pages (they are `data-unavailable` buttons now), fill the Batches column and Received By, and set `received_by`, `received_at` and `quantity_received`. Load the items fresh from the locked purchase and never trust posted item ids (an edit replaces a Draft's items, so their ids change). Receiving a purchase makes the supplier history figures real with no change to their query.
+- **L11:** the `PURCHASE_RECEIPT` movements carry the purchase reference; nothing else changes in Purchases.
+- **L15 (alerts):** a "Go to Purchases" button links to `purchases.index` (Administrator only, as the frozen screen has it); L9 adds no alert.
+- **L16 (dashboard):** the Administrator's "Recent Purchases" and the Pharmacist's "Recent Receiving" panels come from the same query as the Purchases list (active branch, newest purchase date first), never a separate total; their "View ..." links already go to `purchases.index`.
+- **L17 (reports):** a Purchase Report uses `purchases.total_amount` of RECEIVED purchases for money (as Supplier History does), branch-scoped, with `All Branches` only as a reporting scope. Whether the Pharmacist sees it is still FRONTEND_INVENTORY question 4.
+- **L12-L14:** `ReferenceNumberService` needs one new `ReferenceType` case each. It does not lock: the caller must hold a lock that serializes it. Taking the all-branches lock serializes every checkout of the organization, so L12 may prefer to retry on the unique-index violation instead (in a NEW transaction), and must then run `scripts/concurrency-check.php` again.
+
 **Done when:** purchases create and cancel correctly, references stay unique under concurrent creation, tests pass.
 - [ ] L9 complete
 
@@ -227,7 +241,7 @@ Administrator-only. Branch assignment, role assignment, deactivation, password h
 - [ ] L11 complete
 
 ### L12 — POS, Sales and FEFO
-**Decide before starting:** whether to build sale and draft purchase cancellation. No screen or phase exists for them yet.
+**Decide before starting:** whether to build sale cancellation. No screen or phase exists for it yet (Draft purchase cancellation exists since L9).
 The POS must refuse an Inactive medicine (L5 deactivation says it is "no longer available for new sales").
 Dedicated services: `FefoAllocationService`, `SaleCheckoutService`. Checkout flow:
 validate cart, branch, medicine status and stock → FEFO allocation → lock batch rows → create sale, sale items, `sale_item_batches` → decrement batches → create `SALE` movements → create receipt → commit.

@@ -23,6 +23,23 @@ class ListFilter
     }
 
     /**
+     * A date filter: the query value as "Y-m-d" when it is a real calendar date, else null (no filter). So `2026-02-30`,
+     * `abc` and `?from[]=x` are all just "no filter", never an error.
+     */
+    public static function date(string $key): ?string
+    {
+        $value = self::text($key, 10);
+
+        if (! preg_match('/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/', $value)) {
+            return null;
+        }
+
+        [$year, $month, $day] = array_map('intval', explode('-', $value));
+
+        return $year >= 1000 && checkdate($month, $day, $year) ? $value : null;
+    }
+
+    /**
      * A LIKE pattern that finds the text literally: `%`, `_` and `\` in the search do not act as wildcards.
      */
     public static function like(string $text): string

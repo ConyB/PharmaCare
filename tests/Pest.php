@@ -2,10 +2,13 @@
 
 use App\Models\Branch;
 use App\Models\Organization;
+use App\Models\Purchase;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Testing\File;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Tests\TestCase;
 
 /*
@@ -207,4 +210,65 @@ function userPayload(array $overrides = []): array
         '_modal' => 'user-add',
         ...$overrides,
     ];
+}
+
+/**
+ * A purchase in this organization and branch (its supplier and creator are made for the same organization).
+ *
+ * @param  array<string, mixed>  $attributes
+ */
+function makePurchase(Organization $organization, Branch $branch, array $attributes = []): Purchase
+{
+    return Purchase::factory()->create(['organization_id' => $organization->id, 'branch_id' => $branch->id, ...$attributes]);
+}
+
+/**
+ * A valid New Purchase form body, with the hidden markers the real form posts. $items: [medicine id, quantity, unit cost] rows.
+ *
+ * @param  list<array{0: int, 1: int|string, 2: string}>  $items
+ * @param  array<string, mixed>  $overrides
+ * @return array<string, mixed>
+ */
+function purchasePayload(int $supplierId, array $items, int $branchId, array $overrides = []): array
+{
+    return [
+        '_page_form' => 'purchase',
+        'form_token' => Str::random(40),
+        'form_branch_id' => (string) $branchId,
+        'supplier_id' => (string) $supplierId,
+        'purchase_date' => now()->toDateString(),
+        'supplier_invoice_number' => 'INV-1',
+        'notes' => 'A note',
+        'items' => array_map(fn (array $row): array => ['medicine_id' => (string) $row[0], 'quantity' => (string) $row[1], 'unit_cost' => (string) $row[2]], $items),
+        'form_complete' => '1',
+        ...$overrides,
+    ];
+}
+
+/**
+ * The SQL a callback runs, in order (transaction control statements are not queries and are not listed).
+ *
+ * @return list<string>
+ */
+function statementsOf(Closure $callback): array
+{
+    DB::flushQueryLog();
+    DB::enableQueryLog();
+    $callback();
+    $queries = array_column(DB::getQueryLog(), 'query');
+    DB::disableQueryLog();
+
+    return $queries;
+}
+
+/** The position of the first statement matching every pattern, or null. */
+function statementPosition(array $statements, string ...$patterns): ?int
+{
+    foreach ($statements as $position => $sql) {
+        if (collect($patterns)->every(fn (string $pattern): bool => str_contains($sql, $pattern))) {
+            return $position;
+        }
+    }
+
+    return null;
 }
