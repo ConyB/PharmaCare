@@ -49,7 +49,7 @@ class PurchaseFactory extends Factory
         return $this->state(['status' => PurchaseStatus::Cancelled]);
     }
 
-    /** A Received purchase as L10 will leave it (receiving itself does not exist yet). */
+    /** A Received status only, for list and filter tests: no batches or movements (a real receive is PurchaseService::receive). */
     public function received(): static
     {
         return $this->state(fn (array $attributes) => [

@@ -8,9 +8,9 @@
 {{-- $medicines: paginator. $categories: the Active categories for the filter. $categoryId: the chosen one or null.
      $total / $active: whole-organization counts. $canManage: may add medicines (and import them).
      $import / $importState: the CSV import module and what its modal shows (only when $canManage).
-     Stock does not exist until L10/L11: every stock figure below is a dash (never 0 or "Out of Stock"). L11 fills the
+     Current stock does not exist until L11: every stock figure below is a dash (never 0 or "Out of Stock"). L11 fills the
      Current Stock and Stock Status columns, enables the Stock Status filter and the Low / Out of Stock cards;
-     L10 fills the batches on the details page; L15 fills the Expiring Batches card. --}}
+     L15 fills the Expiring Batches card. (The details page shows the batches since L10.) --}}
 @section('content')
   @php
       $status = \App\Support\ListFilter::status()?->value ?? 'all';

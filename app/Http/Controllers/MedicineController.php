@@ -24,7 +24,8 @@ use Illuminate\View\View;
 
 /**
  * Inventory > Medicines (full pages, as in the frozen screen). The controller authorizes, reads and answers.
- * Stock does not exist until L10/L11, so the stock columns and cards show a dash and nothing is invented.
+ * Current stock does not exist until L11, so the stock columns and cards show a dash and nothing is invented; the details
+ * page shows the active branch's batches (L10).
  */
 class MedicineController extends Controller
 {

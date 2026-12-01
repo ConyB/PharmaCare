@@ -707,8 +707,8 @@ Allowed:
 - Filter
 - View purchase details
 - View medicine items
-- Participate in stock receiving where authorized (L10; the Purchases screen of L9 is view-only for the Pharmacist)
-- Confirm medicine/batch receiving details where workflow requires (L10)
+- Receive stock against a Draft of the assigned branch (since L10, plan D17: the same Receive Stock page and rules as the Administrator)
+- Enter the batch details while receiving (batch number, quantity, manufacture and expiry dates)
 
 Not normally allowed:
 
@@ -760,6 +760,8 @@ This is one of the Pharmacist's important operational permissions.
 ## Cashier
 
 No Access.
+
+Built in L10 (plan D17): `/purchases/{id}/receive` for the Administrator and the Pharmacist, a Draft of the active branch only; the Cashier gets 403 (role middleware before the record lookup). The acting user is checked again inside the receiving transaction (still active, same role; a Pharmacist still assigned to the purchase's branch). Nobody edits or deletes a batch or a stock movement; there is no partial receiving.
 
 ---
 

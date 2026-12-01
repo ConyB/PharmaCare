@@ -399,7 +399,7 @@ Cashier:
 - View
 - View Stock
 
-There is no Delete (plan D12): a medicine is retired by deactivation. Batches are reached from the details page (L10) and from stock, not from a row button.
+There is no Delete (plan D12): a medicine is retired by deactivation. Batches are reached from the details page (since L10) and from stock (L11), not from a row button.
 
 ---
 
@@ -463,7 +463,7 @@ Provide complete contextual information about a medicine.
 
 ### Batch / Expiry Context
 
-The first four batches of the active branch: Batch Number, Quantity Remaining, Expiry Date, Expiry Status. Until L10 the table says batch details are not available yet. There is no Purchase Cost column and no Recent Stock Movements list on this page (movements are on the Stock Movements page).
+The first four batches of the active branch: Batch Number, Quantity Remaining, Expiry Date, Expiry Status (Expired, Expiring Soon or Safe, from `system_settings.expiry_warning_days` and today in Africa/Kampala). Since L10 (plan D17) the batches with stock come first, nearest expiry first, then the depleted ones (a deliberate difference from the prototype's received order), and "Safe" replaces the prototype's "In Stock" label (same green badge). Every role sees the same table. With no batch: "No stock batches". There is no Purchase Cost column and no Recent Stock Movements list on this page (movements are on the Stock Movements page).
 
 ### Stock Summary
 
@@ -472,7 +472,7 @@ The first four batches of the active branch: Batch Number, Quantity Remaining, E
 - Number of Batches
 - Nearest Valid Expiry
 
-All four show a dash until stock is tracked (L10/L11).
+Since L10, Number of Batches counts every batch of the active branch and Nearest Valid Expiry is the earliest expiry among batches with stock that have not expired (a dash when none). Current Saleable Stock and Stock Status show a dash until L11.
 
 ## Actions
 
@@ -831,7 +831,7 @@ A modal on `/suppliers` (there is no `/suppliers/{id}` page).
 
 ### Purchase History
 
-Since L9 the modal shows the working branch's purchases: Total Purchases (the exact UGX sum of RECEIVED purchases, a dash when there are none), Last Purchase Date (Received only) and a table of the newest 10 purchases of every status (reference as a link, date, amount, status). The prototype's notice is shown nowhere. Received purchases arrive with L10 (plan decision D16).
+Since L9 the modal shows the working branch's purchases: Total Purchases (the exact UGX sum of RECEIVED purchases, a dash when there are none), Last Purchase Date (Received only) and a table of the newest 10 purchases of every status (reference as a link, date, amount, status). The prototype's notice is shown nowhere. Since L10 a received purchase counts in these figures (plan decisions D16 and D17).
 
 ---
 
@@ -847,8 +847,8 @@ Manage procurement transactions from suppliers, in the ACTIVE branch (purchases 
 
 ## Role Visibility
 
-Administrator: Full (list, details, create, edit a Draft, cancel a Draft)  
-Pharmacist: View (list and details; receiving is L10)  
+Administrator: Full (list, details, create, edit a Draft, cancel a Draft, receive stock)  
+Pharmacist: View (list and details) and Receive Stock (since L10)  
 Cashier: No Access
 
 ## Primary Action
@@ -888,12 +888,12 @@ The list is 8 per page, newest purchase date first, with a Previous / Next pager
 Administrator:
 
 - View (list). Edit Draft and Cancel Draft are on the details page.
-- Receive Stock (L10; until then the button says it is not available yet)
+- Receive Stock (a Draft row; opens the receive page, L10)
 
 Pharmacist:
 
 - View
-- Receive Stock where authorized (L10)
+- Receive Stock (a Draft row; L10)
 
 ---
 
@@ -920,7 +920,7 @@ Each row may contain:
 - Quantity
 - Purchase Unit Cost
 
-The form has no batch number, expiry date or line total: batch information is captured when the stock is received (L10), and line totals and the total are calculated by the server.
+The form has no batch number, expiry date or line total: batch information is captured on the Receive Stock page and saved on the batches only (L10), and line totals and the total are calculated by the server.
 
 ## Summary
 
@@ -962,12 +962,12 @@ The form has no batch number, expiry date or line total: batch information is ca
 - Quantity ordered and received
 - Unit Cost
 - Line Total
-- Batches (a dash until L10)
+- Batches ("N Batch" / "N Batches"; View Batches opens the item's modal: batch number, units, branch, expiry)
 
 ### Receiving Status
 
 - Not Received
-- Partially Received if later supported
+- Partially Received if later supported (not built: quantities must total exactly the ordered quantity, plan D17)
 - Received
 
 ### Actions
@@ -975,7 +975,7 @@ The form has no batch number, expiry date or line total: batch information is ca
 Depending on role and state:
 
 - Edit Draft
-- Receive Stock (L10)
+- Receive Stock (a Draft only; Administrator and Pharmacist)
 - Cancel Draft (a Draft only; one-way, never a delete)
 
 There is no print view in the MVP.
@@ -994,20 +994,16 @@ Confirm the physical stock received against a purchase.
 
 ## Fields Per Item
 
-- Medicine
-- Expected Quantity
-- Quantity Received
-- Batch Number
-- Expiry Date
-- Manufacture Date where applicable
-- Purchase Cost
-- Notes
+- Medicine (with strength and dosage form) and the Ordered quantity
+- One or more batch rows: Batch Number, Quantity, Manufacture Date (optional), Expiry Date
+- Add Batch, remove a row (not the last one), and the running "Batch total: N / N"
+
+Corrected in L10 to follow the frozen screen (plan D17): there is no Purchase Cost field (each batch takes the purchase line's unit cost snapshot), no Notes field and no "Save Draft"; the batch quantities of an item must total exactly the ordered quantity.
 
 ## Actions
 
-- Confirm Receiving
-- Save Draft where supported
-- Cancel
+- Receive Stock (after the confirm dialog "Receive Purchase?")
+- Cancel (back to the purchase)
 
 ## Result
 

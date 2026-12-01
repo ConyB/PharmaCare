@@ -638,7 +638,7 @@ Stores purchase transaction headers.
 - Cancelled purchases must not create stock.
 - Purchase references must be unique within the organization.
 - Receiving creates the authoritative medicine batches and stock movements.
-- Built in L9: `received_by` and `received_at` stay empty until L10 receives the purchase. Only a Draft is edited or cancelled; cancelling changes `status` to Cancelled and nothing else (there is no cancelled-by or cancelled-at column). `subtotal` and `total_amount` are equal (no tax, discount or other charge) and are calculated by the server in exact cents. A purchase is never deleted (restrictive foreign keys).
+- Built in L9: `received_by` and `received_at` stay empty until the purchase is received (L10 sets both, with the status Received, in the receiving transaction; a Received purchase is never edited, cancelled or received again). Only a Draft is edited or cancelled; cancelling changes `status` to Cancelled and nothing else (there is no cancelled-by or cancelled-at column). `subtotal` and `total_amount` are equal (no tax, discount or other charge) and are calculated by the server in exact cents. A purchase is never deleted (restrictive foreign keys).
 
 ---
 
@@ -670,7 +670,7 @@ Branch and organization ownership resolve through `purchase_id`.
 
 The backend must support multi-batch receiving where a purchase item is received from multiple batches.
 
-Built in L9: `quantity_received` is 0 (the column default) and `batch_number`, `manufacture_date` and `expiry_date` are empty until L10; the purchase form does not capture them. `unit_cost` and `line_total` are snapshots. Editing a Draft replaces ALL its items (new ids) in the same transaction as the header; a Received purchase's items are never replaced. No unique `(purchase_id, medicine_id)` index: validation stops a duplicate medicine.
+Built in L9: `quantity_received` is 0 (the column default); the purchase form does not capture batch information. **Decided in L10 (plan D17):** receiving sets `quantity_received` (the sum of the item's batch rows, which must equal `quantity_ordered`). `batch_number`, `manufacture_date` and `expiry_date` **stay NULL**: one item can arrive in several batches, and `medicine_batches` is the only place batch facts live (the item reaches its batches through `medicine_batches.purchase_item_id`). The columns are kept as designed and never written. `unit_cost` and `line_total` are snapshots. Editing a Draft replaces ALL its items (new ids) in the same transaction as the header; a Received purchase's items are never replaced. No unique `(purchase_id, medicine_id)` index: validation stops a duplicate medicine.
 
 ---
 
@@ -711,6 +711,7 @@ Stores actual medicine stock batches received into a branch.
 - Expired stock remains physical stock until it is written off through an approved adjustment that creates an `EXPIRED` stock movement.
 - Batch quantity changes only through controlled inventory workflows.
 - Branch ownership must never change because a user changes active branch.
+- Built in L10 (plan D17): receiving creates one row per batch row of the Receive Stock form, with organization, branch and `supplier_id` from the purchase, `purchase_item_id` and `medicine_id` from the item, `quantity_received` = `quantity_remaining`, `purchase_cost` = the item's `unit_cost` snapshot and `received_date` = the receiving date in Africa/Kampala. Every foreign key is restrictive. Indexes: `(organization_id, branch_id, medicine_id, expiry_date)` (Medicine Details; later stock and FEFO) and `(organization_id, medicine_id, batch_number)` (the lot check), plus the foreign-key indexes; single-column indexes on `quantity_remaining`, `expiry_date` and `received_date` are added when a query needs them. **No unique index** (see section 47). L10 never reduces `quantity_remaining` (unsigned, so it can never be negative).
 
 ---
 
@@ -805,6 +806,7 @@ Only approved workflows may create these movements.
 - Organization scope must always match the source transaction.
 - Opening stock should use an approved `ADJUSTMENT_IN` workflow (reason: Opening Stock).
 - `EXPIRED` and `DAMAGED` are write-off movements with direction `OUT`. They are created only by the approved stock-adjustment workflow and reduce `medicine_batches.quantity_remaining` in the same transaction.
+- Built in L10 (plan D17): receiving writes one `PURCHASE_RECEIPT` / `IN` movement per batch, with the batch, the acting user, the purchase's branch and organization, `reference_type` = `Purchase`, `reference_id` = the purchase id, `reference_number` = the purchase reference, the note "Stock received through controlled purchase receiving." and `occurred_at` = the receiving time. `movement_type` and `direction` are PHP enums; the type enum has only the cases a built workflow writes (each later workflow adds its own). The model refuses Eloquent updates and deletes. Only the foreign-key indexes exist; the ledger indexes come with the L11 ledger queries.
 
 ---
 
@@ -1344,6 +1346,8 @@ If any step fails:
 ROLLBACK
 ```
 
+Built in L10 (`PurchaseService::receive`, plan D17). Lock order: the purchase's branch row FOR SHARE (the first statement), the acting user FOR SHARE, the organization row FOR SHARE, the purchase row FOR UPDATE, its items FOR UPDATE, the supplier row FOR SHARE, the medicine rows FOR UPDATE in id order; only then the first plain read (the lot check), then the inserts and updates. Eligibility checked on the locked rows: the branch is Active, the purchase is a Draft of that branch, the acting user is still active in the same role (a Pharmacist still assigned to that branch), every medicine is Active (an inactive supplier does not block), the posted items are exactly the Draft's items, and each item's batch quantities total exactly its ordered quantity (partial receiving is not built).
+
 ## 36.2 Sale Checkout
 
 One transaction should include:
@@ -1711,6 +1715,8 @@ system_settings.organization_id
 
 Medicine batch uniqueness should be confirmed against real supplier data before enforcing a strict composite constraint.
 
+**Decided in L10 (plan D17, decision 1): lot-consistent, with no unique index.** Within an organization, one batch number of one medicine has one expiry date: receiving refuses the same medicine and batch number with a different expiry (any branch). The same number with the same expiry is the same lot in a second delivery and becomes its own row; the same number on another medicine is allowed. The rule is checked inside the receiving transaction after the medicine rows are locked FOR UPDATE, so two receives cannot both pass it. The database collation decides "the same number" (case and accents ignored). The candidate below stays a candidate until real supplier data confirms it.
+
 A reasonable candidate is:
 
 ```text
@@ -1821,7 +1827,7 @@ Quantity          → purchase_items.quantity_ordered
 Unit Cost         → purchase_items.unit_cost
 ```
 
-The purchase form has NO batch number, expiry date or manufacture date (the frozen screen has none): `purchase_items.batch_number`, `expiry_date` and `manufacture_date` are filled when the stock is received (L10), and `line_total`, `subtotal` and `total_amount` are calculated by the server.
+The purchase form has NO batch number, expiry date or manufacture date (the frozen screen has none): batch number, expiry date and manufacture date are entered on the Receive Stock page (L10) and saved on `medicine_batches` only (`purchase_items.batch_number`, `expiry_date` and `manufacture_date` stay NULL, plan D17), and `line_total`, `subtotal` and `total_amount` are calculated by the server.
 
 ## POS
 

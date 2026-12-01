@@ -1273,7 +1273,7 @@ Important:
 
 Purchase Branch becomes immutable after creation according to frozen architecture.
 
-Built in L9 (decision D16): `/purchases` as full pages in the active branch, Create / Edit Draft / Cancel Draft, `PurchaseService` under a fixed lock order, `ReferenceNumberService`, exact integer-cent totals, and the purchase history in Supplier Details. Receiving stays in L10.
+Built in L9 (decision D16): `/purchases` as full pages in the active branch, Create / Edit Draft / Cancel Draft, `PurchaseService` under a fixed lock order, `ReferenceNumberService`, exact integer-cent totals, and the purchase history in Supplier Details. Receiving was built in L10 (decision D17).
 
 Acceptance:
 
@@ -1329,6 +1329,8 @@ one consistent committed inventory result
 ```
 
 Duplicate receiving must be blocked.
+
+Built in L10 (decision D17): the receiving transaction is `PurchaseService::receive()` (not a separate `PurchaseReceivingService`: it shares the purchase lock helpers, so the one lock order lives in one class), the rules are `App\Support\ReceivingFieldRules`, the page is `PurchaseReceivingController` with `ReceivePurchaseRequest`.
 
 ---
 
@@ -3665,7 +3667,7 @@ Decision:   1. Purchases at /purchases (view procurement/purchases/*), full page
            11. EDIT replaces the header and ALL items together (nothing references a Draft's items; the form has no item ids,
                so there is nothing to forge) and always moves updated_at. A stale page (updated_at differs) is refused:
                "changed by someone else ... Reload". A Draft keeps its current supplier and medicines when they are
-               deactivated; whether L10 receiving must refuse them is OPEN (decided in L10). A branch with Drafts may be
+               deactivated; whether L10 receiving must refuse them was decided in L10 (D17: medicine yes, supplier no). A branch with Drafts may be
                deactivated (BranchService unchanged); its Drafts reappear when it is reactivated.
            12. SUPPLIER HISTORY: Supplier Details shows the working branch's purchases for every role: Total Purchases (the
                exact UGX sum of RECEIVED purchases, a dash when there are none) and Last Purchase Date (Received only), and
@@ -3700,6 +3702,80 @@ Frontend:   Purchases as the prototype; Previous/Next pager; date filter; red bo
             history in Supplier Details; purchases.css fix.
 SaaS:       None. Every query is scoped to the user's organization and branch; the all-branches lock is now per organization
             (it no longer locks other organizations' branches).
+```
+
+**D17 — L10 Receiving and Batches (approved)**
+
+```text
+Decision:   1. BATCH UNIQUENESS: lot-consistent. Within an organization, one batch number of one medicine has one expiry
+               date: receiving refuses the same medicine and number with a different expiry (any branch). The same number
+               with the same expiry is the same lot in a second delivery and becomes its own row; the same number on another
+               medicine is allowed. No unique index: the DATABASE_DESIGN.md section 47 candidate stays a candidate pending
+               real supplier data. Within one receive an item may not repeat a number (case ignored, as the collation does).
+            2. INACTIVE LINKS AT RECEIVING: a medicine deactivated since the Draft was made refuses the whole receive
+               ("<Medicine> is inactive and cannot be received. Ask an Administrator to reactivate it or to remove it from
+               this Draft."; the page warns before anything is typed). An inactive supplier does not block receiving.
+            3. DATES: no default expiry (the frozen 180-day default is removed on purpose: a forgotten default is a
+               patient-safety risk). Expiry after today in Africa/Kampala (today refused; the prototype actually accepted
+               today, FRONTEND_INVENTORY section 10.13 is corrected) and not after 31 December 2099. Manufacture date
+               optional, a real date, from 1 January 2000 and not after today (so never after the expiry).
+            4. QUANTITIES: exact only, as frozen; each item's batch rows total its ordered quantity. If a delivery differs,
+               the Administrator edits the Draft before receiving. Partial receiving is not built.
+            5. TABLES: medicine_batches and stock_movements exactly as sections 18 and 20, every foreign key restrictive.
+               Indexes only for the L10 queries: (organization_id, branch_id, medicine_id, expiry_date) and
+               (organization_id, medicine_id, batch_number). MovementType has one case (PURCHASE_RECEIPT), MovementDirection
+               IN/OUT. Neither model is mass assignable; StockMovement refuses Eloquent updates and deletes (it cannot see
+               a query-builder update, which no code may write). purchase_items.batch_number, manufacture_date and
+               expiry_date stay NULL; quantity_received is set at receiving.
+            6. SCREENS: /purchases/{purchase}/receive (purchases.receive, purchases.receive.store), Administrator and
+               Pharmacist, active branch only (PurchaseBranchGuard: a plain 404 for the Pharmacist, "Switch to its branch
+               before receiving." for the Administrator), a Draft only. The frozen page, with the shared confirm dialog
+               (forms.js) and a small receive-form.js. Purchase list and details: real Receive Stock links, the Batches
+               column, the View Batches modal (one server-rendered modal per item), Received By. Medicine Details: the active
+               branch's first four batches (with stock first by nearest expiry, then the depleted ones: a deliberate
+               difference from the prototype's received order), "Safe" instead of "In Stock" (section 30), Number of
+               Batches (every batch), Nearest Valid Expiry (stock, not expired). ExpiryWarning gives
+               system_settings.expiry_warning_days with a named default (30) when the row is missing. The Pharmacist's
+               Receive Stock dashboard shortcut opens the unfiltered purchase list.
+            7. THE TRANSACTION (PurchaseService::receive): branch FOR SHARE (first statement), acting user FOR SHARE (active,
+               same role; a Pharmacist still assigned to the purchase's branch), organization FOR SHARE, purchase FOR UPDATE
+               (still a Draft of this branch), its items FOR UPDATE (the posted items must be exactly these, else stale),
+               supplier FOR SHARE, medicines FOR UPDATE in id order (Active), then the first plain read (the lot check), then
+               one batch and one PURCHASE_RECEIPT / IN movement per batch row (organization, branch and supplier from the
+               purchase; cost = the line's unit_cost snapshot; received_date today; reference_type "Purchase", reference_id,
+               reference_number, the frozen note, occurred_at now), the items' quantity_received, then Received,
+               received_by, received_at. Every parent row the writes touch is already locked, so they take no new lock.
+               FOR UPDATE on the medicines serializes two receives of one medicine (the lot check cannot pass twice);
+               MedicineService and SupplierService wait at their first statement (organization FOR UPDATE) holding nothing.
+            8. LIMITS: at most 20 batch rows per item and 200 per receive (4 fixed fields + 200 x 4 = 804 of PHP's 1000
+               max_input_vars); form_complete is the last field (a cut-off form is refused). Nothing a request contains
+               causes a server error (nested arrays, huge numbers, exponents, invalid UTF-8 are refused or scrubbed).
+            9. DOUBLE SUBMIT: the same PurchaseSaveToken as New Purchase, claimed only after the Form Request passed,
+               released on every failure and remembered only after the commit (a corrected form can be sent again). The
+               Draft check under the lock is what stops two DIFFERENT forms from receiving the same purchase.
+           10. lockActingAdministrator became lockActingUser (same check for purchase saves). The concurrency check gained
+               rounds G-K (two forms on one Draft, receive vs cancel, receive vs edit, the same lot with different
+               expiries on two Drafts, receives during purchase/supplier/medicine/user/branch saves): all passed, 0 retries.
+           11. CSS (found by the phone-width browser checks; one commented rule each, the L9 precedent): purchases.css
+               `.receiving-item{min-width:0}` (the 760px batch table widened the receiving card past a phone screen,
+               Add Batch was off-screen) and medicines.css `.medicine-detail-layout > div, > aside {min-width:0}` (the
+               680px batch table widened Medicine Details to 728px at 390px; this predates L10, since the empty table had
+               the same min-width, and purchases.css already does the same for .purchase-detail-layout).
+Reason:     Receiving is the first phase that creates stock: a delivery must be recorded once, completely, in the
+            purchase's branch, or not at all, and a lot must never carry two expiry dates.
+Affected:   L10; L11 (current stock from quantity_remaining, the ledger, adjustments, the Batch Details modal), L12 (FEFO
+            locks medicines before batches, expiry filter inside the locked query), L15 (ExpiryStatus, ExpiryWarning), L16
+            (Recent Receiving order); ROADMAP.md, DATABASE_DESIGN.md sections 16-18, 20, 36.1, 47 and 50,
+            FRONTEND_INVENTORY.md section 10.13 and questions 8, 9, 16, ROLE_PERMISSION_MATRIX.md sections 14 and 15, SRS.md
+            FR-PUR-009, FR-REC-006/007 and VR-BATCH-003, INFORMATION_ARCHITECTURE.md sections 17, 18, 20 and 21,
+            MVP_SCOPE.md section 16, AGENTS.md section 29, CLAUDE.md, README.md.
+Migration:  medicine_batches and stock_movements (sections 18 and 20); no other table, no stock column anywhere.
+Frontend:   Receive Stock page (receive.blade.php, _batch-row.blade.php, receive-form.js); purchase list and details
+            (receive links, Batches column, View Batches modals); Medicine Details batch table; Pharmacist dashboard
+            shortcut. Deliberate differences: no default expiry, expiry today refused, batch order and "Safe" on Medicine
+            Details, View Batches as server-rendered modals (the Blade shell has no #appModal). Two one-line CSS fixes for
+            phone width (item 11).
+SaaS:       None. Every query is scoped to the organization and the branch; the lot rule is per organization.
 ```
 
 ---
