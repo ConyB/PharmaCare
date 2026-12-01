@@ -125,18 +125,21 @@ class MedicineFieldRules
      * with single "\n" breaks (empty becomes null), dosage form and unit in their standard spelling whatever the
      * case typed. Anything that is not text is left for the rules to reject.
      *
+     * mb_scrub runs first on every text value: bytes that are not valid UTF-8 (only a hand-made request can send them)
+     * become "?", because MySQL would refuse them with a 500. It also means the duplicate check uses the saved name.
+     *
      * @param  array<string, mixed>  $input
      * @return array<string, mixed>
      */
     public static function clean(array $input): array
     {
-        $line = fn (mixed $value): mixed => is_string($value) ? Text::singleLine($value) : $value;
+        $line = fn (mixed $value): mixed => is_string($value) ? Text::singleLine(mb_scrub($value, 'UTF-8')) : $value;
 
         $genericName = $line($input['generic_name'] ?? null);
         $description = $input['description'] ?? null;
 
         if (is_string($description)) {
-            $description = Text::multiline($description);
+            $description = Text::multiline(mb_scrub($description, 'UTF-8'));
             $description = $description === '' ? null : $description;
         }
 

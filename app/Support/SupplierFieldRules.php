@@ -80,6 +80,11 @@ class SupplierFieldRules
      * email trimmed (and kept as typed, capitals included), address and notes with single "\n" line breaks. An empty
      * optional value becomes null. Anything that is not text is left for the rules to reject.
      *
+     * Every text value goes through mb_scrub first: bytes that are not valid UTF-8 (only a hand-made request can send
+     * them) become "?", because MySQL would refuse them with a 500. It runs before the duplicate check too, so the name
+     * that is checked is the name that is saved. A phone with a bad byte is still refused by its pattern; an email
+     * with one is saved with a "?", as in Customers.
+     *
      * @param  array<string, mixed>  $input
      * @return array<string, mixed>
      */
@@ -90,7 +95,7 @@ class SupplierFieldRules
                 return $value;
             }
 
-            $value = $cleaner($value);
+            $value = $cleaner(mb_scrub($value, 'UTF-8'));
 
             return $value === '' ? null : $value;
         };
@@ -99,7 +104,7 @@ class SupplierFieldRules
 
         return [
             // A required value stays '' when empty, so the `required` rule says "Supplier name is required.".
-            'name' => is_string($name) ? Text::singleLine($name) : $name,
+            'name' => is_string($name) ? Text::singleLine(mb_scrub($name, 'UTF-8')) : $name,
             'contact_person' => $optional($input['contact_person'] ?? null, Text::singleLine(...)),
             'phone' => $optional($input['phone'] ?? null, Text::trim(...)),
             'email' => $optional($input['email'] ?? null, Text::trim(...)),

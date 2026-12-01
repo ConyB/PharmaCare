@@ -49,6 +49,9 @@ class CategoryFieldRules
      * Cleans typed values: the name on one line, the description with single "\n" line breaks
      * (an empty description is null). Anything that is not text is left for the rules to reject.
      *
+     * mb_scrub runs first: bytes that are not valid UTF-8 (only a hand-made request can send them) become "?", because
+     * MySQL would refuse them with a 500. It also means the uniqueness rule checks the name that is saved.
+     *
      * @param  array<string, mixed>  $input
      * @return array<string, mixed>
      */
@@ -58,12 +61,12 @@ class CategoryFieldRules
         $description = $input['description'] ?? null;
 
         if (is_string($description)) {
-            $description = Text::multiline($description);
+            $description = Text::multiline(mb_scrub($description, 'UTF-8'));
             $description = $description === '' ? null : $description;
         }
 
         return [
-            'name' => is_string($name) ? Text::singleLine($name) : $name,
+            'name' => is_string($name) ? Text::singleLine(mb_scrub($name, 'UTF-8')) : $name,
             'description' => $description,
             'status' => $input['status'] ?? null,
         ];
