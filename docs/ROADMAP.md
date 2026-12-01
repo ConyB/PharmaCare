@@ -218,7 +218,7 @@ Administrator-only. Branch assignment, role assignment, deactivation, password h
 - **L12-L14:** `ReferenceNumberService` needs one new `ReferenceType` case each. It does not lock: the caller must hold a lock that serializes it. Taking the all-branches lock serializes every checkout of the organization, so L12 may prefer to retry on the unique-index violation instead (in a NEW transaction), and must then run `scripts/concurrency-check.php` again.
 
 **Done when:** purchases create and cancel correctly, references stay unique under concurrent creation, tests pass.
-- [ ] L9 complete
+- [x] L9 complete
 
 ### L10 — Receiving and Batches
 - Receiving creates `medicine_batches` and `PURCHASE_RECEIPT` stock movements **atomically**
