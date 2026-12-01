@@ -188,7 +188,7 @@ test.describe('Receiving', () => {
 
   test('Medicine Details shows the batch table, the count and the nearest valid expiry', async ({ page }) => {
     await signIn(page, 'admin', `/medicines?search=${encodeURIComponent(names.medicineA)}`);
-    await page.locator('tbody tr').first().locator('a[aria-label^="View"]').click();
+    await page.locator('tbody tr').first().locator(`a[aria-label="View ${names.medicineA}"]`).click();
     const table = page.locator('.medicine-batch-table tbody tr');
     await expect(table).toHaveCount(2);
     await expect(table.nth(0).locator('td').nth(0)).toHaveText(`A1-${run}`);
@@ -196,7 +196,8 @@ test.describe('Receiving', () => {
     await expect(table.nth(0).locator('.badge-status')).toHaveText('Safe');
     await expect(page.locator('.medicine-stock-metric', { hasText: 'Number of Batches' }).locator('strong')).toHaveText('2');
     await expect(page.locator('.medicine-stock-metric', { hasText: 'Nearest Valid Expiry' }).locator('strong')).toHaveText(`30 Jun ${nextYear}`);
-    await expect(page.locator('.medicine-stock-metric', { hasText: 'Current Saleable Stock' }).locator('strong')).toHaveText('—');
+    // Since L11A: the received batches that have not expired (6 + 4).
+    await expect(page.locator('.medicine-stock-metric', { hasText: 'Current Saleable Stock' }).locator('strong')).toHaveText('10');
 
     // At phone width the page does not scroll sideways: only the batch table scrolls inside its card.
     await page.setViewportSize({ width: 390, height: 844 });
