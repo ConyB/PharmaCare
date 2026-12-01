@@ -53,13 +53,14 @@ class PurchaseFieldRules
      */
     public static function clean(array $input): array
     {
-        $line = fn (mixed $value): mixed => is_string($value) ? Text::singleLine($value) : $value;
+        // mb_scrub first: bytes that are not valid UTF-8 are replaced, because MySQL would refuse them (a 500), as in Customers and Users.
+        $line = fn (mixed $value): mixed => is_string($value) ? Text::singleLine(mb_scrub($value, 'UTF-8')) : $value;
 
         $invoice = $line($input['supplier_invoice_number'] ?? null);
         $notes = $input['notes'] ?? null;
 
         if (is_string($notes)) {
-            $notes = Text::multiline($notes);
+            $notes = Text::multiline(mb_scrub($notes, 'UTF-8'));
             $notes = $notes === '' ? null : $notes;
         }
 
