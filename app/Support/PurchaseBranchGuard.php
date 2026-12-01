@@ -34,14 +34,14 @@ class PurchaseBranchGuard
      * Administrator (who can switch branch) is told that it belongs to another branch, with no data of the record: not
      * its reference, supplier, branch name or amounts. Another organization's purchase never gets here (binding 404).
      */
-    public function sameBranch(Request $request, Purchase $purchase): Branch
+    public function sameBranch(Request $request, Purchase $purchase, string $message = 'This purchase belongs to another branch. Switch branch context to view it.'): Branch
     {
         $branch = $this->branch($request);
 
         if ($purchase->branch_id !== $branch->id) {
             if ($request->user()->isAdministrator()) {
                 throw new HttpResponseException(response()->view('procurement.purchases.unavailable', [
-                    'message' => 'This purchase belongs to another branch. Switch branch context to view it.',
+                    'message' => $message,
                 ], 404));
             }
 

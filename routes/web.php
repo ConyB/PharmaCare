@@ -11,6 +11,7 @@ use App\Http\Controllers\CustomerController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\MedicineController;
 use App\Http\Controllers\PurchaseController;
+use App\Http\Controllers\PurchaseReceivingController;
 use App\Http\Controllers\SupplierController;
 use App\Http\Controllers\UserController;
 use Illuminate\Support\Facades\Route;
@@ -93,7 +94,7 @@ Route::middleware(['auth', 'active', 'no-store'])->group(function () {
     // Purchases: full pages in the ACTIVE branch. The Administrator and the Pharmacist list and open them; only the
     // Administrator creates, edits and cancels a Draft. The Cashier has no Purchases page. The role middleware answers
     // 403 before the {purchase} lookup (bootstrap/app.php). /purchases/create is declared after /purchases/{purchase}; it still works because {purchase} has whereNumber, so "create" never matches it. There is no delete,
-    // no CSV import and no print view. Receiving is L10.
+    // no CSV import and no print view.
     Route::controller(PurchaseController::class)->group(function () {
         Route::middleware('role:ADMIN,PHARMACIST')->group(function () {
             Route::get('/purchases', 'index')->name('purchases.index');
@@ -107,6 +108,14 @@ Route::middleware(['auth', 'active', 'no-store'])->group(function () {
             Route::put('/purchases/{purchase}', 'update')->whereNumber('purchase')->name('purchases.update');
             Route::patch('/purchases/{purchase}/cancel', 'cancel')->whereNumber('purchase')->name('purchases.cancel');
         });
+    });
+
+    // Receive Stock (L10): a full page. The Administrator and the Pharmacist receive a Draft of the active branch; the
+    // Cashier gets 403 before the {purchase} lookup. The branch and the Draft state are checked by the controller and
+    // again by PurchaseService on locked rows. There is no edit or delete of a batch or a movement.
+    Route::middleware('role:ADMIN,PHARMACIST')->controller(PurchaseReceivingController::class)->group(function () {
+        Route::get('/purchases/{purchase}/receive', 'create')->whereNumber('purchase')->name('purchases.receive');
+        Route::post('/purchases/{purchase}/receive', 'store')->whereNumber('purchase')->name('purchases.receive.store');
     });
 
     // Customers: full pages. All three roles may look, add and edit (the Cashier too); only the Administrator activates
