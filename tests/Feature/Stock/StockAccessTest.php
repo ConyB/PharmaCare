@@ -2,6 +2,8 @@
 
 use App\Models\Branch;
 use App\Models\Medicine;
+use App\Models\MedicineBatch;
+use App\Models\StockMovement;
 use App\Support\ActiveBranch;
 
 test('guests are sent to the sign-in page', function () {
@@ -27,6 +29,37 @@ test('another organization medicine is a 404 for every role, and a missing one t
     $this->get('/stock/999999')->assertNotFound();
     $this->get(route('stock.index'))->assertDontSee('Foreign Medicine');
 })->with(['admin', 'pharmacist', 'cashier']);
+
+test('the administrator and the pharmacist may open Stock Movements; guests sign in first', function (string $role) {
+    signedInAs($role);
+
+    $this->get(route('stock-movements.index'))->assertOk()->assertSee('Stock Movements | ', false);
+})->with(['admin', 'pharmacist']);
+
+test('a guest opening Stock Movements is sent to sign in', function () {
+    $this->get(route('stock-movements.index'))->assertRedirect(route('login'));
+});
+
+test('the cashier gets 403 on Stock Movements before any movement is read', function () {
+    [, $organization, $branch] = signedInAs('cashier');
+    StockMovement::factory()->create(['medicine_batch_id' => stockBatch(Medicine::factory()->create(['organization_id' => $organization->id]), $branch, 5, '2027-01-01')->id]);
+
+    $sql = statementsOf(fn () => $this->get(route('stock-movements.index'))->assertForbidden());
+
+    expect(collect($sql)->filter(fn (string $query): bool => str_contains($query, 'stock_movements')))->toBeEmpty();
+});
+
+test('the policies decide the stock abilities per role', function (string $role, bool $stock, bool $receiving, bool $ledger) {
+    [$user] = signedInAs($role);
+
+    expect($user->can('viewAny', MedicineBatch::class))->toBe($stock)
+        ->and($user->can('viewReceivingDetails', MedicineBatch::class))->toBe($receiving)
+        ->and($user->can('viewAny', StockMovement::class))->toBe($ledger);
+})->with([
+    'administrator' => ['admin', true, true, true],
+    'pharmacist' => ['pharmacist', true, true, true],
+    'cashier' => ['cashier', true, false, false],
+]);
 
 test('an inactive user is signed out instead of seeing stock', function () {
     [$organization, $branch] = organizationWithMainBranch();
