@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Enums\MovementType;
 use App\Exceptions\StockAdjustmentRuleViolation;
+use App\Http\Requests\StoreOpeningStockRequest;
 use App\Http\Requests\StoreStockAdjustmentRequest;
 use App\Models\Branch;
 use App\Models\Medicine;
@@ -18,7 +19,7 @@ use Illuminate\Http\Request;
 use Throwable;
 
 /**
- * The Stock Details modals (L11B): Adjust / Write Off. Administrator only (role middleware, then the policy in the Form
+ * The Stock Details modals (L11B): Adjust / Write Off and Record Opening Stock. Administrator only (role middleware, then the policy in the Form
  * Request). The controller claims the one-time token, calls StockAdjustmentService and answers; every rule is in
  * StockAdjustmentFieldRules and the service.
  */
@@ -37,6 +38,12 @@ class StockAdjustmentController extends Controller
                 default => 'Damaged stock written off: batch '.$batch.', '.$units.' ('.$movement->reference_number.').',
             };
         });
+    }
+
+    public function storeOpeningStock(StoreOpeningStockRequest $request, Medicine $medicine, StockAdjustmentService $service): RedirectResponse
+    {
+        return $this->save($request, $medicine, fn () => $service->recordOpeningStock($request->user(), $this->branch($request), $medicine, $request->input()),
+            fn (StockMovement $movement): string => 'Opening stock recorded: batch '.$movement->batch->batch_number.', '.StockAdjustmentFieldRules::units($movement->quantity).' ('.$movement->reference_number.').');
     }
 
     /**

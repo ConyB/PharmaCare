@@ -120,7 +120,9 @@ class StockController extends Controller
                 ->orderBy('expiry_date')
                 ->orderBy('id')
                 ->get(['id', 'batch_number', 'expiry_date', 'quantity_received', 'quantity_remaining']) : collect(),
+            // One one-time token per modal, new on every page load.
             'token' => $canAdjust ? StockAdjustmentToken::issue() : null,
+            'openingToken' => $canAdjust ? StockAdjustmentToken::issue() : null,
         ]);
     }
 }

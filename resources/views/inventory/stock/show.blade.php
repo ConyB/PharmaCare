@@ -17,8 +17,8 @@
      batches in the active branch (frozen order: expiry, then id), with supplier and purchase loaded. $branch, $stock.
      The Cashier gets no Quantity Received, Received Date or Purchase Cost column (MedicineBatchPolicy::viewReceivingDetails):
      the values are not in the HTML.
-     $canAdjust (MedicineBatchPolicy::adjust, the Administrator only, L11B): the Adjust / Write Off button and modal, a deliberate
-     addition to the frozen page, with $adjustable (every batch of the medicine in the branch) and the one-time $token. Nobody
+     $canAdjust (MedicineBatchPolicy::adjust, the Administrator only, L11B): the Adjust / Write Off and Record Opening Stock
+     buttons and modals, deliberate additions to the frozen page, with $adjustable (every batch of the medicine in the branch) and the one-time $token. Nobody
      else gets the buttons, the modals or the warning. --}}
 @section('content')
   @php
@@ -31,6 +31,8 @@
       <a class="btn btn-secondary" href="{{ route('stock.index') }}"><i data-lucide="arrow-left" aria-hidden="true"></i>Back to Current Stock</a>
       @if ($canAdjust)
         <x-modal-button target="stock-adjust" class="btn btn-outline-primary" :disabled="$adjustable->isEmpty()" :title="$adjustable->isEmpty() ? 'There is no batch of this medicine in this branch to adjust.' : null"><i data-lucide="sliders-horizontal" aria-hidden="true"></i>Adjust / Write Off</x-modal-button>
+        @php($inactive = $medicine->status === \App\Enums\RecordStatus::Inactive)
+        <x-modal-button target="stock-opening" class="btn btn-primary" :disabled="$inactive" :title="$inactive ? 'An inactive medicine cannot receive opening stock.' : null"><i data-lucide="package-plus" aria-hidden="true"></i>Record Opening Stock</x-modal-button>
       @endif
     </x-page-header>
 
@@ -107,6 +109,7 @@
 
   @if ($canAdjust)
     @include('inventory.stock._adjust-modal', ['medicine' => $medicine, 'branch' => $branch, 'stock' => $stock, 'adjustable' => $adjustable, 'token' => $token, 'page' => $batches->currentPage()])
+    @include('inventory.stock._opening-stock-modal', ['medicine' => $medicine, 'branch' => $branch, 'stock' => $stock, 'token' => $openingToken, 'page' => $batches->currentPage()])
   @endif
 
   @push('modals')

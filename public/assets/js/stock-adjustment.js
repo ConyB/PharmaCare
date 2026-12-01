@@ -107,4 +107,49 @@
       };
     });
   }
+
+  // Record Opening Stock. The confirm step lists every value that can never be changed later (plan D19): a wrong expiry
+  // would also make the lot rule refuse every later delivery of that lot.
+  const opening = document.getElementById('stock-opening');
+  if (opening) {
+    const form = opening.querySelector('form');
+    const { batch_number: number, quantity, manufacture_date: made, expiry_date: expiry, unit_cost: cost } = form.elements;
+    const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    // "2027-09-01" -> "01 Sep 2027", read as text (no time zone can shift the day).
+    const day = value => {
+      const parts = /^([0-9]{4})-([0-9]{2})-([0-9]{2})$/.exec(value);
+      return parts && months[Number(parts[2]) - 1] ? `${parts[3]} ${months[Number(parts[2]) - 1]} ${parts[1]}` : null;
+    };
+    // As App\Support\Money::ugx: "UGX 2,500", "UGX 2,500.50".
+    const ugx = value => {
+      const [whole, cents = ''] = value.split('.');
+      const padded = cents.padEnd(2, '0');
+      return `UGX ${(whole.replace(/^0+(?=[0-9])/, '')).replace(/\B(?=(\d{3})+(?!\d))/g, ',')}${padded === '00' ? '' : `.${padded}`}`;
+    };
+
+    withConfirmStep(opening, () => {
+      const batchNumber = number.value.trim();
+      const amount = quantity.value.trim();
+      const price = cost.value.trim();
+      const expires = day(expiry.value);
+      const madeOn = made.value ? day(made.value) : 'none';
+      if (!batchNumber || !wholeNumber(amount) || !expires || !madeOn || !/^[0-9]{1,13}(\.[0-9]{1,2})?$/.test(price) || !/[1-9]/.test(price)) return null;
+
+      return {
+        title: 'Record Opening Stock?',
+        lines: true,
+        message: [
+          `${form.querySelector('[data-opening-context]').dataset.medicine} · ${form.querySelector('[data-opening-context]').dataset.branch}`,
+          `Batch Number: ${batchNumber}`,
+          `Quantity: ${Number(amount)}`,
+          `Expiry Date: ${expires}`,
+          `Manufacture Date: ${madeOn}`,
+          `Unit Cost: ${ugx(price)}`,
+          '',
+          'Check these carefully: the batch number, dates and cost cannot be changed later. Only the quantity can be corrected with an adjustment.'
+        ].join('\n'),
+        confirmLabel: 'Record Opening Stock'
+      };
+    });
+  }
 })();

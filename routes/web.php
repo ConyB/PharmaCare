@@ -91,11 +91,12 @@ Route::middleware(['auth', 'active', 'no-store'])->group(function () {
         Route::get('/stock/{medicine}', 'show')->whereNumber('medicine')->name('stock.show');
     });
 
-    // Adjust / Write Off from Stock Details (L11B, plans D18 and D19): the Administrator only. The role middleware answers
+    // Adjust / Write Off and Record Opening Stock from Stock Details (L11B, plans D18 and D19): the Administrator only. The role middleware answers
     // 403 before the {medicine} lookup; the policy checks again. The branch is always the ACTIVE branch, the batch is
     // checked by StockAdjustmentService on its locked row. There is no edit, reversal or delete of a movement.
     Route::middleware('role:ADMIN')->controller(StockAdjustmentController::class)->group(function () {
         Route::post('/stock/{medicine}/adjustments', 'store')->whereNumber('medicine')->name('stock.adjustments.store');
+        Route::post('/stock/{medicine}/opening-stock', 'storeOpeningStock')->whereNumber('medicine')->name('stock.opening-stock.store');
     });
 
     // Stock Movements (L11A): the read-only ledger of the ACTIVE branch for the Administrator and the Pharmacist. The

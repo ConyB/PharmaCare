@@ -327,6 +327,29 @@ function stockAdjustPayload(MedicineBatch $batch, string $type, int|string $quan
 }
 
 /**
+ * A valid Record Opening Stock modal body (L11B), opened in this branch: 50 units at UGX 2,500.50, expiring a year from now.
+ *
+ * @param  array<string, mixed>  $overrides
+ * @return array<string, mixed>
+ */
+function openingStockPayload(Branch $branch, array $overrides = []): array
+{
+    return [
+        '_modal' => 'stock-opening',
+        'form_token' => Str::random(40),
+        'form_branch_id' => (string) $branch->id,
+        'page' => '1',
+        'batch_number' => 'OPEN-1',
+        'quantity' => '50',
+        'manufacture_date' => '',
+        'expiry_date' => now()->addYear()->toDateString(),
+        'unit_cost' => '2500.50',
+        'notes' => '',
+        ...$overrides,
+    ];
+}
+
+/**
  * The SQL a callback runs, in order (transaction control statements are not queries and are not listed).
  *
  * @return list<string>
