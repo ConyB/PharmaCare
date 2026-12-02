@@ -325,7 +325,7 @@ Decided in plan D20 (decision 1); built after L12 merges, as its own small phase
 - **L16 (dashboard):** sales figures count Completed sales only.
 - **L17 (reports):** revenue and cost of goods sold count Completed sales only; the Sales Report's Cancelled filter shows cancelled sales with their original totals; the movements report shows both `SALE` and `SALE_CANCELLED`; cancellation reasons are read from `sales.cancellation_reason` (never from notes).
 - **L20 (audit):** per batch, received or Opening Stock + Adjustment In + Sale Cancelled − Adjustment Out − Expired − Damaged − Sale = `quantity_remaining`. A Cancelled sale has a voided receipt and exactly one `SALE_CANCELLED` movement per allocation, with the same quantities; a Completed sale has none and a receipt that is not void (`scripts/concurrency-check.php` checks both).
-- [ ] L12B complete
+- [x] L12B complete
 
 ### L13 — Receipts
 Receipt creation inside checkout, print layout kept separate from the app shell, receipts keep their original branch. Receipt numbers unique per organization.
