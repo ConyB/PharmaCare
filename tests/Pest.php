@@ -362,8 +362,10 @@ function salePayload(Branch $branch, array $lines, array $overrides = []): array
 {
     $total = 0;
     foreach ($lines as [$medicine, $quantity]) {
-        // selling_price is always "digits.two digits", so removing the point gives exact cents (no float).
-        $total += (int) str_replace('.', '', $medicine->fresh()->selling_price) * (int) $quantity;
+        // selling_price is always "digits.two digits", so removing the point gives exact cents (no float). A deliberately
+        // malformed quantity (a validation test) adds nothing.
+        $whole = preg_match('/^[0-9]{1,5}$/', (string) $quantity) === 1 ? (int) $quantity : 0;
+        $total += (int) str_replace('.', '', $medicine->fresh()->selling_price) * $whole;
     }
 
     return [
