@@ -101,9 +101,9 @@ test.describe('Customers (Administrator)', () => {
     await expect(row.locator('a[href^="tel:"]')).toHaveAttribute('href', 'tel:+256700123456');
     await expect(row.locator('a[href^="mailto:"]')).toHaveText('jane@mail.test');
     await expect(row.locator('.badge-status')).toHaveText('Active');
-    // Sales and prescriptions do not exist yet: dashes, never 0 or UGX.
-    await expect(row.locator('td').nth(3)).toHaveText('—');
-    await expect(row.locator('td').nth(4)).toHaveText('—');
+    // A new customer has no sales: the frozen zero figures since L12 (pos.spec / sales.spec cover a customer with sales).
+    await expect(row.locator('td').nth(3)).toHaveText('0UGX 0');
+    await expect(row.locator('td').nth(4)).toHaveText('No completed sales');
   });
 
   test('a double click on Add Customer saves exactly one customer', async ({ page }) => {
@@ -171,7 +171,7 @@ test.describe('Customers (Administrator)', () => {
     expect(grid.y + grid.height - (notes.y + notes.height)).toBeLessThan(2);
   });
 
-  test('Details shows the saved data, working links, dashes for sales and the prescription section', async ({ page }) => {
+  test('Details shows the saved data, working links, the zero sales figures and the prescription section', async ({ page }) => {
     const name = uniqueName('Details');
     await addCustomer(page, { name, phone: '+256 700-123 456', email: 'Ops+tag@Acme.test?x=1', address: 'Plot 1', notes: 'Shown in details' });
     await expect(page).toHaveURL(/\/customers\/\d+$/);
@@ -179,7 +179,7 @@ test.describe('Customers (Administrator)', () => {
     await expect(page.locator('.page-header p')).toHaveText('Customer record and permitted sales context.');
     await expect(page.locator('.page-header-actions .btn')).toHaveText(['Back to Customers', 'Edit Customer']);
     await expect(page.locator('.customer-stat')).toHaveCount(3);
-    await expect(page.locator('.customer-stat strong')).toHaveText(['—', '—', '—']);
+    await expect(page.locator('.customer-stat strong')).toHaveText(['0', 'UGX 0', '—']);   // since L12: no sales yet
     await expect(page.locator('.customer-detail-list a[href^="tel:"]')).toHaveAttribute('href', 'tel:+256700123456');
     await expect(page.locator('.customer-detail-list a[href^="mailto:"]')).toHaveAttribute('href', 'mailto:Ops%2Btag@Acme.test%3Fx%3D1');
     await expect(page.locator('.customer-detail-list').first()).toContainText('Shown in details');
