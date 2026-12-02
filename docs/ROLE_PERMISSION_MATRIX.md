@@ -933,7 +933,7 @@ Allowed:
 
 Cashier is one of the primary POS roles.
 
-**Built in L12 (plan D20):** `/pos` for all three roles in the active branch (`SalePolicy::create`); the checkout re-checks on locked rows that the user is still active, in the same role and (Pharmacist, Cashier) still assigned to the branch. "Create permitted customer record" is the Customers page (L7); the POS itself only selects an Active customer or Walk-in. "Link prescription" comes with L14 dispensing. The receipt row is created at checkout; viewing and printing it is L13. No role can cancel a sale until L12B (Administrator only, section 21).
+**Built in L12 (plan D20):** `/pos` for all three roles in the active branch (`SalePolicy::create`); the checkout re-checks on locked rows that the user is still active, in the same role and (Pharmacist, Cashier) still assigned to the branch. "Create permitted customer record" is the Customers page (L7); the POS itself only selects an Active customer or Walk-in. "Link prescription" comes with L14 dispensing. The receipt row is created at checkout; viewing and printing it is L13. Since L12B only the Administrator cancels a sale (section 21).
 
 ---
 
@@ -1031,6 +1031,8 @@ Default:
 - Cannot independently cancel finalized sales.
 
 Reversal logic should not be casually simulated as normal Edit functionality. Refunds are deferred beyond the MVP.
+
+**Built in L12B (plan D21), as decided:** the Administrator cancels a Completed sale of the active branch made the same day (Africa/Kampala), from Sale Details (Cancel Sale and a confirmation modal with a reason from a fixed list and a note, required for Other). The whole sale only: no partial cancellation, no edit of its lines, no refund. The Pharmacist and the Cashier have no button and get 403 (the role middleware answers before the sale is looked up; `SalePolicy::cancel` and the service check again). Every role that may open the sale sees the Cancellation Information (who, when, why).
 
 ---
 

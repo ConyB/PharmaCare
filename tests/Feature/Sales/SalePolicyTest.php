@@ -51,3 +51,16 @@ test('only the Administrator\'s customer view looks across the organization\'s b
     'pharmacist: the active branch' => ['pharmacist', 1],
     'cashier: own sales of the active branch' => ['cashier', 1],
 ]);
+
+test('only the Administrator may cancel, and only a sale of their own organization (L12B)', function (string $role, bool $allowed) {
+    [$user, $organization, $branch] = signedInAs($role);
+    $own = Sale::factory()->create(['organization_id' => $organization->id, 'branch_id' => $branch->id, 'user_id' => $user->id]);
+    $foreign = Sale::factory()->create();
+
+    expect($user->can('cancel', $own))->toBe($allowed)
+        ->and($user->can('cancel', $foreign))->toBeFalse();
+})->with([
+    'admin' => ['admin', true],
+    'pharmacist' => ['pharmacist', false],
+    'cashier' => ['cashier', false],
+]);

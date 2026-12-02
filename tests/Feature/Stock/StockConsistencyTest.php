@@ -3,6 +3,7 @@
 use App\Models\Branch;
 use App\Models\Medicine;
 use App\Models\MedicineBatch;
+use App\Models\Sale;
 use App\Models\SystemSetting;
 use Illuminate\Support\Carbon;
 
@@ -123,4 +124,30 @@ test('the last warning day counts as Expiring Soon in the risk column, both Expi
         ->and($this->get(route('medicines.index'))->getContent())->toContain('<span class="stat-label">Expiring Batches</span><strong class="stat-value">1</strong><span class="stat-note">Within 45 days</span>')
         ->and($this->get(route('stock.show', $lastDay))->getContent())->toContain('<span class="badge-status warning">Expiring Soon</span>')
         ->and($this->get(route('stock.show', $nextDay))->getContent())->toContain('<td><span class="badge-status success">Safe</span></td>');
+});
+
+test('after a checkout and its cancellation every page shows the figure from before the sale, and the ledger both sets of rows (L12B)', function () {
+    [, $organization, $branch] = signedInAs('admin');
+    $medicine = Medicine::factory()->create(['organization_id' => $organization->id, 'name' => 'Returned Med', 'reorder_level' => 5, 'selling_price' => '1000.00']);
+    stockBatch($medicine, $branch, 6, '2026-07-01', ['batch_number' => 'NEAR-1', 'quantity_received' => 6]);
+    stockBatch($medicine, $branch, 30, '2026-09-01', ['batch_number' => 'FAR-1', 'quantity_received' => 30]);
+    stockBatch($medicine, $branch, 9, '2026-06-14', ['batch_number' => 'OLD-1']);   // expired: never sold, never returned to
+
+    $this->post(route('pos.checkout'), salePayload($branch, [[$medicine, 10]]))->assertSessionHas('toast.type', 'success');
+    $sale = Sale::query()->sole();
+    expect($this->get(route('stock.show', $medicine))->getContent())->toContain('<span>Saleable Stock</span><strong>26</strong>');
+
+    $this->patch(route('sales.cancel', $sale), ['_modal' => 'sale-cancel', 'reason' => 'Duplicate sale', 'note' => '', 'form_complete' => '1'])->assertSessionHas('toast.type', 'success');
+
+    // 36 saleable and 45 physical again, exactly as before the sale.
+    expect($this->get(route('stock.index'))->getContent())->toMatch('/Returned Med.*?<td class="numeric">36<\/td>/s')
+        ->and($this->get(route('stock.show', $medicine))->getContent())->toContain('<span>Saleable Stock</span><strong>36</strong>')
+        ->toContain('<span>Physical Remaining Quantity</span><strong>45</strong>')
+        ->and($this->get(route('medicines.index'))->getContent())->toMatch('/Returned Med.*?<td class="numeric">36<\/td>/s')
+        ->and($this->get(route('medicines.show', $medicine))->getContent())->toContain('<span>Current Saleable Stock</span><strong>36</strong>');
+
+    $ledger = $this->get(route('stock-movements.index', ['search' => $sale->sale_reference]))->getContent();
+    expect(substr_count($ledger, '<td><span class="badge-status info">Sale</span></td>'))->toBe(2)
+        ->and(substr_count($ledger, '<td><span class="badge-status neutral">Sale Cancelled</span></td>'))->toBe(2)
+        ->and($ledger)->toContain('NEAR-1')->toContain('FAR-1')->not->toContain('OLD-1</td>');
 });

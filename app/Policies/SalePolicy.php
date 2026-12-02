@@ -18,7 +18,7 @@ use Illuminate\Database\Eloquent\Builder;
  * view() decides it for one sale and limitToVisible() for a query (Sales History, the customer figures and table); a
  * test checks that the two agree. The BRANCH is not decided here: Sales History and Sale Details work in the ACTIVE
  * branch (SaleBranchGuard), and only the Administrator's customer page looks across the organization (ROADMAP.md L7).
- * There is no edit and no delete of a sale; cancellation is L12B.
+ * There is no edit and no delete of a sale; cancel() decides who may cancel one (L12B).
  */
 class SalePolicy
 {
@@ -40,6 +40,16 @@ class SalePolicy
     public function create(User $user): bool
     {
         return $this->viewAny($user);
+    }
+
+    /**
+     * Cancel a sale (ROLE_PERMISSION_MATRIX.md section 21, plan D21): the Administrator only, a sale of their own
+     * organization. The branch is checked by SaleBranchGuard; the status, the same-day rule and every stock rule by
+     * SaleCancellationService on the locked rows.
+     */
+    public function cancel(User $user, Sale $sale): bool
+    {
+        return $user->hasRole(RoleCode::Admin) && $user->organization_id === $sale->organization_id;
     }
 
     /** Sales made by other users, and the Processed By column (always the Cashier for the Cashier, so not rendered). */

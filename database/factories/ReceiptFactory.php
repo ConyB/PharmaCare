@@ -7,7 +7,8 @@ use App\Models\Sale;
 use Illuminate\Database\Eloquent\Factories\Factory;
 
 /**
- * Test receipts only. The organization, branch, issuer and time are the sale's, as the checkout writes them.
+ * Test receipts only. The organization, branch, issuer and time are the sale's, as the checkout writes them. The receipt
+ * of a Cancelled sale is voided at the sale's cancellation time, as SaleCancellationService does (L12B).
  *
  * @extends Factory<Receipt>
  */
@@ -27,6 +28,7 @@ class ReceiptFactory extends Factory
             'receipt_number' => 'RCP-'.now()->format('Y').'-'.str_pad((string) fake()->unique()->numberBetween(1, 999999), 6, '0', STR_PAD_LEFT),
             'issued_by' => fn (array $attributes) => $sale($attributes)->user_id,
             'issued_at' => fn (array $attributes) => $sale($attributes)->sale_date,
+            'voided_at' => fn (array $attributes) => $sale($attributes)->cancelled_at,
         ];
     }
 }

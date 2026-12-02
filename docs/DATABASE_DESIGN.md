@@ -791,13 +791,14 @@ Approved operational types include:
 ```text
 PURCHASE_RECEIPT
 SALE
+SALE_CANCELLED
 ADJUSTMENT_IN
 ADJUSTMENT_OUT
 EXPIRED
 DAMAGED
 ```
 
-Only approved workflows may create these movements.
+Only approved workflows may create these movements. `SALE_CANCELLED` was added by L12B (plan D21).
 
 `RETURN_IN` and `RETURN_OUT` are deferred together with sales and purchase returns and are not part of the MVP.
 
@@ -817,6 +818,7 @@ Only approved workflows may create these movements.
   - **The `"<Reason>: "` prefix of `ADJUSTMENT_IN` / `ADJUSTMENT_OUT` notes (and the `"Opening Stock"` prefix) is written ONLY by `App\Support\StockAdjustmentFieldRules::notesFor()` / `openingStockNotes()` and is a contract the L17 reports rely on to read the reason back (there is no reason column). Never change it without updating L17.**
 - **Outdated since L11B:** the L11A statement that nothing takes a locking read on `stock_movements` (ROADMAP.md L11A, plan D18 item 11, and the L11A ledger-index migration comment, which is left as written). The ADJ guard reads the new number FOR SHARE through `(organization_id, reference_number)`. It cannot block anyone: every writer of `stock_movements` (receiving, adjustments, later sales) locks the organization row before inserting, and an adjustment holds that row FOR UPDATE.
 - Built in L12 (plan D20, `App\Services\SaleCheckoutService`): `MovementType::Sale` (`SALE`, direction OUT, label "Sale", the frozen `info` badge). A checkout writes ONE movement per batch it took (a line taken from two batches writes two): the batch, its medicine, the sale's branch and organization, the selling user, the allocated quantity, `reference_type` = `Sale`, `reference_id` = the sale's id, `reference_number` = its `SAL-` number (shared by the sale's movements, so not unique; the sale's own unique index keeps the number unique), the note "Stock issued through FEFO POS sale." and `occurred_at` = the sale time. Reconciliation per batch (L20): received or Opening Stock + Adjustment In - Adjustment Out - Expired - Damaged - Sale = `quantity_remaining`.
+- Built in L12B (plan D21, `App\Services\SaleCancellationService`): `MovementType::SaleCancelled` (`SALE_CANCELLED`, direction IN, label "Sale Cancelled", the frozen `neutral` badge; not a return: `RETURN_IN` stays deferred). A sale cancellation writes ONE movement per `sale_item_batches` row of the sale: the batch, its medicine, the sale's branch and organization, the cancelling Administrator as `user_id`, the allocated quantity, `reference_type` = `Sale`, `reference_id` = the sale's id, `reference_number` = the SAME `SAL-` number (no new number sequence, no new reference type), the note "Stock returned by sale cancellation." and `occurred_at` = the cancellation time; each batch's `quantity_remaining` goes up by exactly its allocation in the same transaction, never above `quantity_received` (otherwise the whole cancellation is refused). Searching the SAL- number in the ledger shows the sale and its reversal together. **Reconciliation per batch (L20), since L12B:** received or Opening Stock + Adjustment In + Sale Cancelled - Adjustment Out - Expired - Damaged - Sale = `quantity_remaining`. A Cancelled sale has exactly one `SALE_CANCELLED` movement per allocation, with the same quantities, and a voided receipt; a Completed sale has none.
 
 ---
 
@@ -932,6 +934,10 @@ Stores sale transaction headers.
 | amount_paid | DECIMAL(15,2) | No | | Amount received |
 | change_amount | DECIMAL(15,2) | No | | Change |
 | status | VARCHAR(30) | No | INDEX | Completed / Cancelled |
+| cancelled_by | BIGINT UNSIGNED | Yes | FK | The Administrator who cancelled (L12B) |
+| cancelled_at | TIMESTAMP | Yes | | Cancellation time (L12B) |
+| cancellation_reason | VARCHAR(40) | Yes | | Fixed reason (L12B) |
+| cancellation_note | TEXT | Yes | | Note, required for Other (L12B) |
 | notes | TEXT | Yes | | Notes |
 | created_at | TIMESTAMP | Yes | | Laravel timestamp |
 | updated_at | TIMESTAMP | Yes | | Laravel timestamp |
@@ -947,6 +953,14 @@ Stores sale transaction headers.
 - Completed sales are not ordinary editable CRUD records.
 - Discounts and refunds are not part of the MVP. The sales table intentionally has no discount column and no `Refunded` status.
 - Built in L12 (plan D20): every column above **except `prescription_id`**, which L14 adds together with its foreign key to `prescriptions` (that table does not exist yet; a column without its key would invite bad data). Restrictive foreign keys to organizations, branches, customers (nullable, walk-in = NULL) and users. Written only by `SaleCheckoutService`: organization, branch (the active one), user, reference, date, subtotal = total (from the locked prices, exact integer cents), payment method (Cash or Mobile Money), amount paid (Cash: as typed, at least the total and at most UGX 1,000,000 above it; Mobile Money: the total), change and status (`Completed`; `Cancelled` is written by L12B) all come from the server; `notes` stays NULL (the frozen POS has no notes field). The model refuses Eloquent updates and deletes, and no code updates or deletes a sale (a test scans `app/`); L12B cancellation is the one approved change, decided before it is built.
+- Built in L12B (plan D21): the cancellation columns above, by a new migration. `cancelled_by` is a restrictive foreign key to `users`; `cancelled_at` is a timestamp like `sale_date`; `cancellation_reason` is one of `Wrong item or quantity`, `Duplicate sale`, `Payment not received`, `Other` (`App\Enums\SaleCancellationReason`); `cancellation_note` is optional except for Other (at most 1000 characters). All four are NULL while the sale is Completed; `cancelled_by`, `cancelled_at` and the reason are set when it is Cancelled; `notes` is not used for cancellation. The CHECK constraint `sales_cancellation_check` makes the database refuse anything else:
+  ```sql
+  CHECK ((status = 'Completed' AND cancelled_by IS NULL AND cancelled_at IS NULL
+          AND cancellation_reason IS NULL AND cancellation_note IS NULL)
+      OR (status = 'Cancelled' AND cancelled_by IS NOT NULL AND cancelled_at IS NOT NULL
+          AND cancellation_reason IN ('Wrong item or quantity', 'Duplicate sale', 'Payment not received', 'Other')))
+  ```
+  **The one approved update path:** `Sale::markCancelled()`, called only by `App\Services\SaleCancellationService` (a test scans `app/`). The model's updating guard lets through exactly Completed to Cancelled with who, when and why set and no other column changed; every other update and every delete is still refused. Only a Completed sale of the active branch made the same day (Africa/Kampala) can be cancelled, by the Administrator; never a partial cancellation, an edit of its lines or a refund.
 
 ---
 
@@ -1042,6 +1056,7 @@ Stores receipt identity and historical receipt metadata.
 | receipt_number | VARCHAR(80) | No | UNIQUE with organization_id | Receipt reference |
 | issued_by | BIGINT UNSIGNED | No | FK | Issuing user |
 | issued_at | TIMESTAMP | No | INDEX | Receipt time |
+| voided_at | TIMESTAMP | Yes | | Set when its sale is cancelled (L12B) |
 | created_at | TIMESTAMP | Yes | | Laravel timestamp |
 | updated_at | TIMESTAMP | Yes | | Laravel timestamp |
 
@@ -1051,7 +1066,8 @@ Stores receipt identity and historical receipt metadata.
 - Historical receipt branch must not change when users switch branches.
 - Receipt content should normally be derived from the linked sale and sale items.
 - Receipt records must remain available historically.
-- Built in L12 (plan D20 decision 2): one receipt row inside every checkout transaction, with the sale's organization and branch, `issued_by` = the selling user and `issued_at` = the sale time, numbered `RCP-<year>-<6 digits>`. Unique `(organization_id, receipt_number)` and unique `sale_id`. The Receipts list, the receipt page and its print layout are L13, which also adds the `(organization_id, branch_id, issued_at)` index with its list query. There is no column to mark a receipt void; L12B must decide that (a schema change needs approval). Never updated or deleted.
+- Built in L12 (plan D20 decision 2): one receipt row inside every checkout transaction, with the sale's organization and branch, `issued_by` = the selling user and `issued_at` = the sale time, numbered `RCP-<year>-<6 digits>`. Unique `(organization_id, receipt_number)` and unique `sale_id`. The Receipts list, the receipt page and its print layout are L13, which also adds the `(organization_id, branch_id, issued_at)` index with its list query. ~~There is no column to mark a receipt void; L12B must decide that (a schema change needs approval).~~ Never updated or deleted, except as below.
+- Built in L12B (plan D21): `voided_at`, by a new migration, set to the cancellation time in the cancellation's transaction by `Receipt::markVoided()` (the one approved update path, called only by `SaleCancellationService`; voided once, nothing else changes). Who cancelled and why is stored once, on the sale. A voided receipt is never deleted and its number is never reused. A CHECK cannot look at `sales`, so "voided exactly when the sale is Cancelled" is kept by the service and checked by `scripts/concurrency-check.php` (L20). L13 shows a voided receipt marked VOID and never prints it as valid.
 
 ---
 
@@ -1161,6 +1177,8 @@ Cancelled
 Completed
 Cancelled
 ```
+
+`Cancelled` is written only by the L12B sale cancellation (plan D21), with `cancelled_by`, `cancelled_at` and `cancellation_reason` (section 24); a Cancelled sale never becomes Completed again.
 
 Refunds are deferred beyond the MVP.
 

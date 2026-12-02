@@ -980,6 +980,8 @@ Completed sales shall not be edited as ordinary CRUD records.
 
 Cancellation logic shall use controlled workflows where later implemented. Refunds and discounts are deferred beyond the MVP.
 
+Built in L12B (plan D21): the Administrator cancels a whole Completed sale of the active branch made the same day, with a reason; the stock goes back to exactly the batches the sale took, the receipt is voided, and nothing of the sale is edited or deleted.
+
 ---
 
 # 17. Receipt Requirements

@@ -149,7 +149,9 @@ test('the frozen integrity warnings appear for a sale whose saved rows do not ag
 
 test('a cancelled sale shows that no receipt is available', function () {
     [$admin, $organization, $branch] = signedInAs('admin');
-    $sale = Sale::factory()->cancelled()->withReceipt()->create(['organization_id' => $organization->id, 'branch_id' => $branch->id]);
+    // Since L12B a cancelled sale with a receipt row says the receipt was voided (SaleCancellationDisplayTest); the frozen
+    // text stays for a cancelled sale that truly has no receipt row.
+    $sale = Sale::factory()->cancelled()->create(['organization_id' => $organization->id, 'branch_id' => $branch->id]);
 
     $this->get(route('sales.show', $sale))
         ->assertSee('<span class="badge-status danger">Cancelled</span>', false)

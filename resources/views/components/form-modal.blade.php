@@ -11,8 +11,10 @@
          opened by <x-modal-button target="category-edit" :record="$category->id" :action="route('categories.update', $category)" :values="['name' => $category->name]">
   Each modal needs a unique `form` name on the page. The record id is only used to pick the route when an edit
   is reopened; the update route itself still scopes and authorizes the record.
+  Optional: cancel="Keep Sale" (the dismiss button's text, default "Cancel") and submit-class="btn-danger" (default
+  "btn-primary") for a destructive confirmation such as Cancel Sale (L12B).
 --}}
-@props(['form', 'title', 'action' => '', 'method' => 'POST', 'updateRoute' => null, 'submit' => 'Save', 'size' => null])
+@props(['form', 'title', 'action' => '', 'method' => 'POST', 'updateRoute' => null, 'submit' => 'Save', 'size' => null, 'cancel' => 'Cancel', 'submitClass' => 'btn-primary'])
 @php
     $failed = old('_modal') === $form;
     $failedRecord = $failed && $updateRoute ? (int) old('_record') : null;
@@ -33,8 +35,8 @@
           </div>
           <div class="modal-body">{{ $slot }}</div>
           <div class="modal-footer">
-            <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
-            <button type="submit" class="btn btn-primary">{{ $submit }}</button>
+            <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">{{ $cancel }}</button>
+            <button type="submit" class="btn {{ $submitClass }}">{{ $submit }}</button>
           </div>
         </form>
       </div>
