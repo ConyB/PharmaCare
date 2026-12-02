@@ -1187,6 +1187,8 @@ Cashier: Own / Relevant Sales
 
 Administrator may receive controlled cancellation actions if later approved. Refunds are deferred beyond the MVP.
 
+**Built in L12 (plan D20) from the frozen screen, with these recorded differences:** the frozen Sales History searches the sale reference, the customer name and the Processed By name (not the receipt number); its filters are Payment Method, Status and Date (All Dates, Today, Last 7 Days, Last 30 Days, Custom Range with From and To), with no Cashier filter; the row action is View (Sale); View Receipt and Print Receipt come with L13. The column "Cashier" is "Processed By", not shown to the Cashier. Visibility: the active branch for every role, the Cashier's own sales only. Sale cancellation is L12B (Administrator only).
+
 ---
 
 # 27. Sale Details

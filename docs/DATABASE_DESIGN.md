@@ -816,6 +816,7 @@ Only approved workflows may create these movements.
   - `EXPIRED`: the note, or `"Expired stock written off."` when none was typed; `DAMAGED`: the note (required)
   - **The `"<Reason>: "` prefix of `ADJUSTMENT_IN` / `ADJUSTMENT_OUT` notes (and the `"Opening Stock"` prefix) is written ONLY by `App\Support\StockAdjustmentFieldRules::notesFor()` / `openingStockNotes()` and is a contract the L17 reports rely on to read the reason back (there is no reason column). Never change it without updating L17.**
 - **Outdated since L11B:** the L11A statement that nothing takes a locking read on `stock_movements` (ROADMAP.md L11A, plan D18 item 11, and the L11A ledger-index migration comment, which is left as written). The ADJ guard reads the new number FOR SHARE through `(organization_id, reference_number)`. It cannot block anyone: every writer of `stock_movements` (receiving, adjustments, later sales) locks the organization row before inserting, and an adjustment holds that row FOR UPDATE.
+- Built in L12 (plan D20, `App\Services\SaleCheckoutService`): `MovementType::Sale` (`SALE`, direction OUT, label "Sale", the frozen `info` badge). A checkout writes ONE movement per batch it took (a line taken from two batches writes two): the batch, its medicine, the sale's branch and organization, the selling user, the allocated quantity, `reference_type` = `Sale`, `reference_id` = the sale's id, `reference_number` = its `SAL-` number (shared by the sale's movements, so not unique; the sale's own unique index keeps the number unique), the note "Stock issued through FEFO POS sale." and `occurred_at` = the sale time. Reconciliation per batch (L20): received or Opening Stock + Adjustment In - Adjustment Out - Expired - Damaged - Sale = `quantity_remaining`.
 
 ---
 
@@ -945,6 +946,7 @@ Stores sale transaction headers.
 - Historical sale values must not change when master data changes.
 - Completed sales are not ordinary editable CRUD records.
 - Discounts and refunds are not part of the MVP. The sales table intentionally has no discount column and no `Refunded` status.
+- Built in L12 (plan D20): every column above **except `prescription_id`**, which L14 adds together with its foreign key to `prescriptions` (that table does not exist yet; a column without its key would invite bad data). Restrictive foreign keys to organizations, branches, customers (nullable, walk-in = NULL) and users. Written only by `SaleCheckoutService`: organization, branch (the active one), user, reference, date, subtotal = total (from the locked prices, exact integer cents), payment method (Cash or Mobile Money), amount paid (Cash: as typed, at least the total and at most UGX 1,000,000 above it; Mobile Money: the total), change and status (`Completed`; `Cancelled` is written by L12B) all come from the server; `notes` stays NULL (the frozen POS has no notes field). The model refuses Eloquent updates and deletes, and no code updates or deletes a sale (a test scans `app/`); L12B cancellation is the one approved change, decided before it is built.
 
 ---
 
@@ -970,6 +972,8 @@ Stores individual medicine lines within a sale.
 A sale item does **not** store a single batch ID because one sale line may consume multiple batches under FEFO.
 
 Historical selling price is stored in `unit_price`.
+
+Built in L12 (plan D20): one row per medicine of the cart (the same medicine twice is refused), in the order the lines were added; `unit_price` is the medicine's `selling_price` read on the medicine row locked FOR UPDATE by the checkout, `line_total` = quantity x unit price in exact cents. A medicine priced 0 cannot be sold. Restrictive foreign keys; never updated or deleted.
 
 ---
 
@@ -1017,6 +1021,8 @@ The backend must:
 6. reduce batch balances;
 7. create stock movements.
 
+Built in L12 (plan D20, `App\Services\FefoAllocationService`): the eligible batches are read with ONE locking read per medicine (FOR UPDATE, forced through `medicine_batches_stock_index`): organization, branch (the active one), medicine, `quantity_remaining > 0` and `expiry_date >= today` (Africa/Kampala, read once per checkout and bound as a value), ordered by `expiry_date`, `received_date`, `id`, taken in that order until the line is covered. A line the locked batches cannot cover refuses the whole sale ("Only N saleable units of <Medicine> are currently available."). The allocations of an item add up to its quantity, every batch is in the sale's branch, and each batch's `quantity_remaining` goes down by exactly its allocation in the same transaction. Restrictive foreign keys; never updated or deleted (L12B cancellation returns stock to exactly these batches).
+
 ---
 
 # 27. Table: receipts
@@ -1045,6 +1051,7 @@ Stores receipt identity and historical receipt metadata.
 - Historical receipt branch must not change when users switch branches.
 - Receipt content should normally be derived from the linked sale and sale items.
 - Receipt records must remain available historically.
+- Built in L12 (plan D20 decision 2): one receipt row inside every checkout transaction, with the sale's organization and branch, `issued_by` = the selling user and `issued_at` = the sale time, numbered `RCP-<year>-<6 digits>`. Unique `(organization_id, receipt_number)` and unique `sale_id`. The Receipts list, the receipt page and its print layout are L13, which also adds the `(organization_id, branch_id, issued_at)` index with its list query. There is no column to mark a receipt void; L12B must decide that (a schema change needs approval). Never updated or deleted.
 
 ---
 
@@ -1386,6 +1393,8 @@ If any step fails:
 ROLLBACK
 ```
 
+Built in L12 (`App\Services\SaleCheckoutService`, plan D20; step 14 comes with L14). Lock order: the active branch row FOR SHARE (the first statement, must be Active), the acting user FOR SHARE (still active, same role; a Pharmacist or Cashier still assigned to the branch), the organization row FOR UPDATE, the customer row FOR SHARE (if any; must be Active), the medicine rows FOR UPDATE in id order (Active, priced above 0; the price snapshot is read here), then the FEFO locking reads of the batches per medicine in id order (section 26); only then the first plain reads (the highest SAL and RCP numbers), then the inserts and the batch updates. Checked on the locked rows: branch, user, customer, medicine status, the price the page showed (a changed price refuses the sale with the new total), the Cash amount and the saleable stock of every line. One transaction; any failure rolls back everything. A one-time form token stops a double submit.
+
 ## 36.3 Stock Adjustment
 
 Stock adjustments must use approved adjustment workflows and transactions.
@@ -1536,6 +1545,7 @@ Approved decisions:
 - Browser-submitted references must never be trusted.
 - Built in L9 for purchases (`ReferenceNumberService`): the next number is the highest saved number of that organization, type and year plus one, read under a lock that serializes the creators (the organization's branch rows, locked first by PurchaseService). The year is the year of creation (Africa/Kampala); the suffix is a fixed six digits and a sequence that reaches 999999 is refused, never widened. The unique index is the safety net. Later reference types (sales, receipts, prescriptions) add one `ReferenceType` case each and may serialize or retry on the unique violation (see ROADMAP.md, L9).
 - Built in L11B for adjustments (plan D19): `ReferenceType::Adjustment` (`ADJ-<year>-<6 digits>`), stored in `stock_movements.reference_number` of the action's ONE movement, `reference_type` = `Adjustment`, `reference_id` NULL (there is no adjustments table; nothing reads `reference_id` for it). One number per action, its own sequence per organization and year, never shared with `PUR-`. **How uniqueness is guaranteed without a unique index** (`reference_number` cannot be unique: receiving writes one `PUR-` number on several movements): every adjustment locks the organization row FOR UPDATE before it reads the highest `ADJ-` number, so two adjustments of one organization run one after the other and the second one's read sees the first one's commit; then a locking read of the new number (it reads the latest commit, not the snapshot) refuses the save if the number is already used. `scripts/concurrency-check.php` round M creates four adjustments at once and checks four distinct consecutive numbers.
+- Built in L12 for sales and receipts (plan D20 decision 4): `ReferenceType::Sale` (`SAL-<year>-<6 digits>`, `sales.sale_reference`) and `ReferenceType::Receipt` (`RCP-<year>-<6 digits>`, `receipts.receipt_number`), not the prototype's five-digit numbers. One SAL and one RCP number per checkout, each its own sequence per organization and year (independent of PUR and ADJ and of the branch). The checkout holds the organization row FOR UPDATE before it reads the highest numbers, so checkouts of one organization run one after the other and each reads the previous one's commit; the unique indexes `(organization_id, sale_reference)` and `(organization_id, receipt_number)` are the safety net (a collision refuses the sale; there is no retry of our own). `scripts/concurrency-check.php` round S runs four checkouts in two branches at once and checks distinct consecutive numbers. **Changed in L12 for every type:** `ReferenceNumberService` reads the highest number as `ORDER BY <reference> DESC LIMIT 1` (one backward step along the `(organization_id, reference)` index, index only) instead of `MAX()`, which with the `LIKE '<prefix>-<year>-%'` condition read every number of the organization's year (EXPLAIN on 3,000 sample sales: `ref` through another index, about 1,500 rows; now a backward index scan that stops at the first row). The result is the same (six-digit suffixes sort as numbers); it matters because a checkout runs this read while it holds the organization row.
 
 ---
 
@@ -1680,6 +1690,8 @@ sale_date
 payment_method
 status
 ```
+
+Built in L12 (plan D20): `sales_reference_unique (organization_id, sale_reference)` UNIQUE (the SAL sequence and the organization key), `sales_history_index (organization_id, branch_id, sale_date)` (Sales History of the Administrator and the Pharmacist, date presets), `sales_user_history_index (organization_id, branch_id, user_id, sale_date)` (the Cashier's own sales; Sales History forces it for the Cashier, because without the hint MySQL intersected the branch and user foreign-key indexes and sorted all the Cashier's sales: EXPLAIN on 3,000 sample sales after ANALYZE; with it, a backward index scan and no sort), `sales_customer_index (customer_id, status, sale_date)` (the Customers figures and table, and the customer key); `branch_id` and `user_id` keep MySQL's foreign-key indexes. `sale_items` and `sale_item_batches` have their foreign-key indexes only. `receipts`: `receipts_number_unique (organization_id, receipt_number)` and `receipts_sale_unique (sale_id)`; the `issued_at` index comes with the L13 list. `medicine_batches` gets no new index: the FEFO locking read forces `medicine_batches_stock_index` (EXPLAIN, plan D20: without the hint MySQL reads the `medicine_id` foreign-key index and would lock that medicine's batches in every branch; with it, a range on all four columns and a small filesort for the received-date / id tie-break).
 
 ## stock_movements
 

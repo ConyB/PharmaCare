@@ -687,6 +687,8 @@ The POS should not imply that unavailable or expired stock can be sold without w
 
 Refunds and discounts are deferred beyond the MVP.
 
+Built in L12 (plan D20): the frozen Sales History, scoped to the active branch (the Cashier's own sales). "Cashier filtering" is not in the frozen screen and is not built; the search covers the Processed By name. Receipt access comes with L13; sale cancellation (the Cancelled status) with L12B.
+
 ---
 
 # 21. Receipts Module
