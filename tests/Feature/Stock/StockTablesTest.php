@@ -68,6 +68,7 @@ test('every movement type has one fixed direction, the frozen label and the froz
     $expected = [
         'PURCHASE_RECEIPT' => ['IN', 'Purchase Receipt', 'neutral'],
         'SALE' => ['OUT', 'Sale', 'info'],
+        'SALE_CANCELLED' => ['IN', 'Sale Cancelled', 'neutral'],
         'ADJUSTMENT_IN' => ['IN', 'Adjustment In', 'warning'],
         'ADJUSTMENT_OUT' => ['OUT', 'Adjustment Out', 'warning'],
         'EXPIRED' => ['OUT', 'Expired Stock', 'neutral'],
@@ -89,8 +90,9 @@ test('no application code updates, deletes or truncates stock movements, sales, 
             ->implode('');
 
         // A statement that names the ledger or a sale record (the model, the table or the relationship) and then updates,
-        // deletes or truncates. L12B cancellation will be the one approved exception, decided before it is built. (->items()
-        // is not listed: a Draft purchase's items are legitimately replaced; SaleItem:: and 'sale_items' are.)
+        // deletes or truncates. There is no exception: the L12B cancellation changes a sale and its receipt only through
+        // Sale::markCancelled() and Receipt::markVoided() (scanned below). (->items() is not listed: a Draft purchase's
+        // items are legitimately replaced; SaleItem:: and 'sale_items' are.)
         $records = 'StockMovement::|Sale::|SaleItem::|SaleItemBatch::|Receipt::|[\'"](stock_movements|sales|sale_items|sale_item_batches|receipts)[\'"]|->(movements|sales|allocations|receipt)\(\)';
         if (preg_match('/('.$records.')[^;]*->(update|delete|forceDelete|truncate|increment|decrement|upsert)\(/s', $code)) {
             $offenders[] = $file->getFilename();
@@ -98,6 +100,23 @@ test('no application code updates, deletes or truncates stock movements, sales, 
     }
 
     expect($offenders)->toBe([]);
+});
+
+test('only SaleCancellationService calls the one approved change to a sale and a receipt (L12B)', function () {
+    $callers = [];
+
+    foreach (new RecursiveIteratorIterator(new RecursiveDirectoryIterator(app_path(), FilesystemIterator::SKIP_DOTS)) as $file) {
+        $code = collect(token_get_all(file_get_contents($file->getPathname())))
+            ->reject(fn (array|string $token): bool => is_array($token) && in_array($token[0], [T_COMMENT, T_DOC_COMMENT], true))
+            ->map(fn (array|string $token): string => is_array($token) ? $token[1] : $token)
+            ->implode('');
+
+        if (preg_match('/->(markCancelled|markVoided)\(/', $code)) {
+            $callers[] = $file->getFilename();
+        }
+    }
+
+    expect(array_diff($callers, ['SaleCancellationService.php']))->toBe([]);
 });
 
 test('quantities are unsigned: a negative balance is refused by the database', function () {

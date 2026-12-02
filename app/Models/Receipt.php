@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use Carbon\CarbonInterface;
 use Database\Factories\ReceiptFactory;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -12,7 +13,8 @@ use LogicException;
 /**
  * The receipt of one sale (DATABASE_DESIGN.md section 27), created inside the checkout transaction with the sale's
  * organization and branch, which never change. Its page and print layout are L13. Nothing is mass assignable; a receipt
- * is never edited or deleted (voiding is decided with L12B).
+ * is never edited or deleted, with ONE approved exception (L12B, plan D21): markVoided(), called only by
+ * SaleCancellationService when its sale is cancelled, sets voided_at once. The number is never reused.
  */
 class Receipt extends Model
 {
@@ -21,7 +23,11 @@ class Receipt extends Model
 
     protected static function booted(): void
     {
-        static::updating(fn (): never => throw new LogicException('A receipt is never changed.'));
+        static::updating(function (Receipt $receipt): void {
+            if (! $receipt->isVoidingChange()) {
+                throw new LogicException('A receipt is never changed, except by voiding it (Receipt::markVoided()).');
+            }
+        });
         static::deleting(fn (): never => throw new LogicException('A receipt is never deleted.'));
     }
 
@@ -32,7 +38,37 @@ class Receipt extends Model
     {
         return [
             'issued_at' => 'datetime',
+            'voided_at' => 'datetime',
         ];
+    }
+
+    /**
+     * THE ONE APPROVED CHANGE TO A RECEIPT (L12B, plan D21): its sale was cancelled. Called only by
+     * SaleCancellationService, in the cancellation's transaction, on the receipt row it locked FOR UPDATE.
+     *
+     * @throws LogicException when the receipt is already void
+     */
+    public function markVoided(CarbonInterface $at): void
+    {
+        if ($this->isVoided()) {
+            throw new LogicException('This receipt is already void.');
+        }
+
+        $this->voided_at = $at;
+        $this->save();
+    }
+
+    public function isVoided(): bool
+    {
+        return $this->voided_at !== null;
+    }
+
+    /** What the updating guard lets through: voided_at set for the first time, nothing else. */
+    private function isVoidingChange(): bool
+    {
+        return $this->getOriginal('voided_at') === null
+            && $this->voided_at !== null
+            && array_diff(array_keys($this->getDirty()), ['voided_at', 'updated_at']) === [];
     }
 
     /**

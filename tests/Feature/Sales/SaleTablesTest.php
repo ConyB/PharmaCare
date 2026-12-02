@@ -4,6 +4,7 @@ use App\Enums\MovementDirection;
 use App\Enums\MovementType;
 use App\Enums\PaymentMethod;
 use App\Enums\ReferenceType;
+use App\Enums\SaleCancellationReason;
 use App\Enums\SaleStatus;
 use App\Models\Customer;
 use App\Models\Organization;
@@ -20,13 +21,15 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
 test('the sale tables have the columns of DATABASE_DESIGN.md sections 24 to 27, with no discount and no prescription column yet', function () {
+    // The four cancellation columns and receipts.voided_at were added by L12B (plan D21).
     expect(Schema::getColumnListing('sales'))->toEqualCanonicalizing([
         'id', 'organization_id', 'branch_id', 'customer_id', 'user_id', 'sale_reference', 'sale_date', 'subtotal', 'total_amount',
-        'payment_method', 'amount_paid', 'change_amount', 'status', 'notes', 'created_at', 'updated_at',
+        'payment_method', 'amount_paid', 'change_amount', 'status', 'cancelled_by', 'cancelled_at', 'cancellation_reason',
+        'cancellation_note', 'notes', 'created_at', 'updated_at',
     ])
         ->and(Schema::getColumnListing('sale_items'))->toEqualCanonicalizing(['id', 'sale_id', 'medicine_id', 'quantity', 'unit_price', 'line_total', 'created_at', 'updated_at'])
         ->and(Schema::getColumnListing('sale_item_batches'))->toEqualCanonicalizing(['id', 'sale_item_id', 'medicine_batch_id', 'quantity', 'created_at', 'updated_at'])
-        ->and(Schema::getColumnListing('receipts'))->toEqualCanonicalizing(['id', 'organization_id', 'branch_id', 'sale_id', 'receipt_number', 'issued_by', 'issued_at', 'created_at', 'updated_at']);
+        ->and(Schema::getColumnListing('receipts'))->toEqualCanonicalizing(['id', 'organization_id', 'branch_id', 'sale_id', 'receipt_number', 'issued_by', 'issued_at', 'voided_at', 'created_at', 'updated_at']);
 });
 
 test('money is DECIMAL(15,2), quantities are unsigned and the times are timestamps', function () {
@@ -53,7 +56,7 @@ test('every foreign key of the sale tables is restrictive', function (string $ta
             ->and($foreignKey['on_delete'])->toBe('restrict');
     }
 })->with([
-    'sales' => ['sales', ['organization_id' => 'organizations', 'branch_id' => 'branches', 'customer_id' => 'customers', 'user_id' => 'users']],
+    'sales' => ['sales', ['organization_id' => 'organizations', 'branch_id' => 'branches', 'customer_id' => 'customers', 'user_id' => 'users', 'cancelled_by' => 'users']],
     'sale_items' => ['sale_items', ['sale_id' => 'sales', 'medicine_id' => 'medicines']],
     'sale_item_batches' => ['sale_item_batches', ['sale_item_id' => 'sale_items', 'medicine_batch_id' => 'medicine_batches']],
     'receipts' => ['receipts', ['organization_id' => 'organizations', 'branch_id' => 'branches', 'sale_id' => 'sales', 'issued_by' => 'users']],
@@ -188,4 +191,99 @@ test('SAL and RCP numbers have their own sequence per organization and year, rea
     ]);
 
     expect($numbers)->toBe(['SAL-2026-000042', 'RCP-2026-000008', 'SAL-2027-000001', 'SAL-2026-000001']);
+});
+
+test('the cancellation columns: a restrictive key to users, a timestamp, a short reason and a text note; receipts.voided_at a timestamp (L12B)', function () {
+    $types = fn (string $table): array => collect(Schema::getColumns($table))->mapWithKeys(fn (array $column): array => [$column['name'] => [$column['type'], $column['nullable']]])->all();
+
+    expect($types('sales'))->toMatchArray([
+        'cancelled_by' => ['bigint unsigned', true], 'cancelled_at' => ['timestamp', true],
+        'cancellation_reason' => ['varchar(40)', true], 'cancellation_note' => ['text', true],
+    ])
+        ->and($types('receipts'))->toMatchArray(['voided_at' => ['timestamp', true]]);
+});
+
+test('the database refuses a half-cancelled sale, a cancelled Completed sale and an unknown status or reason (CHECK, L12B)', function () {
+    $sale = Sale::factory()->create();
+    $admin = userWithRole('admin', $sale->organization, null);
+    $update = fn (array $columns) => DB::table('sales')->where('id', $sale->id)->update($columns);
+    $full = ['status' => 'Cancelled', 'cancelled_by' => $admin->id, 'cancelled_at' => now(), 'cancellation_reason' => 'Other', 'cancellation_note' => 'x'];
+
+    expect(fn () => $update(['status' => 'Cancelled']))->toThrow(QueryException::class)
+        ->and(fn () => $update([...$full, 'cancelled_at' => null]))->toThrow(QueryException::class)
+        ->and(fn () => $update([...$full, 'cancellation_reason' => 'Changed my mind']))->toThrow(QueryException::class)
+        ->and(fn () => $update(['cancelled_by' => $admin->id]))->toThrow(QueryException::class)
+        ->and(fn () => $update(['cancellation_note' => 'a note on a Completed sale']))->toThrow(QueryException::class)
+        ->and(fn () => $update(['status' => 'Refunded']))->toThrow(QueryException::class)
+        ->and($sale->fresh()->status)->toBe(SaleStatus::Completed);
+
+    // The one valid change goes through (the note is optional for the database; the form requires it for Other).
+    $update([...$full, 'cancellation_note' => null]);
+
+    expect($sale->fresh()->status)->toBe(SaleStatus::Cancelled);
+});
+
+test('markCancelled() is the one change a sale accepts: Completed to Cancelled with who, when and why, and nothing else', function () {
+    $sale = Sale::factory()->create();
+    $admin = userWithRole('admin', $sale->organization, null);
+    $at = Carbon::parse('2026-06-15 11:30:00');
+
+    // Anything else in the same save is refused, and nothing is written.
+    $sale->total_amount = '1.00';
+    expect(fn () => $sale->markCancelled($admin, SaleCancellationReason::Other, 'note', $at))->toThrow(LogicException::class)
+        ->and($sale->fresh()->status)->toBe(SaleStatus::Completed);
+
+    $sale = $sale->fresh();
+    $sale->markCancelled($admin, SaleCancellationReason::DuplicateSale, null, $at);
+    $fresh = $sale->fresh();
+
+    expect($fresh->status)->toBe(SaleStatus::Cancelled)
+        ->and($fresh->cancelled_by)->toBe($admin->id)
+        ->and($fresh->cancelledBy->is($admin))->toBeTrue()
+        ->and($fresh->cancelled_at->format('Y-m-d H:i:s'))->toBe('2026-06-15 11:30:00')
+        ->and($fresh->cancellation_reason)->toBe(SaleCancellationReason::DuplicateSale)
+        ->and($fresh->cancellation_note)->toBeNull()
+        ->and($fresh->total_amount)->toBe('10000.00')
+        // Never twice, never back, never any other edit, never a delete.
+        ->and(fn () => $fresh->markCancelled($admin, SaleCancellationReason::Other, 'again', $at))->toThrow(LogicException::class)
+        ->and(fn () => $fresh->forceFill(['status' => SaleStatus::Completed, 'cancelled_by' => null, 'cancelled_at' => null, 'cancellation_reason' => null])->save())->toThrow(LogicException::class)
+        ->and(fn () => $sale->fresh()->forceFill(['cancellation_note' => 'changed later'])->save())->toThrow(LogicException::class)
+        ->and(fn () => $sale->fresh()->delete())->toThrow(LogicException::class);
+});
+
+test('markVoided() is the one change a receipt accepts: voided_at once, nothing else', function () {
+    $receipt = Receipt::factory()->create();
+    $at = Carbon::parse('2026-06-15 11:30:00');
+
+    $receipt->receipt_number = 'RCP-2026-999999';
+    expect(fn () => $receipt->markVoided($at))->toThrow(LogicException::class)
+        ->and($receipt->fresh()->voided_at)->toBeNull();
+
+    $receipt = $receipt->fresh();
+    $receipt->markVoided($at);
+
+    expect($receipt->fresh()->voided_at->format('Y-m-d H:i:s'))->toBe('2026-06-15 11:30:00')
+        ->and($receipt->fresh()->isVoided())->toBeTrue()
+        ->and(fn () => $receipt->fresh()->markVoided($at))->toThrow(LogicException::class)
+        ->and(fn () => $receipt->fresh()->forceFill(['voided_at' => null])->save())->toThrow(LogicException::class)
+        ->and(fn () => $receipt->fresh()->delete())->toThrow(LogicException::class);
+});
+
+test('the cancellation reasons are exactly the approved four, in the modal order', function () {
+    expect(array_map(fn (SaleCancellationReason $reason): string => $reason->value, SaleCancellationReason::cases()))
+        ->toBe(['Wrong item or quantity', 'Duplicate sale', 'Payment not received', 'Other']);
+});
+
+test('a factory Cancelled sale carries the columns the CHECK requires, and its receipt is void; a Completed one has none', function () {
+    $cancelled = Sale::factory()->cancelled()->withReceipt()->create();
+    $byStatus = Sale::factory()->create(['status' => 'Cancelled']);
+    $completed = Sale::factory()->withReceipt()->create();
+
+    expect($cancelled->cancelledBy->isAdministrator())->toBeTrue()
+        ->and($cancelled->cancelledBy->organization_id)->toBe($cancelled->organization_id)
+        ->and($cancelled->cancellation_reason)->toBe(SaleCancellationReason::DuplicateSale)
+        ->and($cancelled->receipt->isVoided())->toBeTrue()
+        ->and($byStatus->cancelled_by)->not->toBeNull()
+        ->and($completed->cancelled_by)->toBeNull()
+        ->and($completed->receipt->voided_at)->toBeNull();
 });

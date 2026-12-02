@@ -14,7 +14,7 @@ use LogicException;
 /**
  * One row of the inventory ledger (DATABASE_DESIGN.md section 20). Written in the same transaction as the stock change
  * it records, by the approved workflows only (L10: PurchaseService::receive; L11B: StockAdjustmentService; L12:
- * SaleCheckoutService). Nothing is mass assignable, and a movement
+ * SaleCheckoutService; L12B: SaleCancellationService). Nothing is mass assignable, and a movement
  * is never edited or deleted: booted() refuses both.
  */
 class StockMovement extends Model
@@ -38,6 +38,10 @@ class StockMovement extends Model
 
     /** The note of a sale movement (the frozen sales.js text). */
     public const SALE_NOTE = 'Stock issued through FEFO POS sale.';
+
+    /** The note of a SALE_CANCELLED movement (L12B). Its reference is the cancelled sale (reference_type Sale, its id and
+     *  its SAL- number), so searching the number shows the sale and its reversal together. */
+    public const SALE_CANCELLED_NOTE = 'Stock returned by sale cancellation.';
 
     /**
      * The ledger is append-only. This covers every Eloquent save and delete of a movement (save(), update(), delete()
