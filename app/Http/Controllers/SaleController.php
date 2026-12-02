@@ -129,7 +129,7 @@ class SaleController extends Controller
         }
 
         $sale->load([
-            'customer:id,name', 'user:id,name,role_id', 'user.role', 'receipt',
+            'customer:id,name', 'user:id,name,role_id', 'user.role', 'receipt', 'cancelledBy:id,name,role_id', 'cancelledBy.role',
             'items.medicine:id,name,strength,dosage_form,unit,status',
             // A sale's batches are always in its own branch; the constraint keeps the modals to that branch whatever happens.
             'items.allocations.batch' => fn ($query) => $query->forOrganization($sale->organization_id)->inBranch($sale->branch_id)

@@ -73,6 +73,19 @@
           <div><dt>Change</dt><dd>{{ \App\Support\Money::ugx($sale->change_amount) }}</dd></div>
         </dl>
       </article>
+      {{-- L12B: who cancelled, when and why, stored once on the sale. Every role that may open the sale sees it, name and
+           role included (the canceller is always an Administrator; Processed By shows name and role too). --}}
+      @if (! $sale->isCompleted() && $sale->cancelled_at !== null)
+        <article class="app-card sale-detail-card">
+          <div class="sale-card-heading"><span class="sale-detail-icon"><i data-lucide="ban" aria-hidden="true"></i></span><h2>Cancellation Information</h2></div>
+          <dl class="sale-detail-list">
+            <div><dt>Cancelled By</dt><dd>{{ $sale->cancelledBy?->name ?? 'Unavailable User' }}<span>{{ $sale->cancelledBy?->roleCode()->label() }}</span></dd></div>
+            <div><dt>Cancelled At</dt><dd>{{ $sale->cancelled_at->format('d M Y g:i A') }}</dd></div>
+            <div><dt>Reason</dt><dd>{{ $sale->cancellation_reason?->value }}</dd></div>
+            <div><dt>Note</dt><dd class="sale-cancellation-note">{{ $sale->cancellation_note ?? '—' }}</dd></div>
+          </dl>
+        </article>
+      @endif
     </div>
 
     @if ($itemTotal !== $subtotal)
@@ -126,6 +139,14 @@
       </article>
     @elseif ($sale->isCompleted())
       <div class="alert alert-warning sale-integrity-alert" role="status"><i data-lucide="triangle-alert" aria-hidden="true"></i><div><strong>Receipt record unavailable.</strong><span>This completed sale has no linked receipt. No receipt was generated from this page.</span></div></div>
+    @elseif ($sale->receipt?->isVoided())
+      {{-- L12B, a deliberate difference from the frozen text: the receipt row exists, voided, never deleted. --}}
+      <article class="app-card sale-receipt-card">
+        <div><span class="sale-detail-icon muted"><i data-lucide="receipt" aria-hidden="true"></i></span><div><h2>Receipt Information</h2><p>Receipt {{ $sale->receipt->receipt_number }} was voided on {{ $sale->receipt->voided_at->format('d M Y g:i A') }}.</p></div></div>
+      </article>
+    @elseif ($sale->receipt !== null)
+      {{-- An integrity warning like the frozen ones: a cancellation always voids the receipt, so only broken data shows it. --}}
+      <div class="alert alert-warning sale-integrity-alert" role="status"><i data-lucide="triangle-alert" aria-hidden="true"></i><div><strong>Receipt record not voided.</strong><span>This cancelled sale's receipt {{ $sale->receipt->receipt_number }} is not marked void.</span></div></div>
     @else
       <article class="app-card sale-receipt-card">
         <div><span class="sale-detail-icon muted"><i data-lucide="receipt" aria-hidden="true"></i></span><div><h2>Receipt Information</h2><p>No receipt is available for this cancelled sale.</p></div></div>
