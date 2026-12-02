@@ -1,9 +1,11 @@
 <?php
 
 /*
- * REAL PARALLEL CHECK of the purchase, receiving and stock adjustment locks (L9, L10 and L11B, plan decisions D16, D17 and
- * D19). Rounds A-F are the purchase saves; rounds G-K are receiving (PurchaseService::receive); rounds L-Q are Opening
- * Stock, adjustments and write-offs (StockAdjustmentService). Pest cannot do this: RefreshDatabase wraps each test
+ * REAL PARALLEL CHECK of the purchase, receiving, stock adjustment and checkout locks (L9, L10, L11B and L12, plan
+ * decisions D16, D17, D19 and D20). Rounds A-F are the purchase saves; rounds G-K are receiving (PurchaseService::receive);
+ * rounds L-Q are Opening Stock, adjustments and write-offs (StockAdjustmentService); rounds R-Z are Point of Sale
+ * checkouts (SaleCheckoutService), and the script prints how long a checkout holds the organization row. Pest cannot do
+ * this: RefreshDatabase wraps each test
  * in ONE transaction, so two requests never really run at the same time. This script starts separate PHP processes that
  * wait for the same instant and then hit the real routes and services together, on `pharmacare_test` ONLY.
  *
@@ -30,6 +32,7 @@
 use App\Enums\RecordStatus;
 use App\Enums\RoleCode;
 use App\Models\Branch;
+use App\Models\Customer;
 use App\Models\Medicine;
 use App\Models\MedicineBatch;
 use App\Models\Organization;
@@ -43,6 +46,7 @@ use App\Services\SupplierService;
 use App\Services\UserService;
 use Illuminate\Contracts\Http\Kernel as HttpKernel;
 use Illuminate\Database\Events\TransactionBeginning;
+use Illuminate\Database\Events\TransactionCommitted;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Auth;
@@ -505,6 +509,203 @@ function runParent(string $root): int
         $report("Q$round. adjustment while its administrator is deactivated", $results, $problems);
     }
 
+    // ---- L12: checkouts (SaleCheckoutService) -------------------------------------------------------------------------
+    $checkoutTimes = [];
+    $timed = function (array $results) use (&$checkoutTimes): void {
+        foreach ($results as $result) {
+            if (soldOne($result) && isset($result['tx_ms'])) {
+                $checkoutTimes[] = $result['tx_ms'];
+            }
+        }
+    };
+
+    // R. Two checkouts of the last units of one batch (5 left, 4 + 4), 3 repeats: exactly one sells, the other is refused
+    //    with the units available, the balance is 1 and never below 0.
+    foreach (range(1, 3) as $round) {
+        $medicine = Medicine::factory()->create(['organization_id' => $world['org']]);
+        $batch = saleBatch($world, $medicine->id, $world['main'], 5);
+        $results = runRound($root, [
+            checkoutJob($world['cashier'], $world['main'], [[$medicine->id, 4]]),
+            checkoutJob($world['admin1'], $world['main'], [[$medicine->id, 4]]),
+        ]);
+        $timed($results);
+        $remaining = (int) DB::table('medicine_batches')->where('id', $batch->id)->value('quantity_remaining');
+        $problems = failedOnes($results, fn (array $r): bool => soldOne($r) || refusedOne($r));
+        if (count(array_filter($results, 'soldOne')) !== 1 || $remaining !== 1 || saleCountFor($medicine->id) !== 1) {
+            $problems[] = "expected exactly one sale and 1 left; got $remaining left and ".saleCountFor($medicine->id).' sale(s)';
+        }
+        $report("R$round. two checkouts of the last units, 4 + 4 of 5", $results, $problems);
+    }
+
+    // S. Four checkouts at once in two branches of one organization (3 repeats): all sell, and the SAL and RCP numbers are
+    //    distinct and consecutive (one sequence per organization, whatever the branch).
+    foreach (range(1, 3) as $round) {
+        $medicine = Medicine::factory()->create(['organization_id' => $world['org']]);
+        saleBatch($world, $medicine->id, $world['main'], 20);
+        saleBatch($world, $medicine->id, $world['second'], 20);
+        $before = (int) DB::table('sales')->where('organization_id', $world['org'])->max('id');
+        $results = runRound($root, [
+            checkoutJob($world['cashier'], $world['main'], [[$medicine->id, 1]]),
+            checkoutJob($world['admin2'], $world['main'], [[$medicine->id, 2]]),
+            checkoutJob($world['cashier2'], $world['second'], [[$medicine->id, 1]]),
+            checkoutJob($world['pharmacist2'], $world['second'], [[$medicine->id, 2]]),
+        ]);
+        $timed($results);
+        $new = DB::table('sales')->where('organization_id', $world['org'])->where('id', '>', (int) $before)->pluck('id');
+        $problems = array_merge(failedOnes($results, fn (array $r): bool => soldOne($r)), saleIntegrityProblems($world['org']));
+        $numberSets = [
+            'sale_reference' => DB::table('sales')->whereIn('id', $new)->orderBy('sale_reference')->pluck('sale_reference')->all(),
+            'receipt_number' => DB::table('receipts')->whereIn('sale_id', $new)->orderBy('receipt_number')->pluck('receipt_number')->all(),
+        ];
+        foreach ($numberSets as $column => $numbers) {
+            $sequence = array_map(fn (string $number): int => (int) substr($number, -6), $numbers);
+            if (count(array_unique($numbers)) !== 4 || ($sequence !== [] && $sequence !== range($sequence[0], $sequence[0] + 3))) {
+                $problems[] = "expected 4 distinct consecutive $column values; got ".implode(',', $numbers);
+            }
+        }
+        $report("S$round. 4 checkouts in two branches: SAL and RCP numbers", $results, $problems);
+    }
+
+    // T. A checkout against a Damaged write-off of the same batch, 4 + 4 of 5 (3 repeats): exactly one of them happens.
+    foreach (range(1, 3) as $round) {
+        $medicine = Medicine::factory()->create(['organization_id' => $world['org']]);
+        $batch = saleBatch($world, $medicine->id, $world['main'], 5);
+        $results = runRound($root, [
+            checkoutJob($world['cashier'], $world['main'], [[$medicine->id, 4]]),
+            adjustJob($world, $batch, $world['admin1'], 'DAMAGED', 4),
+        ]);
+        $timed($results);
+        $remaining = (int) DB::table('medicine_batches')->where('id', $batch->id)->value('quantity_remaining');
+        $done = saleCountFor($medicine->id) + adjustmentCount([$batch->id]);
+        $problems = failedOnes($results, fn (array $r): bool => ($r['data']['status'] ?? 0) === 302);
+        if ($remaining !== 1 || $done !== 1) {
+            $problems[] = "expected exactly one of the sale and the write-off (1 left); got $remaining left, $done done";
+        }
+        $report("T$round. checkout against a write-off, 4 + 4 of 5", $results, $problems);
+    }
+
+    // U. A checkout against a receive of the same medicine (3 repeats): both happen.
+    foreach (range(1, 3) as $round) {
+        $medicine = Medicine::factory()->create(['organization_id' => $world['org']]);
+        $batch = saleBatch($world, $medicine->id, $world['main'], 10);
+        $draft = makeDraftWith($world, [$medicine->id]);
+        $results = runRound($root, [
+            checkoutJob($world['cashier'], $world['main'], [[$medicine->id, 3]]),
+            receiveJob($draft, $world['pharmacist'], "U$round", now()->addYears(2)->toDateString()),
+        ]);
+        $timed($results);
+        $problems = array_merge(failedOnes($results, fn (array $r): bool => ($r['data']['status'] ?? 0) === 302), saleIntegrityProblems($world['org']));
+        if (! soldOne($results[0]) || (int) DB::table('medicine_batches')->where('id', $batch->id)->value('quantity_remaining') !== 7
+            || DB::table('purchases')->where('id', $draft['id'])->value('status') !== 'Received') {
+            $problems[] = 'the checkout or the receive did not happen exactly once';
+        }
+        $report("U$round. checkout against a receive of the same medicine", $results, $problems);
+    }
+
+    // V. A checkout against an Opening Stock of the same medicine (3 repeats): both happen.
+    foreach (range(1, 3) as $round) {
+        $medicine = Medicine::factory()->create(['organization_id' => $world['org']]);
+        $batch = saleBatch($world, $medicine->id, $world['main'], 10);
+        $results = runRound($root, [
+            checkoutJob($world['cashier'], $world['main'], [[$medicine->id, 3]]),
+            openingJob($world, $medicine->id, $world['admin1'], "V$round", now()->addYears(2)->toDateString()),
+        ]);
+        $timed($results);
+        $problems = failedOnes($results, fn (array $r): bool => ($r['data']['status'] ?? 0) === 302);
+        if (! soldOne($results[0]) || (int) DB::table('medicine_batches')->where('id', $batch->id)->value('quantity_remaining') !== 7
+            || (int) DB::table('medicine_batches')->where('medicine_id', $medicine->id)->count() !== 2) {
+            $problems[] = 'the checkout or the Opening Stock did not happen exactly once';
+        }
+        $report("V$round. checkout against an Opening Stock of the same medicine", $results, $problems);
+    }
+
+    // W. A checkout against a save that changes the medicine's price (3 repeats): sold at the price the page showed, or
+    //    refused because the price changed; never sold at a price the cashier did not see.
+    foreach (range(1, 3) as $round) {
+        $medicine = Medicine::factory()->create(['organization_id' => $world['org'], 'selling_price' => '1000.00']);
+        $batch = saleBatch($world, $medicine->id, $world['main'], 10);
+        $results = runRound($root, [
+            checkoutJob($world['cashier'], $world['main'], [[$medicine->id, 2]]),
+            ['task' => 'medicine-price', 'medicine_id' => $medicine->id, 'price' => '1500.00'],
+        ]);
+        $timed($results);
+        $prices = DB::table('sale_items')->where('medicine_id', $medicine->id)->pluck('unit_price')->all();
+        $remaining = (int) DB::table('medicine_batches')->where('id', $batch->id)->value('quantity_remaining');
+        $problems = failedOnes($results, fn (array $r): bool => $r['data'] === 'saved' || soldOne($r) || refusedOne($r));
+        $sold = soldOne($results[0]) && $prices === ['1000.00'] && $remaining === 8;
+        $refused = refusedOne($results[0]) && $prices === [] && $remaining === 10;
+        if (! $sold && ! $refused) {
+            $problems[] = 'a mixture: prices '.implode(',', $prices).", $remaining left";
+        }
+        $report("W$round. checkout against a price change (".($sold ? 'sold first' : 'refused').')', $results, $problems);
+    }
+
+    // X. A checkout for a customer against that customer's deactivation (3 repeats): sold to the customer first, or refused.
+    foreach (range(1, 3) as $round) {
+        $medicine = Medicine::factory()->create(['organization_id' => $world['org']]);
+        saleBatch($world, $medicine->id, $world['main'], 10);
+        $customer = Customer::factory()->create(['organization_id' => $world['org']]);
+        $results = runRound($root, [
+            checkoutJob($world['cashier'], $world['main'], [[$medicine->id, 1]], $customer->id),
+            ['task' => 'http', 'method' => 'PATCH', 'uri' => '/customers/'.$customer->id.'/deactivate', 'user_id' => $world['admin1'], 'payload' => []],
+        ]);
+        $timed($results);
+        $sales = (int) DB::table('sales')->where('customer_id', $customer->id)->count();
+        $problems = failedOnes($results, fn (array $r): bool => ($r['data']['status'] ?? 0) === 302);
+        if (DB::table('customers')->where('id', $customer->id)->value('status') !== 'Inactive'
+            || ! ((soldOne($results[0]) && $sales === 1) || (refusedOne($results[0]) && $sales === 0))) {
+            $problems[] = "the checkout answered ".($results[0]['data']['location'] ?? '?')." with $sales sale(s)";
+        }
+        $report("X$round. checkout against the customer's deactivation (".($sales ? 'sold first' : 'refused').')', $results, $problems);
+    }
+
+    // Y. Checkouts while a purchase is created, a supplier and the sold medicines are saved (same price), and a user and a
+    //    branch are created (3 rounds): every one succeeds and nothing waits in a circle.
+    foreach (range(1, 3) as $round) {
+        $first = Medicine::factory()->create(['organization_id' => $world['org']]);
+        $second = Medicine::factory()->create(['organization_id' => $world['org']]);
+        saleBatch($world, $first->id, $world['main'], 10);
+        saleBatch($world, $second->id, $world['main'], 10);
+        saleBatch($world, $first->id, $world['second'], 10);
+        $results = runRound($root, [
+            checkoutJob($world['cashier'], $world['main'], [[$second->id, 1], [$first->id, 1]]),
+            checkoutJob($world['admin2'], $world['main'], [[$first->id, 2]]),
+            checkoutJob($world['cashier2'], $world['second'], [[$first->id, 1]]),
+            purchaseCreateJob($world, 'admin1'),
+            ['task' => 'supplier-update', 'supplier_id' => $world['suppliers'][1]],
+            ['task' => 'medicine-update', 'medicine_id' => $first->id],
+            ['task' => 'medicine-update', 'medicine_id' => $second->id],
+            ['task' => 'user-create', 'actor_id' => $world['admin1'], 'branch_id' => $world['main'], 'tag' => 'Y'.$round.'-'.bin2hex(random_bytes(3))],
+            ['task' => 'branch-create', 'org' => $world['org'], 'tag' => 'Y'.$round.'-'.bin2hex(random_bytes(3))],
+        ]);
+        $timed($results);
+        $problems = array_merge(failedOnes($results), duplicateReferences($world['org']), saleIntegrityProblems($world['org']));
+        if (count(array_filter(array_slice($results, 0, 3), 'soldOne')) !== 3) {
+            $problems[] = 'not every checkout sold';
+        }
+        $report("Y$round. checkouts + purchase/supplier/medicine/user/branch saves", $results, $problems);
+    }
+
+    // Z. The same Point of Sale form (the same token) sent twice at the same instant (3 repeats): exactly one sale.
+    foreach (range(1, 3) as $round) {
+        $medicine = Medicine::factory()->create(['organization_id' => $world['org']]);
+        $batch = saleBatch($world, $medicine->id, $world['main'], 10);
+        $job = checkoutJob($world['cashier'], $world['main'], [[$medicine->id, 2]]);
+        $results = runRound($root, [$job, $job]);
+        $timed($results);
+        $problems = failedOnes($results, fn (array $r): bool => ($r['data']['status'] ?? 0) === 302);
+        if (saleCountFor($medicine->id) !== 1 || (int) DB::table('medicine_batches')->where('id', $batch->id)->value('quantity_remaining') !== 8) {
+            $problems[] = 'expected exactly one sale; got '.saleCountFor($medicine->id);
+        }
+        $report("Z$round. the same checkout token twice", $results, $problems);
+    }
+
+    sort($checkoutTimes);
+    if ($checkoutTimes !== []) {
+        printf("\nCheckout transactions (the time the organization row is held): %d measured, median %.1f ms, longest %.1f ms.\n",
+            count($checkoutTimes), $checkoutTimes[intdiv(count($checkoutTimes), 2)], end($checkoutTimes));
+    }
+
     echo "\n";
 
     if ($failures !== []) {
@@ -525,12 +726,13 @@ function runParent(string $root): int
 }
 
 /**
- * @return array{org: int, main: int, admin1: int, admin2: int, pharmacist: int, suppliers: array<int, int>, medicines: array<int, int>}
+ * @return array{org: int, main: int, second: int, admin1: int, admin2: int, pharmacist: int, cashier: int, cashier2: int, pharmacist2: int, suppliers: array<int, int>, medicines: array<int, int>}
  */
 function buildWorld(): array
 {
     $org = Organization::factory()->create();
     $main = Branch::factory()->main()->create(['organization_id' => $org->id, 'name' => 'Main Branch']);
+    $second = Branch::factory()->create(['organization_id' => $org->id, 'name' => 'Second Branch']);
     $admin1 = User::factory()->admin()->create(['organization_id' => $org->id, 'branch_id' => null]);
     $admin2 = User::factory()->admin()->create(['organization_id' => $org->id, 'branch_id' => null]);
     $pharmacist = User::factory()->pharmacist()->create(['organization_id' => $org->id, 'branch_id' => $main->id]);
@@ -538,9 +740,14 @@ function buildWorld(): array
     return [
         'org' => $org->id,
         'main' => $main->id,
+        'second' => $second->id,
         'admin1' => $admin1->id,
         'admin2' => $admin2->id,
         'pharmacist' => $pharmacist->id,
+        // L12: the tills. A Cashier in each branch and a Pharmacist in the second one.
+        'cashier' => User::factory()->cashier()->create(['organization_id' => $org->id, 'branch_id' => $main->id])->id,
+        'cashier2' => User::factory()->cashier()->create(['organization_id' => $org->id, 'branch_id' => $second->id])->id,
+        'pharmacist2' => User::factory()->pharmacist()->create(['organization_id' => $org->id, 'branch_id' => $second->id])->id,
         'suppliers' => Supplier::factory()->count(6)->create(['organization_id' => $org->id])->pluck('id')->values()->all(),
         'medicines' => Medicine::factory()->count(12)->create(['organization_id' => $org->id])->pluck('id')->values()->all(),
     ];
@@ -686,6 +893,93 @@ function openingJob(array $world, int $medicineId, int $userId, string $lot, str
     ];
 }
 
+/**
+ * A Complete Sale request as the Point of Sale sends it (L12), with its own one-time token unless one is given: Cash,
+ * paying exactly the total the page showed (worked out from the medicines' prices NOW, as the page would have).
+ *
+ * @param  list<array{0: int, 1: int}>  $lines  [medicine id, quantity]
+ */
+function checkoutJob(int $userId, int $branchId, array $lines, ?int $customerId = null, ?string $token = null): array
+{
+    $total = 0;
+    $items = [];
+    foreach ($lines as [$medicineId, $quantity]) {
+        $total += (int) str_replace('.', '', (string) DB::table('medicines')->where('id', $medicineId)->value('selling_price')) * $quantity;
+        $items[] = ['medicine_id' => (string) $medicineId, 'quantity' => (string) $quantity];
+    }
+
+    return [
+        'task' => 'http', 'method' => 'POST', 'uri' => '/pos', 'user_id' => $userId,
+        'payload' => [
+            'form_token' => $token ?? bin2hex(random_bytes(20)), 'form_branch_id' => (string) $branchId,
+            'customer_id' => $customerId === null ? '' : (string) $customerId, 'payment_method' => 'Cash',
+            'amount_paid' => intdiv($total, 100).'.'.str_pad((string) ($total % 100), 2, '0', STR_PAD_LEFT),
+            'items' => $items, 'shown_total_cents' => (string) $total, 'form_complete' => '1',
+        ],
+    ];
+}
+
+/** A completed checkout redirects to its Sale Details; a refused one back to the Point of Sale. */
+function soldOne(array $result): bool
+{
+    return ($result['data']['status'] ?? 0) === 302 && preg_match('#/sales/[0-9]+$#', (string) ($result['data']['location'] ?? '')) === 1;
+}
+
+function refusedOne(array $result): bool
+{
+    return ($result['data']['status'] ?? 0) === 302 && str_ends_with((string) ($result['data']['location'] ?? ''), '/pos');
+}
+
+/** A batch of $medicineId in $branchId with $remaining units, expiring in a year, made in the database. */
+function saleBatch(array $world, int $medicineId, int $branchId, int $remaining): MedicineBatch
+{
+    return MedicineBatch::factory()->create([
+        'organization_id' => $world['org'], 'branch_id' => $branchId, 'medicine_id' => $medicineId,
+        'quantity_received' => max($remaining, 1), 'quantity_remaining' => $remaining, 'expiry_date' => now()->addYear()->toDateString(),
+    ]);
+}
+
+function saleCountFor(int $medicineId): int
+{
+    return (int) DB::table('sale_items')->where('medicine_id', $medicineId)->count();
+}
+
+/**
+ * Every sale must agree with itself: allocations add up to each item, one SALE movement per allocation, one receipt,
+ * every batch in the sale's branch, no negative balance anywhere.
+ *
+ * @return list<string>
+ */
+function saleIntegrityProblems(int $org): array
+{
+    $problems = [];
+    $items = DB::table('sale_items')->join('sales', 'sales.id', '=', 'sale_items.sale_id')->where('sales.organization_id', $org)
+        ->select('sale_items.id', 'sale_items.quantity')->get();
+    foreach ($items as $item) {
+        if ((int) DB::table('sale_item_batches')->where('sale_item_id', $item->id)->sum('quantity') !== (int) $item->quantity) {
+            $problems[] = 'sale item '.$item->id.': the allocations do not add up to its quantity';
+        }
+    }
+    foreach (DB::table('sales')->where('organization_id', $org)->get(['id', 'branch_id']) as $sale) {
+        $allocations = DB::table('sale_item_batches')->join('sale_items', 'sale_items.id', '=', 'sale_item_batches.sale_item_id')->where('sale_items.sale_id', $sale->id);
+        $movements = (int) DB::table('stock_movements')->where('reference_type', 'Sale')->where('reference_id', $sale->id)->count();
+        if ($movements !== (clone $allocations)->count() || (int) DB::table('receipts')->where('sale_id', $sale->id)->count() !== 1) {
+            $problems[] = 'sale '.$sale->id.': movements or receipt do not match its allocations';
+        }
+        if ((clone $allocations)->join('medicine_batches', 'medicine_batches.id', '=', 'sale_item_batches.medicine_batch_id')->where('medicine_batches.branch_id', '!=', $sale->branch_id)->exists()) {
+            $problems[] = 'sale '.$sale->id.': a batch of another branch was used';
+        }
+    }
+    foreach (['sale_reference' => 'sales', 'receipt_number' => 'receipts'] as $column => $table) {
+        $duplicates = DB::table($table)->where('organization_id', $org)->select($column)->groupBy($column)->havingRaw('count(*) > 1')->pluck($column)->all();
+        if ($duplicates !== []) {
+            $problems[] = 'duplicate '.$column.': '.implode(',', $duplicates);
+        }
+    }
+
+    return $problems;
+}
+
 /** @param  list<int>  $batchIds */
 function adjustmentCount(array $batchIds): int
 {
@@ -760,11 +1054,20 @@ function runChild($app, HttpKernel $httpKernel): void
 {
     $job = json_decode((string) stream_get_contents(STDIN), true);
 
-    // Top-level transactions started: more than one for a single request means Laravel retried after a deadlock.
+    // Top-level transactions started: more than one for a single request means Laravel retried after a deadlock. The
+    // duration of the last committed one is reported (for a checkout: how long it held the organization row).
     $started = 0;
-    Event::listen(TransactionBeginning::class, function (TransactionBeginning $event) use (&$started): void {
+    $beganAt = null;
+    $txMs = null;
+    Event::listen(TransactionBeginning::class, function (TransactionBeginning $event) use (&$started, &$beganAt): void {
         if ($event->connection->transactionLevel() === 1) {
             $started++;
+            $beganAt = microtime(true);
+        }
+    });
+    Event::listen(TransactionCommitted::class, function (TransactionCommitted $event) use (&$beganAt, &$txMs): void {
+        if ($event->connection->transactionLevel() === 0 && $beganAt !== null) {
+            $txMs = round((microtime(true) - $beganAt) * 1000, 1);
         }
     });
 
@@ -784,7 +1087,7 @@ function runChild($app, HttpKernel $httpKernel): void
         $error = get_class($failure).': '.substr($failure->getMessage(), 0, 700);
     }
 
-    echo 'RESULT '.json_encode(['ok' => $ok, 'retries' => max(0, $started - 1), 'late' => $late, 'error' => $error, 'data' => $data])."\n";
+    echo 'RESULT '.json_encode(['ok' => $ok, 'retries' => max(0, $started - 1), 'late' => $late, 'error' => $error, 'data' => $data, 'tx_ms' => $txMs])."\n";
 }
 
 function runTask(array $job, HttpKernel $httpKernel): mixed
@@ -810,6 +1113,16 @@ function runTask(array $job, HttpKernel $httpKernel): mixed
             (new MedicineService)->update($medicine, $medicine->medicine_category_id, [
                 'name' => $medicine->name, 'generic_name' => null, 'dosage_form' => $medicine->dosage_form, 'strength' => $medicine->strength, 'unit' => $medicine->unit,
                 'selling_price' => $medicine->selling_price, 'reorder_level' => $medicine->reorder_level, 'description' => 'cc-'.bin2hex(random_bytes(3)),
+            ], null);
+
+            return 'saved';
+
+        case 'medicine-price':
+            // A medicine save that changes ONLY the selling price (L12 round W).
+            $medicine = Medicine::findOrFail($job['medicine_id']);
+            (new MedicineService)->update($medicine, $medicine->medicine_category_id, [
+                'name' => $medicine->name, 'generic_name' => $medicine->generic_name, 'dosage_form' => $medicine->dosage_form, 'strength' => $medicine->strength, 'unit' => $medicine->unit,
+                'selling_price' => $job['price'], 'reorder_level' => $medicine->reorder_level, 'description' => $medicine->description,
             ], null);
 
             return 'saved';
