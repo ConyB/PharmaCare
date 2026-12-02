@@ -7,7 +7,8 @@
 
 {{-- The frozen Sale Details (sales.js saleDetails()), L12 plan D20. $sale with customer, user.role, receipt, items.medicine
      and items.allocations.batch (the sale's own branch only). $branch: the active branch, which is the sale's branch
-     (SaleBranchGuard). $stock: CurrentStock for the Batch Details modals. The page title is "Sales History", as frozen.
+     (SaleBranchGuard). $stock: CurrentStock for the Batch Details modals. $sameDay: the sale was made today in Africa/Kampala
+     (only then may it be cancelled, L12B). The page title is "Sales History", as frozen.
      The integrity warnings (plan D20: kept) are worked out from the saved rows; a sale L12 writes never triggers them.
      Until L13 there is no View Receipt or Print Receipt button: the receipt card shows the number and time as text. --}}
 @section('content')
@@ -38,6 +39,16 @@
       <div class="sale-detail-actions">
         <span class="badge-status neutral">Branch: {{ $branch->name }}</span>
         <a class="btn btn-secondary" href="{{ route('sales.index') }}"><i data-lucide="arrow-left" aria-hidden="true"></i>Back to Sales History</a>
+        {{-- Cancel Sale (L12B, a deliberate addition): the Administrator only, on a Completed sale; disabled with the reason
+             when the sale is not from today (Africa/Kampala). The server decides everything again on locked rows. --}}
+        @if ($sale->isCompleted() && auth()->user()->can('cancel', $sale))
+          @if ($sameDay)
+            <x-modal-button target="sale-cancel" class="btn btn-outline-danger"><i data-lucide="ban" aria-hidden="true"></i>Cancel Sale</x-modal-button>
+          @else
+            <button class="btn btn-outline-danger" type="button" disabled aria-describedby="saleCancelUnavailable"><i data-lucide="ban" aria-hidden="true"></i>Cancel Sale</button>
+            <p class="form-text w-100 text-end m-0" id="saleCancelUnavailable">Only a sale made today can be cancelled.</p>
+          @endif
+        @endif
       </div>
     </header>
 
@@ -121,6 +132,10 @@
       </article>
     @endif
   </section>
+
+  @if ($sale->isCompleted() && $sameDay && auth()->user()->can('cancel', $sale))
+    @include('sales._cancel-modal', ['sale' => $sale])
+  @endif
 
   @push('modals')
     @foreach ($sale->items as $item)

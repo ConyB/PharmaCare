@@ -13,6 +13,7 @@ use App\Http\Controllers\MedicineController;
 use App\Http\Controllers\PosController;
 use App\Http\Controllers\PurchaseController;
 use App\Http\Controllers\PurchaseReceivingController;
+use App\Http\Controllers\SaleCancellationController;
 use App\Http\Controllers\SaleController;
 use App\Http\Controllers\StockAdjustmentController;
 use App\Http\Controllers\StockController;
@@ -154,11 +155,17 @@ Route::middleware(['auth', 'active', 'no-store'])->group(function () {
 
     // Sales History and Sale Details (L12, plan D20): read-only, in the ACTIVE branch, for all three roles; the Cashier
     // sees only their own sales (SalePolicy). {sale} is the organization-scoped binding (another organization's sale is a
-    // 404); another branch's sale is a 404 too (SaleBranchGuard). There is no edit, cancel or delete route.
+    // 404); another branch's sale is a 404 too (SaleBranchGuard). There is no edit or delete route.
     Route::controller(SaleController::class)->group(function () {
         Route::get('/sales', 'index')->name('sales.index');
         Route::get('/sales/{sale}', 'show')->whereNumber('sale')->name('sales.show');
     });
+
+    // Cancel Sale (L12B, plan D21): the Administrator only. The role middleware answers 403 before the {sale} lookup; the
+    // Form Request checks SalePolicy::cancel and the branch (SaleBranchGuard); SaleCancellationService checks the status,
+    // the same Kampala day and the batches on locked rows. A cancellation is never an edit or a delete.
+    Route::patch('/sales/{sale}/cancel', [SaleCancellationController::class, 'store'])
+        ->middleware('role:ADMIN')->whereNumber('sale')->name('sales.cancel');
 
     // Customers: full pages. All three roles may look, add and edit (the Cashier too); only the Administrator activates
     // and deactivates. The role middleware answers 403 before the {customer} lookup (bootstrap/app.php), the policy
