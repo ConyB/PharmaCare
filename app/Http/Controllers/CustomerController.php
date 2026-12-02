@@ -8,6 +8,8 @@ use App\Http\Requests\UpdateCustomerRequest;
 use App\Models\Customer;
 use App\Services\CsvImport\CsvImportService;
 use App\Services\CsvImport\CustomerCsvImport;
+use App\Support\ActiveBranch;
+use App\Support\CustomerSalesSummary;
 use App\Support\ListFilter;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
@@ -17,7 +19,7 @@ use Illuminate\View\View;
 
 /**
  * Customers (full pages, as in the frozen screen). The controller authorizes, reads and answers.
- * Sales and prescriptions do not exist until L12-L14, so every figure that comes from them shows a dash.
+ * The sales figures (L12) come from CustomerSalesSummary; prescriptions do not exist until L14.
  */
 class CustomerController extends Controller
 {
@@ -53,6 +55,8 @@ class CustomerController extends Controller
 
         return view('customers.index', [
             'customers' => $customers,
+            // Purchases, Last Purchase and the Sales button (L12): the sales this role may see (CustomerSalesSummary).
+            'sales' => $this->salesSummary($request)->forCustomers($customers->modelKeys()),
             'hasAny' => $customers->total() > 0 || Customer::forOrganization($organizationId)->exists(),
             'search' => $search,
             // All three roles may import (Add permission), so the import modal is always on the page.
@@ -61,11 +65,25 @@ class CustomerController extends Controller
         ]);
     }
 
-    public function show(Customer $customer): View
+    public function show(Request $request, Customer $customer): View|RedirectResponse
     {
         Gate::authorize('view', $customer);
 
-        return view('customers.show', ['customer' => $customer]);
+        $summary = $this->salesSummary($request);
+        $sales = $summary->salesOf($customer);
+
+        // A page number past the end of the customer's sales goes to the last real page.
+        if ($sales->isEmpty() && $sales->total() > 0) {
+            $request->session()->reflash();
+
+            return redirect()->to($sales->url($sales->lastPage()));
+        }
+
+        return view('customers.show', [
+            'customer' => $customer,
+            'figures' => $summary->forCustomer($customer),
+            'sales' => $sales,
+        ]);
     }
 
     public function create(): View
@@ -107,6 +125,15 @@ class CustomerController extends Controller
     public function activate(Customer $customer): RedirectResponse
     {
         return $this->changeStatus($customer, RecordStatus::Active, 'Customer activated successfully.', 'This customer is already active.');
+    }
+
+    /** The sales figures of the signed-in user, in the active branch (EnsureUserIsActive guarantees there is one). */
+    private function salesSummary(Request $request): CustomerSalesSummary
+    {
+        $branch = app(ActiveBranch::class)->current($request);
+        abort_if($branch === null, 403);
+
+        return new CustomerSalesSummary($request->user(), $branch);
     }
 
     /**

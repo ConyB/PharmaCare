@@ -35,8 +35,8 @@ class Navigation
                 ['id' => 'purchases', 'label' => 'Purchases', 'icon' => 'clipboard-list', 'route' => 'purchases.index', 'roles' => $staff],
             ]],
             ['id' => 'sales', 'label' => 'Sales', 'icon' => 'receipt-text', 'roles' => $all, 'children' => [
-                ['id' => 'pos', 'label' => 'Point of Sale', 'icon' => 'monitor-smartphone', 'route' => null, 'roles' => $all],
-                ['id' => 'sales-history', 'label' => 'Sales History', 'icon' => 'history', 'route' => null, 'roles' => $all],
+                ['id' => 'pos', 'label' => 'Point of Sale', 'icon' => 'monitor-smartphone', 'route' => 'pos.index', 'roles' => $all],
+                ['id' => 'sales-history', 'label' => 'Sales History', 'icon' => 'history', 'route' => 'sales.index', 'roles' => $all],
                 ['id' => 'receipts', 'label' => 'Receipts', 'icon' => 'receipt', 'route' => null, 'roles' => $all],
             ]],
             ['id' => 'pharmacy', 'label' => 'Pharmacy', 'icon' => 'cross', 'roles' => $staff, 'children' => [

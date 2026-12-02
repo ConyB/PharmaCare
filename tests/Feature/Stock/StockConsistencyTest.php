@@ -69,6 +69,31 @@ test('after Opening Stock, an adjustment and both write-offs every page shows th
     expect($this->get(route('stock-movements.index', ['type' => 'EXPIRED']))->getContent())->toContain('Expired stock written off.')->not->toContain('Crushed');
 });
 
+test('after a checkout every page shows the old figure minus the quantity sold, and the ledger the Sale rows (L12)', function () {
+    [, $organization, $branch] = signedInAs('admin');
+    $medicine = Medicine::factory()->create(['organization_id' => $organization->id, 'name' => 'Sold Med', 'reorder_level' => 5, 'selling_price' => '1000.00']);
+    stockBatch($medicine, $branch, 6, '2026-07-01', ['batch_number' => 'NEAR-1']);
+    stockBatch($medicine, $branch, 30, '2026-09-01', ['batch_number' => 'FAR-1']);
+    stockBatch($medicine, $branch, 9, '2026-06-14', ['batch_number' => 'OLD-1']);   // expired: never sold
+
+    $this->post(route('pos.checkout'), salePayload($branch, [[$medicine, 10]]))->assertSessionHas('toast.type', 'success');
+
+    // 36 saleable before, 10 sold through FEFO: 6 from NEAR-1, 4 from FAR-1, none from the expired batch.
+    expect($this->get(route('stock.index'))->getContent())->toMatch('/Sold Med.*?<td class="numeric">26<\/td>/s')
+        ->and($this->get(route('stock.show', $medicine))->getContent())->toContain('<span>Saleable Stock</span><strong>26</strong>')
+        ->toContain('<span>Physical Remaining Quantity</span><strong>35</strong>')
+        ->and($this->get(route('medicines.index'))->getContent())->toMatch('/Sold Med.*?<td class="numeric">26<\/td>/s')
+        ->and($this->get(route('medicines.show', $medicine))->getContent())->toContain('<span>Current Saleable Stock</span><strong>26</strong>');
+
+    $ledger = $this->get(route('stock-movements.index', ['type' => 'SALE']))->getContent();
+    expect($ledger)->toContain('<span class="badge-status info">Sale</span>')
+        ->toContain('SAL-2026-000001')
+        ->toContain('Stock issued through FEFO POS sale.')
+        ->toContain('>Sale</option>')
+        ->toContain('NEAR-1')->toContain('FAR-1')->not->toContain('OLD-1</td>')
+        ->and(substr_count($ledger, '<td><span class="badge-status info">Sale</span></td>'))->toBe(2);   // one row per batch (the modals repeat it)
+});
+
 test('the Medicines stock status filter and Current Stock give the same rows and totals across pages', function () {
     [, $organization, $branch] = signedInAs('pharmacist');
     foreach (range(1, 7) as $number) {

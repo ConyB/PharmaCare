@@ -7,8 +7,8 @@
 
 {{-- $customers: paginator (notes are never loaded). $hasAny: the organization has at least one customer. $search: the typed search.
      $import / $importState: the CSV import module and what its modal shows (every role may import).
-     Sales and prescriptions do not exist until L12-L14, so the Purchases and Last Purchase columns show a dash (never 0
-     or "No completed sales"), and the "Sales" row button does not exist yet. L12 fills them (see ROADMAP.md). --}}
+     $sales: per customer id, the figures of the sales this role may see (L12, App\Support\CustomerSalesSummary): Completed
+     count and total spent, the newest Completed sale, and whether any sale is visible (the "Sales" row button). --}}
 @section('content')
   <section class="customers-page">
     <x-page-header class="customers-page-header" title="Customers" subtitle="Maintain optional customer records for sales and prescription workflows."
@@ -36,12 +36,13 @@
         </x-slot:head>
 
         @foreach ($customers as $customer)
+          @php($figures = $sales[$customer->id])
           <tr>
             <td><strong class="customer-name">{{ $customer->name }}</strong><span class="customer-address">{{ $customer->address ?: 'No address recorded' }}</span></td>
             <td>@if ($customer->phone)<a href="{{ $customer->telHref() }}">{{ $customer->phone }}</a>@else—@endif</td>
             <td>@if ($customer->email)<a href="{{ $customer->mailtoHref() }}">{{ $customer->email }}</a>@else—@endif</td>
-            <td class="numeric">—</td>
-            <td>—</td>
+            <td class="numeric"><strong>{{ $figures['count'] }}</strong><span class="customer-spend">{{ \App\Support\Money::ugx($figures['total']) }}</span></td>
+            <td>@if ($figures['last'])<strong>{{ $figures['last']->sale_reference }}</strong><span class="customer-address">{{ $figures['last']->sale_date->format('d M Y g:i A') }}</span>@else No completed sales @endif</td>
             <td><x-status-badge :status="$customer->status" /></td>
             <td class="table-actions">
               <div class="customer-row-actions">
@@ -49,6 +50,10 @@
                 @can('update', $customer)
                   <a class="btn btn-outline-primary customer-action" href="{{ route('customers.edit', $customer) }}" aria-label="Edit {{ $customer->name }}"><i data-lucide="pencil" aria-hidden="true"></i><span>Edit</span></a>
                 @endcan
+                {{-- Only for a customer with a sale this role may see (any status), as frozen; it opens the details page. --}}
+                @if ($figures['hasSales'])
+                  <a class="btn btn-outline-primary customer-action" href="{{ route('customers.show', $customer) }}#sales-history" aria-label="View sales history for {{ $customer->name }}"><i data-lucide="receipt-text" aria-hidden="true"></i><span>Sales</span></a>
+                @endif
                 {{-- Activate / Deactivate: Administrator only, from the list only. Each is its own action, safe to repeat. --}}
                 @can('changeStatus', $customer)
                   @if ($customer->status === \App\Enums\RecordStatus::Active)

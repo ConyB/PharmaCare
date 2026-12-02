@@ -33,19 +33,19 @@ test('the footer says customer in the singular for one customer', function () {
     $this->get(route('customers.index'))->assertSee('Showing 1–1 of 1 customer<', false);
 });
 
-test('the table has the frozen columns, the address under the name and dashes for what does not exist yet', function () {
+test('the table has the frozen columns, the address under the name and the frozen zero figures for a customer without sales', function () {
     [, $organization] = customerListUser();
     Customer::factory()->create(['organization_id' => $organization->id, 'name' => 'With Address', 'address' => 'Plot 4, Kampala']);
     Customer::factory()->create(['organization_id' => $organization->id, 'name' => 'No Address']);
 
     $html = $this->get(route('customers.index'))->assertOk()->getContent();
 
+    // Since L12 the Purchases and Last Purchase columns hold real figures (Customers/CustomerSalesTest covers them).
     expect($html)->toContain('<th>Customer</th><th>Phone</th><th>Email</th><th class="numeric">Purchases</th><th>Last Purchase</th><th>Status</th><th class="table-actions">Actions</th>')
         ->and($html)->toContain('<span class="customer-address">Plot 4, Kampala</span>')
         ->and($html)->toContain('<span class="customer-address">No address recorded</span>')
-        ->and($html)->toContain('<td class="numeric">—</td>')
-        ->and($html)->not->toContain('UGX')
-        ->and($html)->not->toContain('No completed sales')
+        ->and($html)->toContain('<td class="numeric"><strong>0</strong><span class="customer-spend">UGX 0</span></td>')
+        ->and($html)->toContain('No completed sales')
         ->and($html)->not->toContain('<span>Sales</span>');
 });
 
