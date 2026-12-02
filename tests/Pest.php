@@ -350,6 +350,46 @@ function openingStockPayload(Branch $branch, array $overrides = []): array
 }
 
 /**
+ * A valid Point of Sale checkout body (L12) for the active branch, with the hidden fields the real page posts.
+ * $lines: [medicine, quantity] pairs; the shown total is worked out from the medicines' CURRENT prices (what the page
+ * showed), and a Cash payment pays exactly that unless amount_paid is overridden.
+ *
+ * @param  list<array{0: Medicine, 1: int|string}>  $lines
+ * @param  array<string, mixed>  $overrides
+ * @return array<string, mixed>
+ */
+function salePayload(Branch $branch, array $lines, array $overrides = []): array
+{
+    $total = 0;
+    foreach ($lines as [$medicine, $quantity]) {
+        // selling_price is always "digits.two digits", so removing the point gives exact cents (no float).
+        $total += (int) str_replace('.', '', $medicine->fresh()->selling_price) * (int) $quantity;
+    }
+
+    return [
+        'form_token' => Str::random(40),
+        'form_branch_id' => (string) $branch->id,
+        'customer_id' => '',
+        'payment_method' => 'Cash',
+        'amount_paid' => (string) intdiv($total, 100).($total % 100 ? '.'.str_pad((string) ($total % 100), 2, '0', STR_PAD_LEFT) : ''),
+        'items' => array_map(fn (array $line): array => ['medicine_id' => (string) $line[0]->id, 'quantity' => (string) $line[1]], $lines),
+        'shown_total_cents' => (string) $total,
+        'form_complete' => '1',
+        ...$overrides,
+    ];
+}
+
+/**
+ * An Active medicine of this organization at this selling price (L12 sale tests).
+ *
+ * @param  array<string, mixed>  $attributes
+ */
+function saleMedicine(Organization $organization, string $price = '1000.00', array $attributes = []): Medicine
+{
+    return Medicine::factory()->create(['organization_id' => $organization->id, 'selling_price' => $price, ...$attributes]);
+}
+
+/**
  * The SQL a callback runs, in order (transaction control statements are not queries and are not listed).
  *
  * @return list<string>
