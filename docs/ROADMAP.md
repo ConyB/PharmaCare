@@ -282,7 +282,7 @@ The decision asked for here (where adjustments and write-offs live, and which ro
 - **Open before deployment:** correcting a batch's number, expiry or cost (see "Still open" at the top of this file).
 
 **Done when:** no negative balance is possible; every change writes exactly one movement; another branch's stock cannot be touched; the concurrency rounds give 0 retries; tests pass.
-- [ ] L11B complete
+- [x] L11B complete
 
 ### L12 — POS, Sales and FEFO
 **Decide before starting:** whether to build sale cancellation. No screen or phase exists for it yet (Draft purchase cancellation exists since L9).
