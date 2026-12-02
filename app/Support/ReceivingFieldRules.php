@@ -2,6 +2,7 @@
 
 namespace App\Support;
 
+use App\Models\MedicineBatch;
 use App\Models\PurchaseItem;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Collection;
@@ -190,7 +191,6 @@ class ReceivingFieldRules
         $marks = [];
         $rows = [];
         $seen = [];
-        $todayText = $today->toDateString();
 
         $quantities = array_map(fn (mixed $row): ?int => is_array($row) ? self::quantity($row['quantity_received']) : null, $batches);
 
@@ -213,34 +213,22 @@ class ReceivingFieldRules
 
             $number = $row['batch_number'];
             $expiry = $row['expiry_date'];
-            $manufacture = $row['manufacture_date'];
+            $manufacture = $row['manufacture_date'] === '' ? null : $row['manufacture_date'];
+            $fieldErrors = self::batchFieldErrors($number, $manufacture, $expiry, $today);
 
-            if (! is_string($number) || $number === '') {
-                $fail('batch_number', self::NUMBER_MESSAGE);
-            } elseif (mb_strlen($number) > self::MAX_BATCH_NUMBER_LENGTH) {
-                $fail('batch_number', self::NUMBER_LENGTH_MESSAGE);
+            // The frozen order of the messages: number, quantity, expiry, manufacture date, duplicate.
+            if (isset($fieldErrors['batch_number'])) {
+                $fail('batch_number', $fieldErrors['batch_number']);
             }
 
             if ($quantities[$n] === null) {
                 $fail('quantity_received', self::QUANTITY_MESSAGE);
             }
 
-            if (! self::isDate($expiry) || $expiry <= $todayText) {
-                $fail('expiry_date', self::EXPIRY_MESSAGE);
-            } elseif ($expiry > self::LATEST_EXPIRY_DATE) {
-                $fail('expiry_date', self::EXPIRY_TOO_LATE_MESSAGE);
-            }
-
-            // The frozen "Manufacture date cannot be after expiry." needs no check of its own: a manufacture date is never
-            // after today and an expiry date is always after today (plan D17, decision 3).
-            if ($manufacture === null || $manufacture === '') {
-                $manufacture = null;
-            } elseif (! self::isDate($manufacture)) {
-                $fail('manufacture_date', self::MANUFACTURE_INVALID_MESSAGE);
-            } elseif ($manufacture < self::EARLIEST_MANUFACTURE_DATE) {
-                $fail('manufacture_date', self::MANUFACTURE_TOO_EARLY_MESSAGE);
-            } elseif ($manufacture > $todayText) {
-                $fail('manufacture_date', self::MANUFACTURE_FUTURE_MESSAGE);
+            foreach (['expiry_date', 'manufacture_date'] as $field) {
+                if (isset($fieldErrors[$field])) {
+                    $fail($field, $fieldErrors[$field]);
+                }
             }
 
             // Case is ignored, as the database collation ignores it: "ab12" and "AB12" are the same lot.
@@ -262,8 +250,67 @@ class ReceivingFieldRules
         return ['messages' => $messages, 'marks' => $marks, 'rows' => $messages === [] ? $rows : []];
     }
 
+    /**
+     * The rules of ONE batch's number and dates (receiving, and Record Opening Stock in L11B): the first problem of each
+     * field, keyed by field, or [] when all three are good. The manufacture date is optional (null). Dates are compared
+     * as YYYY-MM-DD text, which orders exactly like the dates themselves.
+     *
+     * @return array{batch_number?: string, expiry_date?: string, manufacture_date?: string}
+     */
+    public static function batchFieldErrors(mixed $number, mixed $manufacture, mixed $expiry, CarbonInterface $today): array
+    {
+        $errors = [];
+        $todayText = $today->toDateString();
+
+        if (! is_string($number) || $number === '') {
+            $errors['batch_number'] = self::NUMBER_MESSAGE;
+        } elseif (mb_strlen($number) > self::MAX_BATCH_NUMBER_LENGTH) {
+            $errors['batch_number'] = self::NUMBER_LENGTH_MESSAGE;
+        }
+
+        if (! self::isDate($expiry) || $expiry <= $todayText) {
+            $errors['expiry_date'] = self::EXPIRY_MESSAGE;
+        } elseif ($expiry > self::LATEST_EXPIRY_DATE) {
+            $errors['expiry_date'] = self::EXPIRY_TOO_LATE_MESSAGE;
+        }
+
+        // The frozen "Manufacture date cannot be after expiry." needs no check of its own: a manufacture date is never
+        // after today and an expiry date is always after today (plan D17, decision 3).
+        if ($manufacture === null) {
+            return $errors;
+        }
+
+        if (! self::isDate($manufacture)) {
+            $errors['manufacture_date'] = self::MANUFACTURE_INVALID_MESSAGE;
+        } elseif ($manufacture < self::EARLIEST_MANUFACTURE_DATE) {
+            $errors['manufacture_date'] = self::MANUFACTURE_TOO_EARLY_MESSAGE;
+        } elseif ($manufacture > $todayText) {
+            $errors['manufacture_date'] = self::MANUFACTURE_FUTURE_MESSAGE;
+        }
+
+        return $errors;
+    }
+
+    /**
+     * The lot rule (plan D17, decision 1): the expiry date of an earlier batch of this medicine with this number and a
+     * DIFFERENT expiry, anywhere in the organization (every branch, depleted batches included), or null. The database
+     * collation decides what "the same number" means (case and accents ignored). A plain read: the caller must already
+     * hold the medicine row FOR UPDATE, so a receive or an Opening Stock of the same medicine cannot pass it at once.
+     */
+    public static function otherLotExpiry(int $organizationId, int $medicineId, string $batchNumber, string $expiryDate): ?string
+    {
+        $other = MedicineBatch::forOrganization($organizationId)
+            ->where('medicine_id', $medicineId)
+            ->where('batch_number', $batchNumber)
+            ->where('expiry_date', '<>', $expiryDate)
+            ->orderBy('id')
+            ->value('expiry_date');
+
+        return $other === null ? null : (string) $other;
+    }
+
     /** A whole number from 1 to MAX_QUANTITY written with digits only (no sign, decimals or exponent), else null. */
-    private static function quantity(mixed $value): ?int
+    public static function quantity(mixed $value): ?int
     {
         if (! is_string($value) || preg_match('/^[0-9]{1,10}$/', $value) !== 1) {
             return null;

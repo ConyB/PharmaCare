@@ -419,6 +419,8 @@ The exact editable movement types may be restricted during implementation.
 
 Decided in plan D18: the ledger is view-only (L11A, Administrator and Pharmacist). Manual adjustment (Adjustment In / Out with Opening Stock), expired and damaged stock are recorded from Stock Details by the Administrator only (L11B). Returns stay deferred.
 
+Built in L11B (plan D19): the Record Opening Stock and Adjust / Write Off modals on Stock Details, Administrator only, with a confirm step. No approval step, no reversal or edit of an adjustment, no Pharmacist write-offs, no CSV import of opening stock. An Inactive medicine accepts only the outgoing types (Adjustment Out, Expired, Damaged).
+
 ## Excluded
 
 - complex warehouse routing;

@@ -536,7 +536,7 @@ Allowed:
 - Inspect batch breakdown
 - Access stock movement history
 - Access stock-related reports
-- Initiate approved stock adjustment workflows: **only the Administrator** records Opening Stock, Adjustment In, Adjustment Out, Expired and Damaged in the MVP, from Stock Details (plan D18, built in L11B)
+- Initiate approved stock adjustment workflows: **only the Administrator** records Opening Stock, Adjustment In, Adjustment Out, Expired and Damaged in the MVP, from Stock Details (plan D18, built in L11B: the Record Opening Stock and Adjust / Write Off buttons, `MedicineBatchPolicy::adjust`, plan D19)
 
 Not allowed:
 
@@ -593,7 +593,7 @@ Allowed:
 - Record expired stock adjustment where supported
 - Access reports
 
-The ledger (`/stock-movements`, the active branch) is view-only; adjustments and write-offs are recorded from Stock Details by the Administrator only (plan D18). The movement detail modal shows Reference Type to the Administrator only, as frozen: a display difference, not a permission.
+The ledger (`/stock-movements`, the active branch) is view-only; adjustments and write-offs are recorded from Stock Details by the Administrator only (plan D18). Built in L11B (plan D19): `MedicineBatchPolicy::adjust` (the buttons, modals and routes `stock.adjustments.store` and `stock.opening-stock.store`, which also carry `role:ADMIN`: the Pharmacist and the Cashier get 403 before any lookup). An Inactive medicine refuses Opening Stock and Adjustment In and allows Adjustment Out, Expired and Damaged. The movement detail modal shows Reference Type to the Administrator only, as frozen: a display difference, not a permission.
 
 ---
 

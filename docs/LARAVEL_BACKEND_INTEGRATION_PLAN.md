@@ -3863,12 +3863,84 @@ Affected:   L11A, L11B, L12 (same saleable rule inside the locked FEFO query), L
             and 46, ROLE_PERMISSION_MATRIX.md sections 11, 12 and 36, INFORMATION_ARCHITECTURE.md sections 9, 12, 13 and 14,
             FRONTEND_INVENTORY.md (screen rows, pagination, mismatches 5 and 12, questions 5, 7 and 12), SRS.md sections 8
             and 9, MVP_SCOPE.md section 13, AGENTS.md sections 23, 24 and 29, CLAUDE.md, README.md.
+            NOTE (L11B, D19): item 11's "nothing takes a locking read on stock_movements" is outdated; see D19 item 6.
 Migration:  one new migration with the two ledger indexes; no table, no column, no stock column anywhere.
 Frontend:   Current Stock, Stock Details, the Batch Details and Movement Details modals, Stock Movements (new views in
             inventory/stock and inventory/stock-movements, stock-movement-filters.js), Medicines list and details figures and
             links, the two sidebar links, one CSS rule. The frozen stock.js, batch-details.js and stock-movements.js are not
             loaded.
 SaaS:       None. Every query is scoped to the organization and the active branch.
+```
+
+**D19 — L11B Opening Stock, adjustments and write-offs (approved)**
+
+```text
+Decision:   Built as decided in D18 items 2 to 7, plus:
+            1. INACTIVE MEDICINE (decision 8): Expired, Damaged and Adjustment Out are allowed for an Inactive medicine (its
+               remaining stock must still be cleared from the books). Opening Stock and Adjustment In are refused, as receiving
+               refuses an inactive medicine (D17): "<Medicine> is inactive. Opening Stock and Adjustment In are not possible
+               until an Administrator reactivates it." Stock Details warns the Administrator first and disables Record Opening
+               Stock.
+            2. ADJUSTMENT IN ON AN EXPIRED BATCH: allowed, up to quantity_received (a recount of expired stock before it is
+               written off).
+            3. NOTES FORMAT (stock_movements.notes, "Notes / Reason"): Adjustment In / Out "<Reason>: <note>" (Count
+               Correction or Other); Opening Stock "Opening Stock" or "Opening Stock: <note>"; Expired the note or "Expired stock
+               written off."; Damaged the note. The reason prefix is written only by StockAdjustmentFieldRules::notesFor() /
+               openingStockNotes() and is a contract L17 relies on (DATABASE_DESIGN.md section 20).
+            4. TOKEN: a small StockAdjustmentToken (the PurchaseSaveToken steps: claimed after the Form Request, released on
+               every failure, remembered after the commit; key stock-adjustment:<org>:<user>:<sha256>); one token per modal per
+               page load. A resend after success is answered "This stock change was already saved." (the Form Request skips
+               its batch checks for a token that already saved). PurchaseSaveToken is unchanged.
+            5. LIMITS: Opening Stock quantity 1 to ReceivingFieldRules::MAX_QUANTITY (4,294,967,295, the INT UNSIGNED batch
+               column); adjustment quantities whole numbers within each type's limit; unit cost greater than 0 with at most two
+               decimals (Money); note at most 1000 characters (as purchase notes).
+            6. ADJ UNIQUENESS: the organization row FOR UPDATE (D18 item 7) plus a guard: after ReferenceNumberService gives
+               the next number, a LOCKING read (FOR SHARE) of that number refuses the save if it is already used ("The
+               adjustment number could not be generated. Please try again."). It reads the latest commit, not the snapshot,
+               so it stands in for the unique index stock_movements.reference_number cannot have. Its gap lock blocks nobody:
+               every writer of stock_movements locks the organization row before inserting (AGENTS.md section 29). This makes
+               D18 item 11's "nothing takes a locking read on stock_movements" outdated (the L11A migration comment is left
+               as written; ROADMAP.md and DATABASE_DESIGN.md say so).
+            7. REFERENCE INDEX: stock_movements_reference_index (organization_id, reference_number), not unique. EXPLAIN of the
+               ADJ max query without it (6,000 sample movements, rolled back): ref on the organization_id prefix of the type
+               index, 3,000 rows, "Using where"; with it: range on the new index, 400 rows, "Using index".
+            8. BUTTONS: in the Stock Details header actions after "Back to Current Stock": "Adjust / Write Off"
+               (outline-primary; disabled when the branch has no batch of the medicine) and "Record Opening Stock" (primary;
+               disabled for an Inactive medicine). Administrator only (MedicineBatchPolicy::adjust; the routes also carry
+               role:ADMIN, so a wrong role gets 403 before any lookup).
+            9. CONFIRM STEP: Save hides the form modal and opens the shared confirm dialog (never two modals at once); Cancel
+               brings the form back with what was typed; a form not filled in enough to describe the change is posted without
+               it (the server refuses it). The four adjustment types say "Batch B of <Medicine> in <Branch> goes from N to M
+               units (+/-q[, Expired Stock | Damaged Stock]). This cannot be undone; a mistake is corrected with another
+               adjustment." OPENING STOCK DOES NOT SAY THAT (its batch number, expiry date and cost can never be changed, and a
+               wrong expiry would make the lot rule refuse every later delivery of that lot with the correct expiry, depleted
+               batches included): it lists Batch Number, Quantity, Expiry Date (dd Mmm yyyy), Manufacture Date (or "none") and
+               Unit Cost and says "Check these carefully: the batch number, dates and cost cannot be changed later. Only the
+               quantity can be corrected with an adjustment." A correction workflow for a batch's number, expiry or cost (from
+               receiving or Opening Stock) does not exist; ROADMAP.md lists it as an open item that needs a decision before
+               deployment.
+           10. STALE BALANCE: the modal posts the remaining quantity the page showed (shown_remaining); a batch whose balance
+               changed since is refused on the locked row with "Batch B changed after you opened this form: it now has N units
+               remaining. Check the quantity and try again." and nothing is saved. The branch shown is only compared with the
+               working branch (D16 item 9).
+           11. SHARED CODE: ActingUser::lock (moved from PurchaseService::lockActingUser) and ReceivingFieldRules::
+               batchFieldErrors / otherLotExpiry / quantity (extracted from receiving) are used by both workflows; receiving's
+               behaviour and messages are unchanged (its tests pass unedited). x-form.select gained an opt-in option-data prop.
+           12. CONCURRENCY: rounds L-Q (two write-offs of one batch beyond its balance: one succeeds, the balance never below 0,
+               exactly one movement; four adjustments at once: four distinct consecutive ADJ numbers; a write-off against a
+               receive of the same medicine; Opening Stock against a receive of the same lot with another expiry: exactly one;
+               adjustments among purchase/medicine/supplier/user/branch saves and a receive; an adjustment while its
+               Administrator is deactivated): 0 retries.
+Reason:     The first phase that changes stock after receiving: each change must happen once, in the right branch and batch,
+            with a recorded reason, exactly one movement and a unique number, and no balance may go below zero.
+Affected:   L11B; L12 (organization row before medicines and batches, every movement writer locks the organization row,
+            reconciliation per batch), L15 (written-off batches leave the alerts), L17 (reason from the notes prefix); ROADMAP.md,
+            DATABASE_DESIGN.md sections 18, 20, 36.3, 41 and 46, ROLE_PERMISSION_MATRIX.md sections 11 and 12,
+            FRONTEND_INVENTORY.md, SRS.md, MVP_SCOPE.md section 13, AGENTS.md section 29, CLAUDE.md, README.md.
+Migration:  one new migration: stock_movements_reference_index (organization_id, reference_number). No table, no column.
+Frontend:   Stock Details: two header buttons, the inactive-medicine warning, two modals (_adjust-modal, _opening-stock-modal),
+            stock-adjustment.js. Deliberate additions: the frozen prototype has no adjustment UI.
+SaaS:       None. Every query is scoped to the organization and the active branch; ADJ numbers run per organization.
 ```
 
 ---

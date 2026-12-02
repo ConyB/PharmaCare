@@ -303,6 +303,53 @@ function stockBatch(Medicine $medicine, Branch $branch, int $remaining, string $
 }
 
 /**
+ * A valid Adjust / Write Off modal body (L11B) for this batch, with the hidden fields the real modal posts: the page showed
+ * the batch's current balance, in the batch's branch.
+ *
+ * @param  array<string, mixed>  $overrides
+ * @return array<string, mixed>
+ */
+function stockAdjustPayload(MedicineBatch $batch, string $type, int|string $quantity, array $overrides = []): array
+{
+    return [
+        '_modal' => 'stock-adjust',
+        'form_token' => Str::random(40),
+        'form_branch_id' => (string) $batch->branch_id,
+        'page' => '1',
+        'type' => $type,
+        'batch_id' => (string) $batch->id,
+        'quantity' => (string) $quantity,
+        'reason' => 'Count Correction',
+        'notes' => 'Shelf count',
+        'shown_remaining' => (string) $batch->quantity_remaining,
+        ...$overrides,
+    ];
+}
+
+/**
+ * A valid Record Opening Stock modal body (L11B), opened in this branch: 50 units at UGX 2,500.50, expiring a year from now.
+ *
+ * @param  array<string, mixed>  $overrides
+ * @return array<string, mixed>
+ */
+function openingStockPayload(Branch $branch, array $overrides = []): array
+{
+    return [
+        '_modal' => 'stock-opening',
+        'form_token' => Str::random(40),
+        'form_branch_id' => (string) $branch->id,
+        'page' => '1',
+        'batch_number' => 'OPEN-1',
+        'quantity' => '50',
+        'manufacture_date' => '',
+        'expiry_date' => now()->addYear()->toDateString(),
+        'unit_cost' => '2500.50',
+        'notes' => '',
+        ...$overrides,
+    ];
+}
+
+/**
  * The SQL a callback runs, in order (transaction control statements are not queries and are not listed).
  *
  * @return list<string>

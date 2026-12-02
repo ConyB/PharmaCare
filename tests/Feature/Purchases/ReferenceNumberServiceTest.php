@@ -2,8 +2,10 @@
 
 use App\Enums\ReferenceType;
 use App\Exceptions\ReferenceSequenceFull;
+use App\Models\MedicineBatch;
 use App\Models\Organization;
 use App\Models\Purchase;
+use App\Models\StockMovement;
 use App\Services\ReferenceNumberService;
 use Illuminate\Support\Carbon;
 
@@ -51,6 +53,25 @@ test('after 999999 the number is refused, never widened to seven digits', functi
 
     expect(fn () => nextPurchaseReference($organization, Carbon::parse('2026-06-01')))->toThrow(ReferenceSequenceFull::class)
         ->and(nextPurchaseReference($organization, Carbon::parse('2027-01-01')))->toBe('PUR-2027-000001');
+});
+
+test('ADJ numbers come from the movements of the organization and year, apart from PUR numbers (L11B)', function () {
+    $mine = Organization::factory()->create();
+    $other = Organization::factory()->create();
+    $next = fn (Organization $organization, string $at): string => app(ReferenceNumberService::class)->next($organization->id, ReferenceType::Adjustment, Carbon::parse($at));
+
+    expect($next($mine, '2026-06-01'))->toBe('ADJ-2026-000001');
+
+    // A receipt movement carries a PUR number in the same column; it never counts as an ADJ number, and the reverse.
+    $batch = MedicineBatch::factory()->create(['organization_id' => $mine->id]);
+    StockMovement::factory()->create(['medicine_batch_id' => $batch->id, 'reference_number' => 'PUR-2026-000500']);
+    StockMovement::factory()->create(['medicine_batch_id' => $batch->id, 'reference_number' => 'ADJ-2026-000007']);
+    StockMovement::factory()->create(['medicine_batch_id' => MedicineBatch::factory()->create(['organization_id' => $other->id])->id, 'reference_number' => 'ADJ-2026-000090']);
+
+    expect($next($mine, '2026-06-01'))->toBe('ADJ-2026-000008')
+        ->and($next($other, '2026-06-01'))->toBe('ADJ-2026-000091')
+        ->and($next($mine, '2027-01-01'))->toBe('ADJ-2027-000001')
+        ->and(nextPurchaseReference($mine, Carbon::parse('2026-06-01')))->toBe('PUR-2026-000001');
 });
 
 test('a saved reference of an unexpected shape is reported, not guessed', function () {

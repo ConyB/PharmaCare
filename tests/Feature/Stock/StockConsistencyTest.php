@@ -2,6 +2,7 @@
 
 use App\Models\Branch;
 use App\Models\Medicine;
+use App\Models\MedicineBatch;
 use App\Models\SystemSetting;
 use Illuminate\Support\Carbon;
 
@@ -39,6 +40,34 @@ test('the same medicine shows the same figures on Current Stock, Stock Details, 
         ->and($list)->toContain('<span class="stat-label">Low Stock Medicines</span><strong class="stat-value">1</strong>')
         ->toContain('<span class="stat-label">Expiring Batches</span><strong class="stat-value">1</strong>');
 })->with(['admin', 'pharmacist', 'cashier']);
+
+test('after Opening Stock, an adjustment and both write-offs every page shows the new figures, and the ledger the new types (L11B)', function () {
+    [, $organization, $branch] = signedInAs('admin');
+    $medicine = Medicine::factory()->create(['organization_id' => $organization->id, 'name' => 'Adjusted Med', 'reorder_level' => 30]);
+    $expired = stockBatch($medicine, $branch, 6, '2026-06-01', ['batch_number' => 'OLD-1', 'quantity_received' => 6]);
+
+    $this->post(route('stock.opening-stock.store', $medicine), openingStockPayload($branch, ['batch_number' => 'NEW-1', 'quantity' => '40', 'expiry_date' => '2026-09-01']))->assertSessionHas('toast.type', 'success');
+    $new = MedicineBatch::query()->where('batch_number', 'NEW-1')->sole();
+    $this->post(route('stock.adjustments.store', $medicine), stockAdjustPayload($new, 'ADJUSTMENT_OUT', 5))->assertSessionHas('toast.type', 'success');
+    $this->post(route('stock.adjustments.store', $medicine), stockAdjustPayload($new->fresh(), 'DAMAGED', 3, ['notes' => 'Crushed']))->assertSessionHas('toast.type', 'success');
+    $this->post(route('stock.adjustments.store', $medicine), stockAdjustPayload($new->fresh(), 'ADJUSTMENT_IN', 1))->assertSessionHas('toast.type', 'success');
+    $this->post(route('stock.adjustments.store', $medicine), stockAdjustPayload($expired, 'EXPIRED', 6, ['notes' => '']))->assertSessionHas('toast.type', 'success');
+
+    // 40 - 5 - 3 + 1 = 33 saleable (In Stock above 30); the expired batch is written off to 0.
+    expect($new->fresh()->quantity_remaining)->toBe(33)->and($expired->fresh()->quantity_remaining)->toBe(0)
+        ->and($this->get(route('stock.index'))->getContent())->toMatch('/Adjusted Med.*?<td class="numeric">33<\/td>/s')
+        ->and($this->get(route('stock.show', $medicine))->getContent())->toContain('<span>Saleable Stock</span><strong>33</strong>')
+        ->toContain('<span>Physical Remaining Quantity</span><strong>33</strong>')->toContain('<span class="badge-status success">In Stock</span>')->not->toContain('excluded from saleable stock')
+        ->and($this->get(route('medicines.index'))->getContent())->toMatch('/Adjusted Med.*?<td class="numeric">33<\/td>/s')
+        ->and($this->get(route('medicines.show', $medicine))->getContent())->toContain('<span>Current Saleable Stock</span><strong>33</strong>');
+
+    $ledger = $this->get(route('stock-movements.index'))->getContent();
+    expect($ledger)->toContain('<span class="badge-status warning">Adjustment In</span>')->toContain('<span class="badge-status warning">Adjustment Out</span>')
+        ->toContain('<span class="badge-status neutral">Expired Stock</span>')->toContain('<span class="badge-status neutral">Damaged Stock</span>')
+        ->toContain('ADJ-2026-000005')->toContain('Opening Stock')->toContain('Count Correction: Shelf count')->toContain('Crushed')
+        ->toContain('>Adjustment In</option>')->toContain('>Adjustment Out</option>')->toContain('>Expired Stock</option>')->toContain('>Damaged Stock</option>');
+    expect($this->get(route('stock-movements.index', ['type' => 'EXPIRED']))->getContent())->toContain('Expired stock written off.')->not->toContain('Crushed');
+});
 
 test('the Medicines stock status filter and Current Stock give the same rows and totals across pages', function () {
     [, $organization, $branch] = signedInAs('pharmacist');

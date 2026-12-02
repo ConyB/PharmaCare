@@ -25,6 +25,8 @@ A branch-aware Pharmacy Management System for Uganda, built with Laravel and a B
 
 **Current stock** (since L11A) is never stored: `App\Support\CurrentStock` derives it for the active branch from the batch balances (saleable = batches that have not expired; status from the reorder level; expiry risk from the batches with stock), so every page shows the same figure.
 
+**Opening Stock, adjustments and write-offs** (since L11B): the Administrator records them from Stock Details (Record Opening Stock; Adjust / Write Off for Adjustment In, Adjustment Out, Expired and Damaged). Each action is one transaction in `App\Services\StockAdjustmentService` that writes exactly one stock movement with its own `ADJ-<year>-<number>` reference and changes one batch's balance by exactly that quantity (never below zero). A batch's number, expiry and cost cannot be corrected afterwards yet (an open item before deployment, see `docs/ROADMAP.md`).
+
 ## Tech stack
 
 - Laravel 13, PHP 8.5, MySQL 8.4 (local databases `pharmacare` and `pharmacare_test`), hosted on Laravel Cloud
