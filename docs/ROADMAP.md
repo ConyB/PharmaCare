@@ -306,7 +306,7 @@ Use `DB::transaction()`, `lockForUpdate()` and re-check quantity. The `expiry_da
 - **L16 (dashboards):** sales figures (Today's Sales, Transactions, Recent Sales, the Cashier's own sales) use `SalePolicy::limitToVisible()` and Completed sales, with Kampala days bound as values (as Sales History); Recent Sales is the Sales History query (newest first). The links are already in place.
 - **L17 (reports):** money from `sales.total_amount` of Completed sales; line detail from the `sale_items` snapshots (`unit_price`, `line_total`), never the current price; cost of goods sold = `sale_item_batches.quantity` x the batch's `purchase_cost`, in exact cents (`Money`); sale movements are found by `reference_type` = `Sale` and `reference_id`. Branch-scoped; `All Branches` only as a reporting scope; the Cashier has no reports.
 - **L20 (audit):** per batch, received or Opening Stock + Adjustment In - Adjustment Out - Expired - Damaged - Sale = `quantity_remaining`; every Completed sale has its receipt, its allocations add up to each item and one SALE movement exists per allocation (the concurrency check's `saleIntegrityProblems()` does the same).
-- [ ] L12 complete
+- [x] L12 complete
 
 ### L12B — Sale cancellation
 Decided in plan D20 (decision 1); built after L12 merges, as its own small phase. Its details are decided before it starts.
