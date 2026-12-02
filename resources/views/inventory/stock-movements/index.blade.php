@@ -64,7 +64,7 @@
       </div>
       <div class="filter-control">
         <label class="form-label" for="movementDate">Date</label>
-        <select class="form-select" id="movementDate" name="date" data-auto-submit>
+        <select class="form-select" id="movementDate" name="date" data-auto-submit data-date-preset>
           @foreach (['all' => 'All Dates', 'today' => 'Today', '7' => 'Last 7 Days', '30' => 'Last 30 Days', 'custom' => 'Custom Range'] as $value => $text)
             <option value="{{ $value }}" @selected($preset === $value)>{{ $text }}</option>
           @endforeach

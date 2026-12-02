@@ -8,6 +8,7 @@ use App\Models\Customer;
 use App\Models\Medicine;
 use App\Models\MedicineCategory;
 use App\Models\Purchase;
+use App\Models\Sale;
 use App\Models\Supplier;
 use App\Models\User;
 use App\Services\CsvImport\CsvImportModule;
@@ -73,6 +74,10 @@ class AppServiceProvider extends ServiceProvider
         // The role middleware runs first (see bootstrap/app.php). The BRANCH is checked by PurchaseController, because an
         // Administrator is told when a purchase belongs to another branch, and everyone else gets a plain 404.
         Route::bind('purchase', fn (string $value): Purchase => Purchase::forOrganization(request()->user()->organization_id)->findOrFail($value));
+
+        // {sale} only finds a sale of the signed-in user's own organization (another organization's is a 404). The BRANCH is
+        // checked by SaleBranchGuard (another branch's sale is a 404 too) and whose sale it is by SalePolicy::view().
+        Route::bind('sale', fn (string $value): Sale => Sale::forOrganization(request()->user()->organization_id)->findOrFail($value));
 
         // {customer} only finds a customer of the signed-in user's own organization (another organization's is a 404).
         // Who may use a route is decided before this runs, by the role middleware (see bootstrap/app.php).

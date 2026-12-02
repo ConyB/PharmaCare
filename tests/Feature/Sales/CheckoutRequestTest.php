@@ -18,15 +18,16 @@ beforeEach(function () {
     $this->travelTo(Carbon::parse('2026-06-15 10:00:00'));   // Africa/Kampala
 });
 
-test('every role completes a sale: the stock leaves the batch and the success toast follows', function (string $role) {
+test('every role completes a sale: Sale Details opens with the success toast and the stock leaves the batch', function (string $role) {
     [$user, $organization, $branch] = signedInAs($role);
     $medicine = saleMedicine($organization, '1500.00');
     $batch = stockBatch($medicine, $branch, 10, '2027-01-01');
 
-    $this->post(route('pos.checkout'), salePayload($branch, [[$medicine, 4]], ['amount_paid' => '10000']))
-        ->assertSessionHas('toast', ['type' => 'success', 'message' => 'Sale completed and receipt generated.']);
+    $response = $this->post(route('pos.checkout'), salePayload($branch, [[$medicine, 4]], ['amount_paid' => '10000']));
 
     $sale = Sale::sole();
+    $response->assertRedirect(route('sales.show', $sale))
+        ->assertSessionHas('toast', ['type' => 'success', 'message' => 'Sale completed and receipt generated.']);
     expect($sale->user_id)->toBe($user->id)
         ->and($sale->only(['total_amount', 'amount_paid', 'change_amount']))->toBe(['total_amount' => '6000.00', 'amount_paid' => '10000.00', 'change_amount' => '4000.00'])
         ->and($batch->fresh()->quantity_remaining)->toBe(6)
@@ -70,7 +71,9 @@ test('a double submit sells once: the second request is told the sale was alread
     $payload = salePayload($branch, [[$medicine, 3]]);
 
     $this->post(route('pos.checkout'), $payload)->assertSessionHas('toast.type', 'success');
-    $this->post(route('pos.checkout'), $payload)->assertSessionHas('toast', ['type' => 'info', 'message' => 'This sale was already completed.']);
+    $this->post(route('pos.checkout'), $payload)
+        ->assertRedirect(route('sales.show', Sale::sole()))
+        ->assertSessionHas('toast', ['type' => 'info', 'message' => 'This sale was already completed.']);
 
     expect(Sale::count())->toBe(1)
         ->and($batch->fresh()->quantity_remaining)->toBe(7)

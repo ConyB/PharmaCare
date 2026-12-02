@@ -13,6 +13,7 @@ use App\Http\Controllers\MedicineController;
 use App\Http\Controllers\PosController;
 use App\Http\Controllers\PurchaseController;
 use App\Http\Controllers\PurchaseReceivingController;
+use App\Http\Controllers\SaleController;
 use App\Http\Controllers\StockAdjustmentController;
 use App\Http\Controllers\StockController;
 use App\Http\Controllers\StockMovementController;
@@ -149,6 +150,14 @@ Route::middleware(['auth', 'active', 'no-store'])->group(function () {
     Route::controller(PosController::class)->group(function () {
         Route::get('/pos', 'index')->name('pos.index');
         Route::post('/pos', 'checkout')->name('pos.checkout');
+    });
+
+    // Sales History and Sale Details (L12, plan D20): read-only, in the ACTIVE branch, for all three roles; the Cashier
+    // sees only their own sales (SalePolicy). {sale} is the organization-scoped binding (another organization's sale is a
+    // 404); another branch's sale is a 404 too (SaleBranchGuard). There is no edit, cancel or delete route.
+    Route::controller(SaleController::class)->group(function () {
+        Route::get('/sales', 'index')->name('sales.index');
+        Route::get('/sales/{sale}', 'show')->whereNumber('sale')->name('sales.show');
     });
 
     // Customers: full pages. All three roles may look, add and edit (the Cashier too); only the Administrator activates

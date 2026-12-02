@@ -93,10 +93,10 @@ class PosController extends Controller
         return $this->completed($sale->id, 'success', SaleFieldRules::SUCCESS_MESSAGE);
     }
 
-    /** After a completed sale. Sale Details comes in the next step of L12; until then, back to a fresh Point of Sale. */
+    /** After a completed sale: its Sale Details (L13 switches this to the receipt page, plan D20 decision 2). */
     private function completed(int $saleId, string $type, string $message): RedirectResponse
     {
-        return redirect()->route('pos.index')->with('toast', ['type' => $type, 'message' => $message]);
+        return redirect()->route('sales.show', $saleId)->with('toast', ['type' => $type, 'message' => $message]);
     }
 
     /** Back to the Point of Sale with the cart, customer, payment and amount refilled, and the message in #posError. */
