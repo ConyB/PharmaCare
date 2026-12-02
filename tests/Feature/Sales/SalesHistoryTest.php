@@ -7,6 +7,7 @@ use App\Models\Sale;
 use App\Models\SaleItem;
 use App\Models\User;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
 
 beforeEach(function () {
     $this->travelTo(Carbon::parse('2026-06-15 10:00:00'));   // Africa/Kampala
@@ -173,6 +174,23 @@ test('the frozen empty states', function () {
     $this->get(route('sales.index', ['search' => 'nothing']))->assertSee('No sales match your search.');
     $this->get(route('sales.index', ['payment' => 'Mobile Money']))->assertSee('No sales match the selected filters.')->assertSee('Reset Filters');
 });
+
+test('the Cashier\'s list is read through the (organization, branch, user, sale_date) index; the other roles\' list needs no hint', function (string $role, bool $hinted) {
+    [$user] = signedInAs($role);
+    historySale($user);
+    DB::flushQueryLog();
+    DB::enableQueryLog();
+
+    $this->get(route('sales.index'));
+
+    $list = collect(DB::getQueryLog())->pluck('query')->first(fn (string $sql): bool => str_contains($sql, 'from `sales`') && str_contains($sql, 'limit 10'));
+    DB::disableQueryLog();
+    expect(str_contains($list, 'force index (sales_user_history_index)'))->toBe($hinted);
+})->with([
+    'cashier' => ['cashier', true],
+    'pharmacist' => ['pharmacist', false],
+    'admin' => ['admin', false],
+]);
 
 test('customer and user names are escaped', function () {
     [$admin, $organization, $branch] = signedInAs('admin');

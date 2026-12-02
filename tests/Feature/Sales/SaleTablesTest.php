@@ -167,6 +167,14 @@ test('the sale statuses and payment methods are exactly the approved ones', func
         ->and(array_map(fn (PaymentMethod $method): string => $method->value, PaymentMethod::cases()))->toBe(['Cash', 'Mobile Money']);
 });
 
+test('the highest number is read as one step backwards along the reference index, not a MAX() over the year', function () {
+    $sale = Sale::factory()->create(['sale_reference' => 'SAL-2026-000009']);
+
+    $statements = statementsOf(fn () => DB::transaction(fn (): string => app(ReferenceNumberService::class)->next($sale->organization_id, ReferenceType::Sale, Carbon::parse('2026-06-15'))));
+
+    expect($statements)->toBe(['select `sale_reference` from `sales` where `organization_id` = ? and `sale_reference` like ? order by `sale_reference` desc limit 1']);
+});
+
 test('SAL and RCP numbers have their own sequence per organization and year, read from their own tables', function () {
     $sale = Sale::factory()->create(['sale_reference' => 'SAL-2026-000041']);
     Receipt::factory()->create(['sale_id' => $sale->id, 'receipt_number' => 'RCP-2026-000007']);

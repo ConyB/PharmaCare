@@ -46,10 +46,15 @@ class ReferenceNumberService
 
         $stem = $type->prefix().'-'.($at ?? now())->format('Y').'-';
 
+        // The highest number as ONE step backwards along the (organization_id, reference) index (L12, plan D20): a MAX()
+        // with this LIKE read every number of the year (EXPLAIN on sales: the whole organization through another index),
+        // and a checkout runs this while it holds the organization row.
         $highest = DB::table($type->table())
             ->where('organization_id', $organizationId)
             ->where($type->column(), 'like', $stem.'%')
-            ->max($type->column());
+            ->orderByDesc($type->column())
+            ->limit(1)
+            ->value($type->column());
 
         $number = 1;
 

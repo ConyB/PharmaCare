@@ -59,6 +59,10 @@ class SaleController extends Controller
         };
 
         $sales = $visible()
+            // The Cashier's own sales are read through (organization, branch, user, sale_date): without the hint MySQL
+            // intersects the branch and user foreign-key indexes and sorts every one of the Cashier's sales (EXPLAIN,
+            // plan D20). The other roles' list already uses sales_history_index.
+            ->when(! $user->can('viewOthersSales', Sale::class), fn (Builder $query) => $query->forceIndex('sales_user_history_index'))
             ->with(['customer:id,name', 'user:id,name'])
             ->withCount('items')
             ->when($invalidRange, fn (Builder $query) => $query->whereRaw('1 = 0'))
