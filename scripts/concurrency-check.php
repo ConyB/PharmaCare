@@ -1,10 +1,11 @@
 <?php
 
 /*
- * REAL PARALLEL CHECK of the purchase, receiving, stock adjustment and checkout locks (L9, L10, L11B and L12, plan
- * decisions D16, D17, D19 and D20). Rounds A-F are the purchase saves; rounds G-K are receiving (PurchaseService::receive);
+ * REAL PARALLEL CHECK of the purchase, receiving, stock adjustment, checkout and cancellation locks (L9, L10, L11B, L12
+ * and L12B, plan decisions D16, D17, D19, D20 and D21). Rounds A-F are the purchase saves; rounds G-K are receiving (PurchaseService::receive);
  * rounds L-Q are Opening Stock, adjustments and write-offs (StockAdjustmentService); rounds R-Z are Point of Sale
- * checkouts (SaleCheckoutService), and the script prints how long a checkout holds the organization row. Pest cannot do
+ * checkouts (SaleCheckoutService), and the script prints how long a checkout holds the organization row; rounds AA-AG are
+ * sale cancellations (SaleCancellationService, L12B, plan D21), and it prints how long a cancellation holds it. Pest cannot do
  * this: RefreshDatabase wraps each test
  * in ONE transaction, so two requests never really run at the same time. This script starts separate PHP processes that
  * wait for the same instant and then hit the real routes and services together, on `pharmacare_test` ONLY.
@@ -42,6 +43,7 @@ use App\Models\Supplier;
 use App\Models\User;
 use App\Services\BranchService;
 use App\Services\MedicineService;
+use App\Services\SaleCheckoutService;
 use App\Services\SupplierService;
 use App\Services\UserService;
 use Illuminate\Contracts\Http\Kernel as HttpKernel;
@@ -64,6 +66,18 @@ final class ChildActingAs
 
         return $next($request);
     }
+}
+
+/**
+ * The batches this script makes DIRECTLY in the database (worldBatch, saleBatch), with the balance the script gave each
+ * one: the only batches allowed to have no creating movement in batchLedgerProblems(), and they start from that balance
+ * (the script sometimes leaves room below quantity_received for Adjustment In rounds). Every other batch is made by
+ * receiving or Opening Stock and must have exactly one creating movement.
+ */
+final class ScriptBatches
+{
+    /** @var array<int, int> batch id => the quantity_remaining the script created it with */
+    public static array $start = [];
 }
 
 const DATABASE = 'pharmacare_test';
@@ -654,7 +668,7 @@ function runParent(string $root): int
         $problems = failedOnes($results, fn (array $r): bool => ($r['data']['status'] ?? 0) === 302);
         if (DB::table('customers')->where('id', $customer->id)->value('status') !== 'Inactive'
             || ! ((soldOne($results[0]) && $sales === 1) || (refusedOne($results[0]) && $sales === 0))) {
-            $problems[] = "the checkout answered ".($results[0]['data']['location'] ?? '?')." with $sales sale(s)";
+            $problems[] = 'the checkout answered '.($results[0]['data']['location'] ?? '?')." with $sales sale(s)";
         }
         $report("X$round. checkout against the customer's deactivation (".($sales ? 'sold first' : 'refused').')', $results, $problems);
     }
@@ -700,10 +714,161 @@ function runParent(string $root): int
         $report("Z$round. the same checkout token twice", $results, $problems);
     }
 
+    // ---- L12B: sale cancellations (SaleCancellationService) -----------------------------------------------------------
+    // Every sale is made by the parent through the real checkout; every round then checks each sale against its
+    // allocations and every batch of the organization against its ledger (saleIntegrityProblems, batchLedgerProblems).
+    $cancelTimes = [];
+    $cancelTimed = function (array $results, array $positions) use (&$cancelTimes): void {
+        foreach ($positions as $position) {
+            // tx_ms exists only for a COMMITTED transaction: a refused cancellation rolls back and is not measured.
+            if (isset($results[$position]['tx_ms'])) {
+                $cancelTimes[] = $results[$position]['tx_ms'];
+            }
+        }
+    };
+    $answered = fn (array $r): bool => ($r['data']['status'] ?? 0) === 302;
+    $books = fn (): array => array_merge(saleIntegrityProblems($world['org']), batchLedgerProblems($world['org']));
+
+    // AA. Two cancellations of the same sale at the same instant (3 repeats): exactly one cancels; the batch gets its 4
+    //     units back once and exactly one SALE_CANCELLED movement exists.
+    foreach (range(1, 3) as $round) {
+        $medicine = Medicine::factory()->create(['organization_id' => $world['org']]);
+        $batch = saleBatch($world, $medicine->id, $world['main'], 10, 10);
+        $saleId = parentSale($world, [[$medicine->id, 4]]);
+        $results = runRound($root, [cancelJob($saleId, $world['admin1']), cancelJob($saleId, $world['admin2'])]);
+        $cancelTimed($results, [0, 1]);
+        $problems = array_merge(failedOnes($results, $answered), $books());
+        if (saleStatus($saleId) !== 'Cancelled' || cancelledCount($saleId) !== 1 || remainingOf($batch) !== 10) {
+            $problems[] = 'expected one cancellation; got '.saleStatus($saleId).', '.cancelledCount($saleId).' SALE_CANCELLED, '.remainingOf($batch).' left';
+        }
+        $report("AA$round. two cancellations of the same sale", $results, $problems);
+    }
+
+    // AB. A cancellation against a checkout of the same batch (received 10, the sale took 4, the checkout wants 5; 3
+    //     repeats): both happen in either order and the batch ends at 5, never below 0 or above 10.
+    foreach (range(1, 3) as $round) {
+        $medicine = Medicine::factory()->create(['organization_id' => $world['org']]);
+        $batch = saleBatch($world, $medicine->id, $world['main'], 10, 10);
+        $saleId = parentSale($world, [[$medicine->id, 4]]);
+        $results = runRound($root, [cancelJob($saleId, $world['admin1']), checkoutJob($world['cashier'], $world['main'], [[$medicine->id, 5]])]);
+        $cancelTimed($results, [0]);
+        $timed([$results[1]]);
+        $problems = array_merge(failedOnes($results, $answered), $books());
+        if (saleStatus($saleId) !== 'Cancelled' || ! soldOne($results[1]) || remainingOf($batch) !== 5) {
+            $problems[] = 'expected the cancellation and the sale; got '.saleStatus($saleId).', '.remainingOf($batch).' left';
+        }
+        $report("AB$round. cancellation against a checkout of the same batch", $results, $problems);
+    }
+
+    // AC. A cancellation against an Adjustment Out of 3 on the same batch (6 left after the sale; 3 repeats). Cancellation
+    //     first: 10, and the Adjustment Out is refused (the page showed 6). Adjustment first: 3, then 7.
+    foreach (range(1, 3) as $round) {
+        $medicine = Medicine::factory()->create(['organization_id' => $world['org']]);
+        $batch = saleBatch($world, $medicine->id, $world['main'], 10, 10);
+        $saleId = parentSale($world, [[$medicine->id, 4]]);
+        $results = runRound($root, [cancelJob($saleId, $world['admin1']), adjustJob($world, $batch->fresh(), $world['admin2'], 'ADJUSTMENT_OUT', 3)]);
+        $cancelTimed($results, [0]);
+        $remaining = remainingOf($batch);
+        $adjusted = adjustmentCount([$batch->id]);
+        $problems = array_merge(failedOnes($results, $answered), $books(), duplicateAdjustmentReferences($world['org']));
+        if (saleStatus($saleId) !== 'Cancelled' || ! (($adjusted === 0 && $remaining === 10) || ($adjusted === 1 && $remaining === 7))) {
+            $problems[] = 'a mixture: '.saleStatus($saleId).", $adjusted adjustment(s), $remaining left";
+        }
+        $report("AC$round. cancellation against an Adjustment Out (".($adjusted ? 'adjusted first' : 'cancelled first').')', $results, $problems);
+    }
+
+    // AD. A cancellation against an Adjustment In of 4 that fills the batch again (6 left, received 10; 3 repeats): exactly
+    //     ONE of them happens and the batch ends at 10, never above. Adjustment first: the batch limit refuses the whole
+    //     cancellation (the sale stays Completed). Cancellation first: the Adjustment In is refused (the page showed 6).
+    foreach (range(1, 3) as $round) {
+        $medicine = Medicine::factory()->create(['organization_id' => $world['org']]);
+        $batch = saleBatch($world, $medicine->id, $world['main'], 10, 10);
+        $saleId = parentSale($world, [[$medicine->id, 4]]);
+        $results = runRound($root, [cancelJob($saleId, $world['admin1']), adjustJob($world, $batch->fresh(), $world['admin2'], 'ADJUSTMENT_IN', 4)]);
+        $cancelTimed($results, [0]);
+        $adjusted = adjustmentCount([$batch->id]);
+        $status = saleStatus($saleId);
+        $problems = array_merge(failedOnes($results, $answered), $books(), duplicateAdjustmentReferences($world['org']));
+        $adjustedFirst = $adjusted === 1 && $status === 'Completed' && cancelledCount($saleId) === 0;
+        $cancelledFirst = $adjusted === 0 && $status === 'Cancelled';
+        if (remainingOf($batch) !== 10 || ! ($adjustedFirst xor $cancelledFirst)) {
+            $problems[] = "expected exactly one of them; got $status, $adjusted adjustment(s), ".remainingOf($batch).' left';
+        }
+        $report("AD$round. cancellation against an Adjustment In (".($adjustedFirst ? 'adjusted first' : 'cancelled first').')', $results, $problems);
+    }
+
+    // AE. A cancellation against a receive of the same medicine (3 repeats): both happen.
+    foreach (range(1, 3) as $round) {
+        $medicine = Medicine::factory()->create(['organization_id' => $world['org']]);
+        $batch = saleBatch($world, $medicine->id, $world['main'], 10, 10);
+        $saleId = parentSale($world, [[$medicine->id, 3]]);
+        $draft = makeDraftWith($world, [$medicine->id]);
+        $results = runRound($root, [cancelJob($saleId, $world['admin1']), receiveJob($draft, $world['pharmacist'], "AE$round", now()->addYears(2)->toDateString())]);
+        $cancelTimed($results, [0]);
+        $problems = array_merge(failedOnes($results, $answered), $books());
+        if (saleStatus($saleId) !== 'Cancelled' || remainingOf($batch) !== 10 || DB::table('purchases')->where('id', $draft['id'])->value('status') !== 'Received') {
+            $problems[] = 'the cancellation or the receive did not happen exactly once';
+        }
+        $report("AE$round. cancellation against a receive of the same medicine", $results, $problems);
+    }
+
+    // AF. A cancellation against a save that changes the medicine's price (3 repeats): both happen, and the sale's price
+    //     snapshot never changes.
+    foreach (range(1, 3) as $round) {
+        $medicine = Medicine::factory()->create(['organization_id' => $world['org'], 'selling_price' => '1000.00']);
+        $batch = saleBatch($world, $medicine->id, $world['main'], 10, 10);
+        $saleId = parentSale($world, [[$medicine->id, 2]]);
+        $results = runRound($root, [cancelJob($saleId, $world['admin1']), ['task' => 'medicine-price', 'medicine_id' => $medicine->id, 'price' => '1500.00']]);
+        $cancelTimed($results, [0]);
+        $problems = array_merge(failedOnes($results, fn (array $r): bool => $r['data'] === 'saved' || $answered($r)), $books());
+        if (saleStatus($saleId) !== 'Cancelled' || remainingOf($batch) !== 10
+            || DB::table('sale_items')->where('sale_id', $saleId)->pluck('unit_price')->all() !== ['1000.00']
+            || DB::table('medicines')->where('id', $medicine->id)->value('selling_price') !== '1500.00') {
+            $problems[] = 'the cancellation, the price save or the snapshot is wrong';
+        }
+        $report("AF$round. cancellation against a price change", $results, $problems);
+    }
+
+    // AG. Two cancellations among a checkout, a write-off, a purchase, supplier, medicine, user and branch save (3 rounds):
+    //     every one succeeds and nothing waits in a circle.
+    foreach (range(1, 3) as $round) {
+        $first = Medicine::factory()->create(['organization_id' => $world['org']]);
+        $second = Medicine::factory()->create(['organization_id' => $world['org']]);
+        saleBatch($world, $first->id, $world['main'], 10, 10);
+        saleBatch($world, $second->id, $world['main'], 10, 10);
+        $damaged = worldBatch($world, 5, now()->addYear()->toDateString());
+        $saleA = parentSale($world, [[$first->id, 2], [$second->id, 1]]);
+        $saleB = parentSale($world, [[$second->id, 3]]);
+        $results = runRound($root, [
+            cancelJob($saleA, $world['admin1']),
+            cancelJob($saleB, $world['admin2']),
+            checkoutJob($world['cashier'], $world['main'], [[$first->id, 1]]),
+            adjustJob($world, $damaged, $world['admin1'], 'DAMAGED', 1),
+            purchaseCreateJob($world, 'admin2'),
+            ['task' => 'supplier-update', 'supplier_id' => $world['suppliers'][2]],
+            ['task' => 'medicine-update', 'medicine_id' => $first->id],
+            ['task' => 'user-create', 'actor_id' => $world['admin1'], 'branch_id' => $world['main'], 'tag' => 'AG'.$round.'-'.bin2hex(random_bytes(3))],
+            ['task' => 'branch-create', 'org' => $world['org'], 'tag' => 'AG'.$round.'-'.bin2hex(random_bytes(3))],
+        ]);
+        $cancelTimed($results, [0, 1]);
+        $timed([$results[2]]);
+        $problems = array_merge(failedOnes($results), $books(), duplicateReferences($world['org']), duplicateAdjustmentReferences($world['org']));
+        if (saleStatus($saleA) !== 'Cancelled' || saleStatus($saleB) !== 'Cancelled' || ! soldOne($results[2]) || adjustmentCount([$damaged->id]) !== 1) {
+            $problems[] = 'not every cancellation, sale and write-off happened';
+        }
+        $report("AG$round. cancellations + checkout/write-off/purchase/supplier/medicine/user/branch", $results, $problems);
+    }
+
     sort($checkoutTimes);
     if ($checkoutTimes !== []) {
         printf("\nCheckout transactions (the time the organization row is held): %d measured, median %.1f ms, longest %.1f ms.\n",
             count($checkoutTimes), $checkoutTimes[intdiv(count($checkoutTimes), 2)], end($checkoutTimes));
+    }
+
+    sort($cancelTimes);
+    if ($cancelTimes !== []) {
+        printf("Cancellation transactions (the time the organization row is held): %d measured, median %.1f ms, longest %.1f ms.\n",
+            count($cancelTimes), $cancelTimes[intdiv(count($cancelTimes), 2)], end($cancelTimes));
     }
 
     echo "\n";
@@ -861,11 +1026,14 @@ function failedOnes(array $results, ?Closure $accept = null): array
  */
 function worldBatch(array $world, int $remaining, string $expiry, ?int $received = null, ?int $medicineId = null): MedicineBatch
 {
-    return MedicineBatch::factory()->create([
+    $batch = MedicineBatch::factory()->create([
         'organization_id' => $world['org'], 'branch_id' => $world['main'],
         'medicine_id' => $medicineId ?? Medicine::factory()->create(['organization_id' => $world['org']])->id,
         'quantity_received' => $received ?? max($remaining, 20), 'quantity_remaining' => $remaining, 'expiry_date' => $expiry,
     ]);
+    ScriptBatches::$start[$batch->id] = $remaining;
+
+    return $batch;
 }
 
 /** An Adjust / Write Off request as the modal sends it, with its own one-time token; the page showed the batch as it is now. */
@@ -931,12 +1099,15 @@ function refusedOne(array $result): bool
 }
 
 /** A batch of $medicineId in $branchId with $remaining units, expiring in a year, made in the database. */
-function saleBatch(array $world, int $medicineId, int $branchId, int $remaining): MedicineBatch
+function saleBatch(array $world, int $medicineId, int $branchId, int $remaining, ?int $received = null): MedicineBatch
 {
-    return MedicineBatch::factory()->create([
+    $batch = MedicineBatch::factory()->create([
         'organization_id' => $world['org'], 'branch_id' => $branchId, 'medicine_id' => $medicineId,
-        'quantity_received' => max($remaining, 1), 'quantity_remaining' => $remaining, 'expiry_date' => now()->addYear()->toDateString(),
+        'quantity_received' => $received ?? max($remaining, 1), 'quantity_remaining' => $remaining, 'expiry_date' => now()->addYear()->toDateString(),
     ]);
+    ScriptBatches::$start[$batch->id] = $remaining;
+
+    return $batch;
 }
 
 function saleCountFor(int $medicineId): int
@@ -945,8 +1116,10 @@ function saleCountFor(int $medicineId): int
 }
 
 /**
- * Every sale must agree with itself: allocations add up to each item, one SALE movement per allocation, one receipt,
- * every batch in the sale's branch, no negative balance anywhere.
+ * Every sale must agree with itself (the L20 rule, plan D21): allocations add up to each item; one SALE movement per
+ * allocation, with the same quantity per batch; one receipt; every batch in the sale's branch; a Completed sale has no
+ * SALE_CANCELLED movement and a receipt that is not void; a Cancelled sale has exactly one SALE_CANCELLED movement per
+ * allocation, with the same quantities, and a voided receipt.
  *
  * @return list<string>
  */
@@ -960,11 +1133,24 @@ function saleIntegrityProblems(int $org): array
             $problems[] = 'sale item '.$item->id.': the allocations do not add up to its quantity';
         }
     }
-    foreach (DB::table('sales')->where('organization_id', $org)->get(['id', 'branch_id']) as $sale) {
+    foreach (DB::table('sales')->where('organization_id', $org)->get(['id', 'branch_id', 'status']) as $sale) {
         $allocations = DB::table('sale_item_batches')->join('sale_items', 'sale_items.id', '=', 'sale_item_batches.sale_item_id')->where('sale_items.sale_id', $sale->id);
-        $movements = (int) DB::table('stock_movements')->where('reference_type', 'Sale')->where('reference_id', $sale->id)->count();
-        if ($movements !== (clone $allocations)->count() || (int) DB::table('receipts')->where('sale_id', $sale->id)->count() !== 1) {
-            $problems[] = 'sale '.$sale->id.': movements or receipt do not match its allocations';
+        $rows = (clone $allocations)->count();
+        // Per batch: the units the sale took, and the units each movement type moved (a batch appears once per sale).
+        $allocated = (clone $allocations)->pluck('sale_item_batches.quantity', 'sale_item_batches.medicine_batch_id')->map(fn ($quantity): int => (int) $quantity)->sortKeys()->all();
+        $movements = fn (string $type) => DB::table('stock_movements')->where('reference_type', 'Sale')->where('reference_id', $sale->id)->where('movement_type', $type);
+        $moved = fn (string $type): array => $movements($type)->pluck('quantity', 'medicine_batch_id')->map(fn ($quantity): int => (int) $quantity)->sortKeys()->all();
+        $receipts = DB::table('receipts')->where('sale_id', $sale->id)->get(['voided_at']);
+        $voided = $receipts->first()?->voided_at !== null;
+
+        if ($movements('SALE')->count() !== $rows || $moved('SALE') !== $allocated || $receipts->count() !== 1) {
+            $problems[] = 'sale '.$sale->id.': SALE movements or receipt do not match its allocations';
+        }
+        if ($sale->status === 'Completed' && ($movements('SALE_CANCELLED')->count() !== 0 || $voided)) {
+            $problems[] = 'sale '.$sale->id.': Completed, but it has SALE_CANCELLED movements or a voided receipt';
+        }
+        if ($sale->status === 'Cancelled' && ($movements('SALE_CANCELLED')->count() !== $rows || $moved('SALE_CANCELLED') !== $allocated || ! $voided)) {
+            $problems[] = 'sale '.$sale->id.': Cancelled, but its SALE_CANCELLED movements or voided receipt do not match its allocations';
         }
         if ((clone $allocations)->join('medicine_batches', 'medicine_batches.id', '=', 'sale_item_batches.medicine_batch_id')->where('medicine_batches.branch_id', '!=', $sale->branch_id)->exists()) {
             $problems[] = 'sale '.$sale->id.': a batch of another branch was used';
@@ -978,6 +1164,77 @@ function saleIntegrityProblems(int $org): array
     }
 
     return $problems;
+}
+
+/**
+ * The per-batch reconciliation of L20 (plan D21): received or Opening Stock + Adjustment In + Sale Cancelled - Adjustment
+ * Out - Expired - Damaged - Sale = quantity_remaining, and never above quantity_received. A batch made by receiving or
+ * Opening Stock starts from its ONE creating movement (PURCHASE_RECEIPT, or the ADJUSTMENT_IN whose notes start "Opening
+ * Stock"). ONLY a batch this script made directly (ScriptBatches) has no creating movement: it starts from the balance
+ * the script gave it; any other batch without exactly one creating movement is reported, never accepted as a valid start.
+ *
+ * @return list<string>
+ */
+function batchLedgerProblems(int $org): array
+{
+    $problems = [];
+    $sums = DB::table('stock_movements')->where('organization_id', $org)->whereNotNull('medicine_batch_id')
+        ->select('medicine_batch_id')
+        ->selectRaw("SUM(CASE WHEN direction = 'IN' THEN quantity ELSE 0 END) AS total_in")
+        ->selectRaw("SUM(CASE WHEN direction = 'OUT' THEN quantity ELSE 0 END) AS total_out")
+        ->selectRaw("SUM(movement_type = 'PURCHASE_RECEIPT' OR (movement_type = 'ADJUSTMENT_IN' AND notes LIKE 'Opening Stock%')) AS creating")
+        ->groupBy('medicine_batch_id')->get()->keyBy('medicine_batch_id');
+
+    foreach (DB::table('medicine_batches')->where('organization_id', $org)->get(['id', 'quantity_received', 'quantity_remaining']) as $batch) {
+        $row = $sums->get($batch->id);
+        $creating = (int) ($row->creating ?? 0);
+        $scriptMade = array_key_exists($batch->id, ScriptBatches::$start);
+
+        if ($scriptMade ? $creating !== 0 : $creating !== 1) {
+            $problems[] = 'batch '.$batch->id.': '.$creating.' creating movement(s)'.($scriptMade ? ' on a batch the script made itself' : ' (expected exactly one: receiving or Opening Stock)');
+
+            continue;
+        }
+
+        $expected = ($scriptMade ? ScriptBatches::$start[$batch->id] : 0) + (int) ($row->total_in ?? 0) - (int) ($row->total_out ?? 0);
+        if ($expected !== (int) $batch->quantity_remaining || (int) $batch->quantity_remaining > (int) $batch->quantity_received) {
+            $problems[] = 'batch '.$batch->id.": the ledger gives $expected, the batch holds {$batch->quantity_remaining} of {$batch->quantity_received} received";
+        }
+    }
+
+    return $problems;
+}
+
+/** A real sale made by the parent through SaleCheckoutService, by the main branch's Cashier; returns its id. */
+function parentSale(array $world, array $lines): int
+{
+    $job = checkoutJob($world['cashier'], $world['main'], $lines);
+
+    return app(SaleCheckoutService::class)->checkout(User::findOrFail($world['cashier']), Branch::findOrFail($world['main']), $job['payload'])->id;
+}
+
+/** A Cancel Sale request as the modal sends it (L12B). */
+function cancelJob(int $saleId, int $userId): array
+{
+    return [
+        'task' => 'http', 'method' => 'PATCH', 'uri' => '/sales/'.$saleId.'/cancel', 'user_id' => $userId,
+        'payload' => ['_modal' => 'sale-cancel', 'reason' => 'Duplicate sale', 'note' => 'Concurrency check', 'form_complete' => '1'],
+    ];
+}
+
+function saleStatus(int $saleId): string
+{
+    return (string) DB::table('sales')->where('id', $saleId)->value('status');
+}
+
+function cancelledCount(int $saleId): int
+{
+    return (int) DB::table('stock_movements')->where('movement_type', 'SALE_CANCELLED')->where('reference_id', $saleId)->count();
+}
+
+function remainingOf(MedicineBatch $batch): int
+{
+    return (int) DB::table('medicine_batches')->where('id', $batch->id)->value('quantity_remaining');
 }
 
 /** @param  list<int>  $batchIds */
