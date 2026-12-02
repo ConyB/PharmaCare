@@ -4059,6 +4059,124 @@ SaaS:       None. Every query is scoped to the organization and the active branc
             organization.
 ```
 
+**D21 — L12B Sale cancellation (approved)**
+
+```text
+Decision:   1. SCREEN: a Cancel Sale button on Sale Details (header actions, after Back to Sales History, outline danger) with
+               a confirmation modal, the shared form modal: "Cancel Sale <SAL>?", "This returns every unit to the batches it
+               was sold from, voids receipt <RCP> and cannot be undone.", the items, units and total, Reason (required),
+               Note, Keep Sale / Cancel Sale. Administrator only, Completed sales of the active branch only. A deliberate
+               addition to the frozen UI (the prototype has no cancel action). The Pharmacist and the Cashier get no
+               button in the HTML and 403 on the route. No new JavaScript: the modal is the confirmation; x-form-modal
+               gained two opt-in props (cancel, submit-class), defaults unchanged.
+            2. TIME LIMIT: only a sale made on the same Kampala day can be cancelled (sale_date and now both in
+               Africa/Kampala, compared in PHP on the locked row; never CURDATE()). The button is disabled otherwise, with
+               "Only a sale made today can be cancelled." Later corrections are returns, which are deferred.
+            3. REASON: required, from SaleCancellationReason (Wrong item or quantity, Duplicate sale, Payment not received,
+               Other), plus a note (required for Other, at most 1000 characters, the L11B messages "Add a note explaining
+               this change." / "Note must not exceed 1000 characters."). Stored in its own columns, never in notes.
+            4. SCHEMA (two new migrations; the L12 ones untouched): sales.cancelled_by (restrictive FK to users),
+               cancelled_at (TIMESTAMP), cancellation_reason (VARCHAR(40)), cancellation_note (TEXT), all NULL while
+               Completed; receipts.voided_at (TIMESTAMP). CHECK sales_cancellation_check: Completed => the four NULL;
+               Cancelled => cancelled_by, cancelled_at and an approved reason set (it also limits status to the two
+               values). MySQL 8.4.13 accepts the CHECK next to the RESTRICT foreign key (probed before the phase; only
+               CASCADE / SET NULL actions are forbidden on a checked column). THE ONE UPDATE PATH: Sale::markCancelled()
+               and Receipt::markVoided(); the models' updating guards let through exactly that change (Completed to
+               Cancelled with who/when/why and no other column; voided_at set once) and refuse every other update and
+               every delete; StockTablesTest allows only SaleCancellationService to call them. The query-builder ban on
+               sales, items, allocations, receipts and movements keeps NO exception.
+            5. MOVEMENT: SALE_CANCELLED / IN, "Sale Cancelled", the neutral badge (what the frozen typeBadge() gives it).
+               One movement per sale_item_batches row: the batch, its medicine, the sale's organization and branch, the
+               cancelling Administrator, the allocated quantity, reference_type Sale, reference_id the sale, the SAME SAL-
+               number, "Stock returned by sale cancellation.", occurred_at = the cancellation time. No new number sequence
+               and no new ReferenceType. LOCK ORDER (SaleCancellationService, DB::transaction($work, 3)): branch S (first
+               statement, Active), acting user S (ActingUser: still an active Administrator), organization X, sale X
+               (still Completed, same Kampala day), receipt X (must exist), sale_items S and sale_item_batches S (locking
+               reads through their foreign-key indexes, so no snapshot is taken before the last lock; the allocations must
+               add up to each item), medicines X in id order, batches X in id order (by primary key, in the sale's
+               branch), then the checks, then the writes. Implicit parent locks of the writes: a movement insert needs the
+               organization (held X), branch (S), medicine (X), batch (X) and user (S) rows; setting sales.cancelled_by
+               needs the user row (S); the batch and receipt updates change no foreign key. NO CIRCLE: checkouts and
+               adjustments take the same branch S, user S, organization X prefix, so they queue at the organization row
+               holding only shared locks the holder never needs exclusively (the checkout's FEFO range locks on
+               medicine_batches_stock_index and our primary-key batch locks are never held at the same time); purchase
+               edits, cancels and receives wait there for their organization S holding shared branch and user locks only;
+               MedicineService and SupplierService take the organization row first; BranchService, UserService and
+               purchase creation lock every branch row first, so they wait for (or block) our first statement; a
+               customer insert only needs a shared lock on the organization row and we never lock customers.
+            6. BATCH LIMIT: a cancellation that would take any batch above its quantity_received is refused WHOLE, nothing
+               saved: "Batch <number> of <medicine and strength> can take back only N units (received R, remaining M), but
+               this sale returns Q. Correct the batch with Adjustment Out first, then cancel the sale." Expired batches get
+               their units back and stay unsaleable (CurrentStock unchanged); an inactive medicine or customer does not
+               block.
+            7. DISPLAY: Sales History: the red Cancelled badge, the Status filter finds it. Sale Details: the Cancelled
+               badge; a Cancellation Information card after Payment Information (Cancelled By with name AND ROLE for every
+               role that may open the sale, as Processed By on this page; Cancelled At; Reason; the escaped Note with its
+               line breaks, one CSS rule); the receipt card "Receipt <RCP> was voided on <date and time>." (a deliberate
+               difference: the receipt row exists); the frozen "No receipt is available for this cancelled sale." stays
+               for a cancelled sale without a receipt row; "Receipt record not voided." as an integrity warning for broken
+               data; the Batch Allocation modal unchanged. Customers: no change (Completed only for the figures; the row
+               stays, with "—" for the receipt). Ledger: Sale Cancelled rows (IN) and the type in the filter; searching the
+               SAL- number shows the sale and its reversal. Later phases (ROADMAP.md): L13 voided receipt marked VOID,
+               never printed as valid, the list shows its state; L14 a rule for a prescription-linked sale; L16 Completed
+               only; L17 revenue and cost of goods sold Completed only, the Cancelled filter with original totals, SALE
+               and SALE_CANCELLED in the movements report, reasons from sales.cancellation_reason; L20 the per-batch rule
+               + Sale Cancelled, and a Cancelled sale has a voided receipt and one SALE_CANCELLED per allocation.
+            8. LEFT OPEN BY THE PROMPT, DECIDED HERE:
+               - the update path: the two model methods above (not a query-builder update);
+               - the CHECK constraint: added (SQL in item 4 and DATABASE_DESIGN.md section 24);
+               - NO form token: the Completed re-check under the sale's FOR UPDATE lock stops a double submit (the second
+                 request gets "This sale is already cancelled." and writes nothing); forms.js data-once stops a double
+                 click; unlike a checkout, a resend has nothing to duplicate;
+               - items and allocations read FOR SHARE right after the receipt (item 5);
+               - ROUTE: PATCH /sales/{sale}/cancel, sales.cancel, whereNumber; auth, active, no-store, role:ADMIN, then the
+                 binding; SaleCancellationController; CancelSaleRequest authorizes SalePolicy::cancel (Administrator, same
+                 organization) and runs SaleBranchGuard BEFORE the fields, so another branch's sale always gets the guard
+                 page; another organization's sale is a 404 (binding);
+               - MESSAGES: "Choose a reason."; the L11B note messages; "The form was not received completely. Nothing was
+                 changed. Try again." (form_complete missing); "This sale is already cancelled." and "Only a sale made
+                 today can be cancelled." as WARNING TOASTS (the page they return to has no modal any more); the batch
+                 limit (item 6), "The branch is no longer active. Switch to an active branch and try again.", "This sale
+                 cannot be cancelled: its receipt record is missing." and "This sale cannot be cancelled: its batch
+                 allocations do not match its items." reopen the modal; success "Sale cancelled. Stock returned to its
+                 batches.";
+               - a sale whose receipt row is missing or whose allocations do not add up to its items is REFUSED (never
+                 half-reversed), so the L20 rule always holds for a Cancelled sale;
+               - the Cashier sees the Cancellation Information card on their own sale, Cancelled By with name and role;
+               - the factories derive the cancellation columns and voided_at from the status, so existing tests that make
+                 a Cancelled sale keep their intent; scripts/e2e-sales-fixture.php takes an optional quantity.
+            9. CONCURRENCY (scripts/concurrency-check.php, rounds AA-AG, 3 repeats each): AA two cancellations of one sale (exactly
+               one set of SALE_CANCELLED movements); AB against a checkout of the same batch (both, the batch ends at 5);
+               AC against an Adjustment Out; AD against an Adjustment In that refills the batch (exactly one of them, never
+               above received); AE against a receive of the same medicine; AF against a price save (the snapshot never
+               changes); AG among checkout, write-off, purchase, supplier, medicine, user and branch saves. Full run on
+               MySQL 8.4.13 pharmacare_test: ALL CHECKS PASSED, 0 RETRIES (rounds A-Z unchanged, also 0 retries); a
+               cancellation held the organization row median 26.9 ms, longest 77.0 ms (24 measured). In AC and AD the
+               cancellation reached the locks first in every repeat (the adjustment runs its Form Request reads before its
+               transaction), so the adjustment-first order is proven by the sequential Pest tests only. The first run
+               failed in the CHECK ITSELF, not the application: batchLedgerProblems() started the script's own batches
+               from quantity_received, but the script creates some with room below it (10 of 20 received); they now start
+               from the balance the script gave them.
+               saleIntegrityProblems() now checks SALE and SALE_CANCELLED per batch and the receipt's voided state per
+               status; the new batchLedgerProblems() applies the L20 per-batch rule to every batch of the organization:
+               only a batch the script itself made may start from quantity_received, any other batch must have exactly one
+               creating movement (receiving or Opening Stock).
+Reason:     The first code that undoes a sale: it must give back exactly the units the sale took, to exactly the batches it
+            took them from, once, leave a permanent trace (who, when, why) and never edit or delete the sale's lines,
+            allocations, receipt or movements.
+Affected:   L12B; L13 (voided receipts), L14 (prescription-linked sales), L16 and L17 (Completed only, the Cancelled
+            filter, SALE_CANCELLED, reasons), L20 (reconciliation); Sale Details, the ledger, x-form-modal (two opt-in
+            props), the sale and receipt factories, scripts/concurrency-check.php, scripts/e2e-sales-fixture.php.
+            Documents: ROADMAP.md, AGENTS.md sections 24 and 29, DATABASE_DESIGN.md sections 20, 24, 27 and 29,
+            FRONTEND_INVENTORY.md (the screen map, section 4.3 item 6, question 6), ROLE_PERMISSION_MATRIX.md sections 18
+            and 21, SRS.md FR-SALE-013, MVP_SCOPE.md (Sales History), CLAUDE.md, README.md.
+Migration:  two new migrations: the four sales columns with the foreign key and the CHECK; receipts.voided_at. No table.
+Frontend:   Sale Details (the button, the disabled state, sales/_cancel-modal, the Cancellation Information card, the voided
+            receipt text), one CSS rule (.sale-cancellation-note). Deliberate addition: the Cancel Sale action. Deliberate
+            difference: the voided-receipt text.
+SaaS:       None. Every query is scoped to the organization and the active branch; no new number sequence.
+```
+
 ---
 
 # 136. Recommended Git Strategy
