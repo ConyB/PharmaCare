@@ -9,9 +9,9 @@ use Illuminate\Support\Facades\DB;
 use LogicException;
 
 /**
- * Works out the next reference number, such as PUR-2026-000001 or ADJ-2026-000001: one sequence per organization,
- * reference type and calendar year (DATABASE_DESIGN.md section 41). There is no counter table: the next number is the
- * highest saved one plus one, found through an (organization_id, reference) index.
+ * Works out the next reference number, such as PUR-2026-000001, ADJ-2026-000001, SAL-2026-000001 or RCP-2026-000001:
+ * one sequence per organization, reference type and calendar year (DATABASE_DESIGN.md section 41). There is no counter
+ * table: the next number is the highest saved one plus one, found through an (organization_id, reference) index.
  *
  * THIS CLASS DOES NOT LOCK. Two requests that read the same highest number would both pick the next one, so the caller
  * must already hold a lock that serializes them and must save the record in the same transaction:
@@ -20,6 +20,9 @@ use LogicException;
  *   ADJ  StockAdjustmentService holds the ORGANIZATION row FOR UPDATE (plan D18 item 7). stock_movements.reference_number
  *        has NO unique index (receiving writes one PUR- number on several movements), so that lock is the only guarantee;
  *        the service also checks the new number with a locking read before it saves (plan D19).
+ *   SAL  SaleCheckoutService holds the ORGANIZATION row FOR UPDATE (plan D20 decision 3), so checkouts of one
+ *   RCP  organization run one after the other. The (organization_id, sale_reference) and (organization_id,
+ *        receipt_number) UNIQUE indexes are the safety net.
  * The lock must also come before the first plain read of the transaction: under MySQL's REPEATABLE READ the read below
  * takes the snapshot (when it is the first plain read), and it has to see what the previous lock holder committed.
  *

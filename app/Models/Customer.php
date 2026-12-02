@@ -10,11 +10,12 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 /**
  * A customer of the organization, shared by all its branches. `organization_id` and `status` are not fillable: the
- * server sets them (addTo() and the status actions). Customers are deactivated, never deleted (sales and
- * prescriptions will refer to them). There is no uniqueness rule: two customers may share a name, phone or email.
+ * server sets them (addTo() and the status actions). Customers are deactivated, never deleted (sales refer to them
+ * since L12, prescriptions will in L14). There is no uniqueness rule: two customers may share a name, phone or email.
  */
 #[Fillable(['name', 'phone', 'email', 'address', 'notes'])]
 class Customer extends Model
@@ -38,6 +39,16 @@ class Customer extends Model
     public function organization(): BelongsTo
     {
         return $this->belongsTo(Organization::class);
+    }
+
+    /**
+     * Every sale of this customer, in every branch. Who may see which is decided by SalePolicy::limitToVisible().
+     *
+     * @return HasMany<Sale, $this>
+     */
+    public function sales(): HasMany
+    {
+        return $this->hasMany(Sale::class);
     }
 
     /**
