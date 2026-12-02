@@ -31,7 +31,7 @@ test('create locks all branch rows FIRST, then the user, the organization, the s
         statementPosition($statements, 'from `organizations`', 'lock in share mode'),
         statementPosition($statements, 'from `suppliers`', 'lock in share mode'),
         statementPosition($statements, 'from `medicines`', 'lock in share mode'),
-        statementPosition($statements, 'max(`purchase_reference`)'),
+        statementPosition($statements, 'order by `purchase_reference` desc limit 1'),   // the highest number (one index step since L12)
         statementPosition($statements, 'insert into `purchases`'),
         statementPosition($statements, 'insert into `purchase_items`'),
     ];

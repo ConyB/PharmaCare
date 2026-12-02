@@ -784,7 +784,7 @@ Found while completing L0. Decided items carry their answer; open items name the
 
   Re-run `composer audit` before upgrading: the list changes. The MVP sends no email, which lowers the exposure of the mailer advisories.
 - No screen or phase exists for stock adjustments and write-offs. Decide **before L11**.
-- No screen or phase exists for SALE cancellation. Decide **before L12**. (Draft purchase cancellation was built in L9, decision D16.)
+- No screen or phase exists for SALE cancellation. Decide **before L12**. (Draft purchase cancellation was built in L9, decision D16.) **Decided in D20 (decision 1):** the separate phase L12B, after L12 merges.
 
 ---
 
@@ -1461,6 +1461,8 @@ create SALE (OUT) movements
 create Receipt
 commit atomically
 ```
+
+Built in L12 (decision D20) as `App\Services\SaleCheckoutService` (the name the ROADMAP gives) with `App\Services\FefoAllocationService`; the lock order and every rule are in D20 and ROADMAP.md (L12).
 
 ---
 
@@ -3941,6 +3943,120 @@ Migration:  one new migration: stock_movements_reference_index (organization_id,
 Frontend:   Stock Details: two header buttons, the inactive-medicine warning, two modals (_adjust-modal, _opening-stock-modal),
             stock-adjustment.js. Deliberate additions: the frozen prototype has no adjustment UI.
 SaaS:       None. Every query is scoped to the organization and the active branch; ADJ numbers run per organization.
+```
+
+**D20 — L12 Point of Sale, Sales and FEFO (approved)**
+
+```text
+Decision:   1. SALE CANCELLATION is not built in L12. It becomes the separate small phase L12B after L12 merges: Administrator
+               only, returns stock to the exact batches in sale_item_batches with a new movement type, marks the receipt void
+               (receipts has no column for it: L12B needs an approved schema change), never a delete or an edit. Its details
+               are decided before L12B. The frozen Cancelled badge and Status filter stay (they match nothing until then).
+            2. RECEIPTS: L12 creates the receipts table and one receipt row inside every checkout (RCP number, issued_by,
+               issued_at = the sale time, the sale's organization and branch). The Receipts list, the receipt page and the
+               print layout are L13, which also switches the after-checkout redirect to the receipt page and adds the
+               receipt buttons and links. Until then the Sale Details receipt card shows the number and time as text.
+            3. CHECKOUT LOCK (App\Services\SaleCheckoutService): branch FOR SHARE (first statement, Active), acting user FOR
+               SHARE (ActingUser: active, same role, staff still assigned to the branch), ORGANIZATION FOR UPDATE (replaces
+               the "organization FOR SHARE" once recorded for L12 in AGENTS.md section 29 and ROADMAP.md), customer FOR SHARE
+               (if any), medicines FOR UPDATE in id order, then per medicine the FEFO locking read of its batches; then the
+               first plain reads (the highest SAL and RCP numbers), then the writes. Every parent row the writes touch is
+               locked before. The unique indexes stay as a backstop; there is no retry of our own on a unique violation
+               (DB::transaction($work, 3) as in the other locking services: Laravel retries only after a deadlock, and the
+               concurrency check expects 0 retries). Checkouts of one organization run one after the other: the
+               transaction holds only locked reads and inserts (rendering is outside it: Post/Redirect/Get), so it is
+               held for milliseconds, which a pharmacy with a few tills never notices.
+            4. REFERENCES: SAL-<year>-<6 digits> and RCP-<year>-<6 digits> (ReferenceType::Sale and ::Receipt), not the
+               prototype's 5-digit numbers (FRONTEND_INVENTORY.md question 7). Their own sequence per organization and
+               year, independent of PUR and ADJ and of the branch.
+            5. POS MECHANICS: a full page; the server renders the catalog of Active medicines with their price and the
+               active branch's saleable units (CurrentStock); pos.js filters it and keeps the cart in page memory;
+               Complete Sale opens the frozen confirm dialog and posts ONE normal form (items[i][medicine_id],
+               items[i][quantity], the payment fields, shown_total_cents, form_token, form_branch_id, form_complete last);
+               Post/Redirect/Get; no JSON endpoint. A refused checkout returns to /pos with the cart, customer, payment
+               method and amount refilled and the one message in the frozen #posError (no toast, as frozen).
+            6. PAYMENT: Cash and Mobile Money only; no discounts, credit or split payment. Cash: amount paid required, at
+               least the total and at most UGX 1,000,000 above it ("Amount paid cannot be more than UGX 1,000,000 above
+               the total. Check the amount."), change = paid - total. Mobile Money: any posted amount is not even read;
+               paid = total, change = 0. Money in exact integer cents (Money); a total beyond DECIMAL(15,2) is refused.
+            7. VISIBILITY: Sales History and Sale Details are scoped to the ACTIVE branch for every role; the Cashier sees
+               only their own sales (FRONTEND_INVENTORY.md section 4.3 item 11). SalePolicy is the one place: view() and
+               limitToVisible() (a test checks they agree); viewOthersSales also hides Processed By for the Cashier. The
+               Administrator's customer page looks across the organization's branches (ROADMAP.md L7).
+            8. FEFO: on the server only (FefoAllocationService, one small class): organization, branch, medicine,
+               quantity_remaining > 0 and expiry_date >= today (Africa/Kampala, read once per checkout, bound) INSIDE the
+               FOR UPDATE read, forced through medicine_batches_stock_index (without the hint MySQL reads the medicine_id
+               foreign-key index and would lock every branch's batches of the medicine), ordered by expiry_date,
+               received_date, id. No manual batch choice. Inactive medicines and expired batches are never sold; a batch
+               expiring today is.
+            9. LEFT OPEN BY THE PROMPT, DECIDED HERE:
+               - limits: at most 50 lines ("A sale can have at most 50 items.") and 1 to 10,000 units per line ("Quantity
+                 is too large. A sale line can have at most 10,000 units."); the saleable stock is the real limit;
+               - the same medicine twice in one request is refused ("Each medicine can appear only once in a sale.");
+               - PRICE CHANGE: the page posts the total it showed; the server's total from the locked prices must equal it,
+                 else "Prices changed after the Point of Sale was opened. The new total is UGX X. Check the cart and
+                 complete the sale again." The unit price saved is the locked selling_price (the snapshot);
+               - a line priced 0 is refused ("<Medicine> has no selling price and cannot be sold. Ask an Administrator or
+                 Pharmacist to set its price."), so a sale total is never 0;
+               - TOKEN: SaleCheckoutToken, a copy of StockAdjustmentToken with its own key (sale-checkout:<org>:<user>:
+                 <sha256>): claimed after the Form Request, released on every failure, remembered with the sale id after
+                 the commit. A resend after success goes to that sale ("This sale was already completed."); a resend
+                 while it is still saving is refused ("This sale is already being completed. Wait a moment, then check
+                 Sales History before trying again.");
+               - BRANCH SWITCH: the form carries the branch it was rendered for; a different working branch at checkout
+                 sells nothing and returns to an empty POS with the frozen warning "The uncommitted sale was cleared when
+                 the branch changed." (also shown after a topbar switch while the cart had lines, through a sessionStorage
+                 note holding a branch id only; FRONTEND_INVENTORY.md question 19);
+               - STATUS CODES: another organization's sale 404 (binding); another branch's sale 404 (the Administrator
+                 sees "Sale unavailable. / This sale belongs to another branch. Switch branch context to view it.", with
+                 no data of the sale; the Pharmacist and the Cashier a plain 404); another user's sale for the Cashier
+                 403 with the frozen recordBoundary ("Access Denied" / "You do not have permission to view this sale." /
+                 Back to Sales History); an account changed under the lock 403; an inactive user is signed out;
+               - sales.prescription_id is left out; L14 adds it with its foreign key;
+               - CATALOG: every Active medicine is rendered (comfortable up to about 2,000); pos.js shows at most 60
+                 matching tiles with "Showing 60 of N matching medicines. Type more of the name to narrow the list." (a
+                 deliberate difference from the frozen screen); a server-side search for larger catalogs is a later
+                 decision;
+               - the frozen Sale Details integrity warnings (total, line total and allocation mismatch, allocation
+                 unavailable, missing receipt) are KEPT, worked out from the saved rows; a sale L12 writes never triggers
+                 them (tests trigger them with broken factory data);
+               - SEARCH: Sales History searches the sale reference, the customer name ("Walk-in Customer" for a walk-in
+                 sale) and the Processed By name, as the frozen filteredSales() does;
+               - the customer's Sales History table is paged at 10, newest first (a deliberate difference: the frozen
+                 table lists every sale); the Receipt column shows the number as text until L13; View Sale of another
+                 branch's sale opens the "switch branch" page;
+               - the frozen Sales History filters are built (search, Payment Method, Status, Date presets, From/To);
+                 INFORMATION_ARCHITECTURE.md section 26 (a Cashier filter, receipt-number search, View/Print Receipt row
+                 actions) and ROLE_PERMISSION_MATRIX.md section 20 (filter by cashier and by customer) are recorded as
+                 differences from the frozen screen;
+               - the Sale Details Batch Allocation modal is the Cashier's contextual view of a sale's stock effect (no
+                 ledger page; FRONTEND_INVENTORY.md section 4.3 item 12);
+               - the Pharmacist's "View Current Stock" quick action and the Cashier's "View Current Stock" heading action
+                 now link to Current Stock (they still said "not available yet" after L11A);
+               - INDEX PATHS (EXPLAIN on 3,000 committed sample sales after ANALYZE, pharmacare_test): the Administrator's
+                 and Pharmacist's list uses sales_history_index (backward scan, no sort) by itself; the Cashier's list
+                 FORCES sales_user_history_index (MySQL otherwise intersected the branch and user foreign-key indexes and
+                 sorted every one of the Cashier's sales); the medicine lock reads PRIMARY in id order; the customer
+                 figures use sales_customer_index. ReferenceNumberService (every type) now reads the highest number as
+                 ORDER BY <reference> DESC LIMIT 1 instead of MAX(): with the LIKE '<prefix>-<year>-%' condition MAX() read
+                 every number of the organization's year while a checkout holds the organization row; the result is the
+                 same. The lock-order tests of purchases and adjustments look for the new statement (same intent).
+Reason:     The phase where money and stock leave the pharmacy together: a completed sale must take exactly the stock it
+            says it took, from the right branch's non-expired batches in FEFO order, once, at the price recorded at that
+            moment, and no batch balance may go below zero.
+Affected:   L12; L12B (cancellation), L13 (receipts), L14 (dispensing through the same service, prescription_id), L16
+            (dashboard sales figures through SalePolicy), L17 (sales reports from the snapshots), L20 (reconciliation);
+            Customers (figures, table, Sales button), the sidebar and dashboards, stock-movement-filters.js (finds the Date
+            select by data-date-preset). Documents: ROADMAP.md, AGENTS.md section 29, DATABASE_DESIGN.md sections 20, 24
+            to 27, 36.2, 41 and 46, FRONTEND_INVENTORY.md, ROLE_PERMISSION_MATRIX.md, INFORMATION_ARCHITECTURE.md
+            section 26, CLAUDE.md, README.md.
+Migration:  four new tables: sales, sale_items, sale_item_batches, receipts. No change to an existing table.
+Frontend:   /pos (sales/pos.blade.php, pos.js), /sales (sales/index.blade.php), /sales/{sale} (sales/show.blade.php,
+            _allocation-modal), sales/unavailable.blade.php; the Customers list and details; the sidebar; the dashboards.
+            Deliberate differences: the 60-tile cap and its message, the customer sales table paging, no receipt buttons
+            until L13, the Sale Details header uses the shared breadcrumbs.
+SaaS:       None. Every query is scoped to the organization and the active branch; SAL and RCP numbers run per
+            organization.
 ```
 
 ---

@@ -10,8 +10,10 @@ use App\Http\Controllers\CsvImportController;
 use App\Http\Controllers\CustomerController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\MedicineController;
+use App\Http\Controllers\PosController;
 use App\Http\Controllers\PurchaseController;
 use App\Http\Controllers\PurchaseReceivingController;
+use App\Http\Controllers\SaleController;
 use App\Http\Controllers\StockAdjustmentController;
 use App\Http\Controllers\StockController;
 use App\Http\Controllers\StockMovementController;
@@ -140,6 +142,22 @@ Route::middleware(['auth', 'active', 'no-store'])->group(function () {
     Route::middleware('role:ADMIN,PHARMACIST')->controller(PurchaseReceivingController::class)->group(function () {
         Route::get('/purchases/{purchase}/receive', 'create')->whereNumber('purchase')->name('purchases.receive');
         Route::post('/purchases/{purchase}/receive', 'store')->whereNumber('purchase')->name('purchases.receive.store');
+    });
+
+    // Point of Sale (L12, plan D20): a full page in the ACTIVE branch for all three roles (the policy decides; there is no
+    // role middleware, as for /stock). Complete Sale posts one normal form to the same URL and is answered with a
+    // redirect. Every rule is checked again by SaleCheckoutService on locked rows. There is no JSON endpoint.
+    Route::controller(PosController::class)->group(function () {
+        Route::get('/pos', 'index')->name('pos.index');
+        Route::post('/pos', 'checkout')->name('pos.checkout');
+    });
+
+    // Sales History and Sale Details (L12, plan D20): read-only, in the ACTIVE branch, for all three roles; the Cashier
+    // sees only their own sales (SalePolicy). {sale} is the organization-scoped binding (another organization's sale is a
+    // 404); another branch's sale is a 404 too (SaleBranchGuard). There is no edit, cancel or delete route.
+    Route::controller(SaleController::class)->group(function () {
+        Route::get('/sales', 'index')->name('sales.index');
+        Route::get('/sales/{sale}', 'show')->whereNumber('sale')->name('sales.show');
     });
 
     // Customers: full pages. All three roles may look, add and edit (the Cashier too); only the Administrator activates

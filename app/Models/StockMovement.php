@@ -13,7 +13,8 @@ use LogicException;
 
 /**
  * One row of the inventory ledger (DATABASE_DESIGN.md section 20). Written in the same transaction as the stock change
- * it records, by the approved workflows only (L10: PurchaseService::receive; L11B: StockAdjustmentService). Nothing is mass assignable, and a movement
+ * it records, by the approved workflows only (L10: PurchaseService::receive; L11B: StockAdjustmentService; L12:
+ * SaleCheckoutService). Nothing is mass assignable, and a movement
  * is never edited or deleted: booted() refuses both.
  */
 class StockMovement extends Model
@@ -30,6 +31,13 @@ class StockMovement extends Model
 
     /** The note of a receiving movement (the frozen screen's text). */
     public const RECEIVING_NOTE = 'Stock received through controlled purchase receiving.';
+
+    /** reference_type of a movement made by a sale (L12, the frozen screen's value); reference_id is the sale's id and
+     *  reference_number its SAL- number. One movement per batch the sale took. */
+    public const REFERENCE_SALE = 'Sale';
+
+    /** The note of a sale movement (the frozen sales.js text). */
+    public const SALE_NOTE = 'Stock issued through FEFO POS sale.';
 
     /**
      * The ledger is append-only. This covers every Eloquent save and delete of a movement (save(), update(), delete()

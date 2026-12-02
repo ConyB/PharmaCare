@@ -27,6 +27,8 @@ A branch-aware Pharmacy Management System for Uganda, built with Laravel and a B
 
 **Opening Stock, adjustments and write-offs** (since L11B): the Administrator records them from Stock Details (Record Opening Stock; Adjust / Write Off for Adjustment In, Adjustment Out, Expired and Damaged). Each action is one transaction in `App\Services\StockAdjustmentService` that writes exactly one stock movement with its own `ADJ-<year>-<number>` reference and changes one batch's balance by exactly that quantity (never below zero). A batch's number, expiry and cost cannot be corrected afterwards yet (an open item before deployment, see `docs/ROADMAP.md`).
 
+**Point of Sale and Sales History** (since L12): every role sells at `/pos` in its working branch. The cart lives in the page; Complete Sale posts one normal form, and `App\Services\SaleCheckoutService` completes the sale in one transaction: it locks the branch, the user, the organization row, the customer, the medicines and then the FEFO batches (nearest expiry first, expired batches never), re-checks stock and prices on the locked rows, and writes the sale (`SAL-<year>-<number>`), its items at the price of that moment, the batch allocations, one `SALE` movement per batch and the receipt row (`RCP-<year>-<number>`), or nothing at all. Sales History (`/sales`) and Sale Details show the working branch's sales (the Cashier's own only). Sale cancellation is a separate phase (L12B) and the receipt pages come in L13.
+
 ## Tech stack
 
 - Laravel 13, PHP 8.5, MySQL 8.4 (local databases `pharmacare` and `pharmacare_test`), hosted on Laravel Cloud
@@ -63,7 +65,7 @@ npx playwright test              # browser tests in tests/e2e-laravel
 
 The signed-in browser specs read passwords from environment variables (`E2E_ADMIN_PASSWORD`, `E2E_PHARMACIST_PASSWORD`, `E2E_CASHIER_PASSWORD`; optional `E2E_*_IDENTITY`) and are skipped when they are not set. In local development the developer-only component preview is at `/_preview/components` (Administrator only; it never saves anything).
 
-Specs that create or change records (Branches, Categories, Medicines, Suppliers, Customers, Users, Purchases, Receiving, Stock) run only through an isolated script: its own server on port 8001, the `pharmacare_test` database, and random passwords it never prints. It stops if the server is connected to any other database. The Stock spec also calls `scripts/e2e-stock-fixture.php`, which adds an expired and a depleted batch (the app cannot make either yet) and refuses to run anywhere but that isolated run.
+Specs that create or change records (Branches, Categories, Medicines, Suppliers, Customers, Users, Purchases, Receiving, Stock, Point of Sale, Sales) run only through an isolated script: its own server on port 8001, the `pharmacare_test` database, and random passwords it never prints. It stops if the server is connected to any other database. The Stock and Point of Sale specs also call `scripts/e2e-stock-fixture.php`, which adds an expired and a depleted batch (receiving refuses a past expiry), and the sales specs call `scripts/e2e-sales-fixture.php`, which completes real checkouts through the checkout service (for Sales History paging); both refuse to run anywhere but that isolated run.
 
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\e2e-isolated.ps1
@@ -71,7 +73,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\e2e-isolated.ps1
 
 Do not run it at the same time as `php artisan test` (both use `pharmacare_test`).
 
-**Concurrency check (real parallel processes).** Pest cannot show two requests running at the same moment, so `scripts/concurrency-check.php` starts separate PHP processes that hit the purchase and Receive Stock routes and the supplier, medicine, user and branch services together. **It WIPES `pharmacare_test`** and refuses to start unless the environment is `testing`, the server is MySQL (not MariaDB) on port 3307 and the connected database is `pharmacare_test`; the parent and every child process check this first. Run it from the project folder, never together with Pest or Playwright:
+**Concurrency check (real parallel processes).** Pest cannot show two requests running at the same moment, so `scripts/concurrency-check.php` starts separate PHP processes that hit the purchase, Receive Stock, stock adjustment and Point of Sale routes and the supplier, medicine, user and branch services together (and prints how long a checkout holds the organization row). **It WIPES `pharmacare_test`** and refuses to start unless the environment is `testing`, the server is MySQL (not MariaDB) on port 3307 and the connected database is `pharmacare_test`; the parent and every child process check this first. Run it from the project folder, never together with Pest or Playwright:
 
 ```powershell
 php scripts/concurrency-check.php --wipe-pharmacare-test

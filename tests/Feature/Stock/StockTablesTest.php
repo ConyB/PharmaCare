@@ -67,6 +67,7 @@ test('the ADJ sequence has its (organization_id, reference_number) index, and it
 test('every movement type has one fixed direction, the frozen label and the frozen badge', function () {
     $expected = [
         'PURCHASE_RECEIPT' => ['IN', 'Purchase Receipt', 'neutral'],
+        'SALE' => ['OUT', 'Sale', 'info'],
         'ADJUSTMENT_IN' => ['IN', 'Adjustment In', 'warning'],
         'ADJUSTMENT_OUT' => ['OUT', 'Adjustment Out', 'warning'],
         'EXPIRED' => ['OUT', 'Expired Stock', 'neutral'],
@@ -77,7 +78,7 @@ test('every movement type has one fixed direction, the frozen label and the froz
         ->and(array_map(fn (MovementType $type): string => $type->value, MovementType::adjustable()))->toBe(['ADJUSTMENT_IN', 'ADJUSTMENT_OUT', 'EXPIRED', 'DAMAGED']);
 });
 
-test('no application code updates, deletes or truncates stock movements, not even through the query builder', function () {
+test('no application code updates, deletes or truncates stock movements, sales, sale items, allocations or receipts, not even through the query builder', function () {
     $offenders = [];
 
     foreach (new RecursiveIteratorIterator(new RecursiveDirectoryIterator(app_path(), FilesystemIterator::SKIP_DOTS)) as $file) {
@@ -87,8 +88,11 @@ test('no application code updates, deletes or truncates stock movements, not eve
             ->map(fn (array|string $token): string => is_array($token) ? $token[1] : $token)
             ->implode('');
 
-        // A statement that names the ledger (the model or the table) and then updates, deletes or truncates.
-        if (preg_match('/(StockMovement::|[\'"]stock_movements[\'"]|->movements\(\))[^;]*->(update|delete|forceDelete|truncate|increment|decrement|upsert)\(/s', $code)) {
+        // A statement that names the ledger or a sale record (the model, the table or the relationship) and then updates,
+        // deletes or truncates. L12B cancellation will be the one approved exception, decided before it is built. (->items()
+        // is not listed: a Draft purchase's items are legitimately replaced; SaleItem:: and 'sale_items' are.)
+        $records = 'StockMovement::|Sale::|SaleItem::|SaleItemBatch::|Receipt::|[\'"](stock_movements|sales|sale_items|sale_item_batches|receipts)[\'"]|->(movements|sales|allocations|receipt)\(\)';
+        if (preg_match('/('.$records.')[^;]*->(update|delete|forceDelete|truncate|increment|decrement|upsert)\(/s', $code)) {
             $offenders[] = $file->getFilename();
         }
     }

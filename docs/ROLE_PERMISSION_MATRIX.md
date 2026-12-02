@@ -933,6 +933,8 @@ Allowed:
 
 Cashier is one of the primary POS roles.
 
+**Built in L12 (plan D20):** `/pos` for all three roles in the active branch (`SalePolicy::create`); the checkout re-checks on locked rows that the user is still active, in the same role and (Pharmacist, Cashier) still assigned to the branch. "Create permitted customer record" is the Customers page (L7); the POS itself only selects an Active customer or Walk-in. "Link prescription" comes with L14 dispensing. The receipt row is created at checkout; viewing and printing it is L13. No role can cancel a sale until L12B (Administrator only, section 21).
+
 ---
 
 # 19. POS Restrictions for All Roles
@@ -1000,6 +1002,8 @@ The preferred MVP rule is:
 
 - Cashier may view their own sales by default.
 - Broader visibility may be granted later if required.
+
+**Built in L12 (plan D20, decision 7):** Sales History and Sale Details are scoped to the ACTIVE branch for every role (the frozen screen does the same). The Administrator and the Pharmacist see every sale of that branch; the Cashier only their own (and gets 403, the frozen "Access Denied", on another user's sale; Processed By is not shown to the Cashier). `SalePolicy` is the one place that decides it (`view()` and `limitToVisible()`). The Administrator sees another branch's sales by switching branch; on a customer's page the Administrator sees the customer's sales in every branch (ROADMAP.md L7). **Recorded difference:** the filters "by cashier" and "by customer" above are not in the frozen Sales History, which has search (sale reference, customer, Processed By), Payment Method, Status and Date only; L12 builds the frozen screen. View Receipt comes with L13.
 
 ---
 

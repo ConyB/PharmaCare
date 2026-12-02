@@ -2,7 +2,7 @@
 
 use App\Models\Customer;
 
-test('the details page shows the stored information, the record context and the dashes for sales', function () {
+test('the details page shows the stored information, the record context and the frozen zero figures for a customer without sales', function () {
     [, $organization] = signedInAs('admin');
     $customer = Customer::factory()->create([
         'organization_id' => $organization->id, 'name' => 'Grace Nakato', 'phone' => '+256 700 111222',
@@ -18,14 +18,13 @@ test('the details page shows the stored information, the record context and the 
         ->and($html)->toContain('Prefers morning visits')
         ->and($html)->toContain('#'.$customer->id)
         ->and($html)->toContain($customer->created_at->format('d M Y'))
-        ->and($html)->toContain('<span>Completed Purchases</span><strong>—</strong>')
-        ->and($html)->toContain('<span>Total Spent</span><strong>—</strong>')
-        ->and($html)->toContain('<span>Last Purchase</span><strong>—</strong>')
+        // Since L12 the figures are real (Customers/CustomerSalesTest covers customers with sales).
+        ->and($html)->toContain('<span>Completed Purchases</span><strong>0</strong>')
+        ->and($html)->toContain('<span>Total Spent</span><strong>UGX 0</strong>')
+        ->and($html)->toContain('<span>Last Purchase</span><strong>—</strong><small>No completed sales</small>')
         ->and($html)->toContain('No sales have been recorded for this customer yet.')
         ->and($html)->toContain('Completed sales will appear here when available.')
-        ->and($html)->not->toContain('UGX')
-        ->and($html)->not->toContain('No completed sales')
-        ->and($html)->not->toContain('0 record');
+        ->and($html)->toContain('<span>0 records</span>');
 });
 
 test('the status badge sits beside the title', function () {

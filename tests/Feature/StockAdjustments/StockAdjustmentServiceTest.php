@@ -63,7 +63,7 @@ test('an adjustment locks branch, user, organization FOR UPDATE, medicine and ba
         statementPosition($statements, 'from `organizations`', 'for update'),
         statementPosition($statements, 'from `medicines`', 'for update'),
         $batchLock,
-        statementPosition($statements, 'max(`reference_number`)'),
+        statementPosition($statements, 'order by `reference_number` desc limit 1'),   // the highest ADJ number (one index step since L12)
         statementPosition($statements, 'from `stock_movements`', '`reference_number` = ?', 'lock in share mode'),
         statementPosition($statements, 'update `medicine_batches`'),
         statementPosition($statements, 'insert into `stock_movements`'),
@@ -86,7 +86,7 @@ test('Opening Stock locks branch, user, organization and medicine, then runs the
         statementPosition($statements, 'from `organizations`', 'for update'),
         $medicineLock,
         statementPosition($statements, 'from `medicine_batches`', '`batch_number` = ?'),
-        statementPosition($statements, 'max(`reference_number`)'),
+        statementPosition($statements, 'order by `reference_number` desc limit 1'),   // the highest ADJ number (one index step since L12)
         statementPosition($statements, 'insert into `medicine_batches`'),
         statementPosition($statements, 'insert into `stock_movements`'),
     ];

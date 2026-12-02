@@ -5,8 +5,10 @@
   <link rel="stylesheet" href="{{ asset('assets/css/customers.css') }}">
 @endpush
 
-{{-- $customer. Sales and prescriptions do not exist until L12-L14, so every figure from them is a dash and both history
-     sections show the prototype's empty text. L12/L13/L14 fill them (see ROADMAP.md).
+{{-- $customer. $figures: Completed count and total spent, the newest Completed sale, of the sales this role may see (L12,
+     App\Support\CustomerSalesSummary). $sales: those sales, any status, newest first, 10 per page (a deliberate addition,
+     plan D20: the frozen table lists them all). The receipt number is plain text until L13 makes it a link. Prescriptions
+     do not exist until L14, so Prescription History keeps the prototype's empty text.
      Notes and Prescription History are not rendered for the Cashier (plan D14: a deliberate difference from the
      frozen screen, because both may hold medical details). --}}
 @section('content')
@@ -26,9 +28,9 @@
     </x-page-header>
 
     <div class="customer-summary-grid">
-      <article class="app-card customer-stat"><span>Completed Purchases</span><strong>—</strong><small>Permitted completed sales</small></article>
-      <article class="app-card customer-stat"><span>Total Spent</span><strong>—</strong><small>Completed sales only</small></article>
-      <article class="app-card customer-stat"><span>Last Purchase</span><strong>—</strong><small>Available once sales are recorded</small></article>
+      <article class="app-card customer-stat"><span>Completed Purchases</span><strong>{{ $figures['count'] }}</strong><small>Permitted completed sales</small></article>
+      <article class="app-card customer-stat"><span>Total Spent</span><strong>{{ \App\Support\Money::ugx($figures['total']) }}</strong><small>Completed sales only</small></article>
+      <article class="app-card customer-stat"><span>Last Purchase</span><strong>{{ $figures['last']?->sale_date->format('d M Y g:i A') ?? '—' }}</strong><small>{{ $figures['last']?->sale_reference ?? 'No completed sales' }}</small></article>
     </div>
 
     <div class="customer-details-grid">
@@ -56,16 +58,33 @@
       </article>
     </div>
 
-    <article class="app-card table-card customer-history-card">
-      <div class="customer-section-heading"><div><h2>Sales History</h2><p>Completed and historical sales available to your role.</p></div><span>—</span></div>
+    <article class="app-card table-card customer-history-card" id="sales-history">
+      <div class="customer-section-heading"><div><h2>Sales History</h2><p>Completed and historical sales available to your role.</p></div><span>{{ $sales->total() }} {{ $sales->total() === 1 ? 'record' : 'records' }}</span></div>
       <div class="table-responsive">
         <table class="table app-table">
           <thead><tr><th>Sale Reference</th><th>Date / Time</th><th class="numeric">Total</th><th>Receipt</th><th class="table-actions">Actions</th></tr></thead>
           <tbody>
-            <tr><td colspan="5"><x-empty-state :card="false" icon="receipt-text" title="No sales have been recorded for this customer yet." text="Completed sales will appear here when available." /></td></tr>
+            @forelse ($sales as $sale)
+              <tr>
+                <td><strong>{{ $sale->sale_reference }}</strong></td>
+                <td>{{ $sale->sale_date->format('d M Y') }}<span class="customer-address">{{ $sale->sale_date->format('g:i A') }}</span></td>
+                <td class="numeric"><strong>{{ \App\Support\Money::ugx($sale->total_amount) }}</strong></td>
+                <td>{{ $sale->isCompleted() && $sale->receipt ? $sale->receipt->receipt_number : '—' }}</td>
+                {{-- A sale of another branch (the Administrator's organization-wide view) opens the "switch branch" page. --}}
+                <td class="table-actions"><a class="btn btn-outline-primary customer-action" href="{{ route('sales.show', $sale) }}" aria-label="View sale {{ $sale->sale_reference }}"><i data-lucide="eye" aria-hidden="true"></i><span>View Sale</span></a></td>
+              </tr>
+            @empty
+              <tr><td colspan="5"><x-empty-state :card="false" icon="receipt-text" title="No sales have been recorded for this customer yet." text="Completed sales will appear here when available." /></td></tr>
+            @endforelse
           </tbody>
         </table>
       </div>
+      @if ($sales->hasPages())
+        <div class="table-footer">
+          <span>Showing {{ $sales->firstItem() }}–{{ $sales->lastItem() }} of {{ $sales->total() }} sales</span>
+          {{ $sales->fragment('sales-history')->links('vendor.pagination.app') }}
+        </div>
+      @endif
     </article>
 
     @can('viewPrescriptionHistory', \App\Models\Customer::class)
