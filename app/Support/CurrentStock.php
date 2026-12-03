@@ -93,14 +93,34 @@ class CurrentStock
     }
 
     /**
-     * Only medicines with this stock status. Call it after addTo().
+     * Only medicines with this stock status, or with any of several (one or more statuses). Call it after addTo().
      *
      * @param  Builder<Medicine>  $medicines
      * @return Builder<Medicine>
      */
-    public function whereStatus(Builder $medicines, StockStatus $status): Builder
+    public function whereStatus(Builder $medicines, StockStatus ...$statuses): Builder
     {
-        return $medicines->whereRaw(self::statusSql().' = ?', [$status->value]);
+        return $medicines->whereRaw(self::statusSql().' IN ('.implode(', ', array_fill(0, count($statuses), '?')).')', array_map(fn (StockStatus $status): string => $status->value, $statuses));
+    }
+
+    /**
+     * The Low Stock Alerts rows (frozen getLowStockAlerts): ACTIVE medicines whose status is Low Stock or Out of Stock, or
+     * only the one status given, with their figures. The same rule as summary()'s lowStock and outOfStock cards.
+     *
+     * Order: saleable stock (lowest first), then name, then id. That is the frozen "Out of Stock first" order without a
+     * CASE: Out of Stock always has saleable = 0 and Low Stock always has saleable > 0, so Out of Stock sorts first.
+     *
+     * @return Builder<Medicine>
+     */
+    public function lowStockAlerts(?StockStatus $only = null): Builder
+    {
+        $medicines = $this->addTo(Medicine::forOrganization($this->organizationId))
+            ->where('medicines.status', RecordStatus::Active->value);
+
+        return $this->whereStatus($medicines, ...($only ? [$only] : [StockStatus::LowStock, StockStatus::OutOfStock]))
+            ->orderBy('saleable_stock')
+            ->orderBy('medicines.name')
+            ->orderBy('medicines.id');
     }
 
     /**

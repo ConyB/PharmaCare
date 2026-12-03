@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\AlertController;
 use App\Http\Controllers\Auth\ForgotPasswordController;
 use App\Http\Controllers\Auth\LoginController;
 use App\Http\Controllers\BranchController;
@@ -109,6 +110,12 @@ Route::middleware(['auth', 'active', 'no-store'])->group(function () {
     // Cashier gets 403 from the role middleware before anything is read. There is no movement route at all: the detail
     // modals are rendered on the page, and nothing edits or deletes a movement.
     Route::get('/stock-movements', [StockMovementController::class, 'index'])->middleware('role:ADMIN,PHARMACIST')->name('stock-movements.index');
+
+    // Alerts (L15): read-only, every role (no role middleware, as /stock), the ACTIVE branch only (App\Support\CurrentStock).
+    // Nothing is looked up by id and nothing is written: there are no alert records.
+    Route::controller(AlertController::class)->prefix('alerts')->name('alerts.')->group(function () {
+        Route::get('/low-stock', 'lowStock')->name('low-stock');
+    });
 
     // Suppliers. The Pharmacist may look (index only); everything that writes is Administrator only. There is no delete
     // and no details, create or edit page: Details, Add and Edit are modals on the list. The Cashier has no Suppliers

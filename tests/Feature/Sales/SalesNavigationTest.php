@@ -52,5 +52,6 @@ test('the dashboard shortcuts open the new pages', function (string $role, array
     'admin' => ['admin', ['Open POS' => 'pos.index', 'View All Sales' => 'sales.index'], ['Reports']],
     // The prescription links exist since L14.
     'pharmacist' => ['pharmacist', ['Open POS' => 'pos.index', 'View Current Stock' => 'stock.index', 'View All Prescriptions' => 'prescriptions.index', 'Add Prescription' => 'prescriptions.create'], ['Expiry Alerts']],
-    'cashier' => ['cashier', ['New Sale' => 'pos.index', 'Sales History' => 'sales.index', 'View All Sales' => 'sales.index', 'View Current Stock' => 'stock.index', 'View All Receipts' => 'receipts.index', 'View Receipts' => 'receipts.index'], ['Low Stock']],
+    // Low Stock has a page since L15; Profile is still a button until L18.
+    'cashier' => ['cashier', ['New Sale' => 'pos.index', 'Sales History' => 'sales.index', 'View All Sales' => 'sales.index', 'View Current Stock' => 'stock.index', 'View All Receipts' => 'receipts.index', 'View Receipts' => 'receipts.index'], ['Profile']],
 ]);

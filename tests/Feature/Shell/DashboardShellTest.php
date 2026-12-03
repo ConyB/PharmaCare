@@ -58,11 +58,11 @@ test('the sidebar is defined once and matches the matrix per role', function () 
 test('only the dashboard is a link; items without a page are keyboard-focusable buttons that announce themselves', function () {
     [$organization, $branch] = organizationWithMainBranch();
 
-    // Point of Sale and Sales History have pages since L12, Receipts since L13 and Prescriptions since L14; Low Stock is
-    // still a button until L15.
+    // Point of Sale and Sales History have pages since L12, Receipts since L13, Prescriptions since L14 and the alerts
+    // since L15; Reports is still a button until L17.
     $this->actingAs(userWithRole('admin', $organization, $branch))->get('/dashboard')
         ->assertSee('href="'.route('dashboard').'"', false)
-        ->assertSee('<button type="button" class="nav-link-item" data-unavailable="Low Stock"', false)
+        ->assertSee('<button type="button" class="nav-link-item" data-unavailable="Reports"', false)
         ->assertSee('aria-current="page"', false);
 });
 
