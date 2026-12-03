@@ -13,7 +13,7 @@
   </section>
   <div class="dashboard-grid dashboard-split">
     <div>
-      <x-dashboard.section title="Expiry Alerts" action="Expiry Alerts" action-label="View All Expiry Alerts">
+      <x-dashboard.section title="Expiry Alerts" action="Expiry Alerts" route="alerts.expiry" action-label="View All Expiry Alerts">
         <x-dashboard.empty title="No urgent expiry alerts." text="Expiring batches will appear here." />
       </x-dashboard.section>
       <x-dashboard.section title="Pending Prescriptions" action="Prescriptions" route="prescriptions.index" action-label="View All Prescriptions">
@@ -28,10 +28,10 @@
           ['label' => 'View Current Stock', 'description' => 'Inspect availability', 'icon' => 'boxes', 'page' => 'Current Stock', 'route' => 'stock.index'],
           ['label' => 'Receive Stock', 'description' => 'Confirm delivery', 'icon' => 'package-check', 'page' => 'Receive Stock', 'route' => 'purchases.index'],
           ['label' => 'Open POS', 'description' => 'Start a sale', 'icon' => 'monitor-smartphone', 'page' => 'Point of Sale', 'route' => 'pos.index', 'primary' => true],
-          ['label' => 'Expiry Alerts', 'description' => 'Review batches', 'icon' => 'calendar-clock', 'page' => 'Expiry Alerts'],
+          ['label' => 'Expiry Alerts', 'description' => 'Review batches', 'icon' => 'calendar-clock', 'page' => 'Expiry Alerts', 'route' => 'alerts.expiry'],
         ]" />
       </x-dashboard.section>
-      <x-dashboard.section title="Low Stock" action="Low Stock" action-label="View Low Stock">
+      <x-dashboard.section title="Low Stock" action="Low Stock" route="alerts.low-stock" action-label="View Low Stock">
         <x-dashboard.empty title="No stock warnings." text="Stock levels are within their reorder targets." />
       </x-dashboard.section>
       <x-dashboard.section title="Recent Receiving" action="Purchases" route="purchases.index" action-label="View Purchases">

@@ -31,12 +31,13 @@
           ['label' => 'Manage Users', 'description' => 'User access', 'icon' => 'user-cog', 'page' => 'Users', 'route' => 'users.index'],
         ]" />
       </x-dashboard.section>
+      {{-- Each alert card opens its alert page with the frozen status filter (data-dashboard-alert-filter); figures in L16. --}}
       <x-dashboard.section title="Operational Alerts">
         <x-dashboard.alert-cards :alerts="[
-          ['label' => 'Expired Batches', 'description' => 'Stock needs immediate review.', 'icon' => 'circle-alert', 'tone' => 'is-danger', 'page' => 'Expiry Alerts'],
-          ['label' => 'Out of Stock', 'description' => 'Medicines unavailable for sale.', 'icon' => 'package-x', 'tone' => 'is-danger', 'page' => 'Low Stock'],
-          ['label' => 'Low Stock Items', 'description' => 'Reached their reorder level.', 'icon' => 'triangle-alert', 'tone' => 'is-warning', 'page' => 'Low Stock'],
-          ['label' => 'Expiring Soon', 'description' => 'Batches within the warning window.', 'icon' => 'calendar-clock', 'tone' => 'is-info', 'page' => 'Expiry Alerts'],
+          ['label' => 'Expired Batches', 'description' => 'Stock needs immediate review.', 'icon' => 'circle-alert', 'tone' => 'is-danger', 'page' => 'Expiry Alerts', 'url' => route('alerts.expiry', ['status' => 'Expired'])],
+          ['label' => 'Out of Stock', 'description' => 'Medicines unavailable for sale.', 'icon' => 'package-x', 'tone' => 'is-danger', 'page' => 'Low Stock', 'url' => route('alerts.low-stock', ['status' => 'Out of Stock'])],
+          ['label' => 'Low Stock Items', 'description' => 'Reached their reorder level.', 'icon' => 'triangle-alert', 'tone' => 'is-warning', 'page' => 'Low Stock', 'url' => route('alerts.low-stock', ['status' => 'Low Stock'])],
+          ['label' => 'Expiring Soon', 'description' => 'Batches within the warning window.', 'icon' => 'calendar-clock', 'tone' => 'is-info', 'page' => 'Expiry Alerts', 'url' => route('alerts.expiry', ['status' => 'Expiring Soon'])],
         ]" />
       </x-dashboard.section>
       <x-dashboard.section title="Top Selling Medicines">

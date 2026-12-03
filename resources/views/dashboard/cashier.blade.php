@@ -28,10 +28,11 @@
           ['label' => 'View Receipts', 'description' => 'Open receipt records', 'icon' => 'receipt', 'page' => 'Receipts', 'route' => 'receipts.index'],
         ]" />
       </x-dashboard.section>
+      {{-- Both cards open Current Stock without a filter, as frozen (dashboard.js: page 'stock'). --}}
       <x-dashboard.section title="Stock Awareness" action="Current Stock" route="stock.index" action-label="View Current Stock">
         <x-dashboard.alert-cards :alerts="[
-          ['label' => 'Out of Stock', 'description' => 'Unavailable medicines cannot be sold.', 'icon' => 'package-x', 'tone' => 'is-danger', 'page' => 'Current Stock'],
-          ['label' => 'Low Stock Medicines', 'description' => 'Confirm availability before sale.', 'icon' => 'triangle-alert', 'tone' => 'is-warning', 'page' => 'Current Stock'],
+          ['label' => 'Out of Stock', 'description' => 'Unavailable medicines cannot be sold.', 'icon' => 'package-x', 'tone' => 'is-danger', 'page' => 'Current Stock', 'url' => route('stock.index')],
+          ['label' => 'Low Stock Medicines', 'description' => 'Confirm availability before sale.', 'icon' => 'triangle-alert', 'tone' => 'is-warning', 'page' => 'Current Stock', 'url' => route('stock.index')],
         ]" />
       </x-dashboard.section>
     </div>
