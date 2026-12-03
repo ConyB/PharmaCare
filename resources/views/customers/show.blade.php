@@ -7,8 +7,9 @@
 
 {{-- $customer. $figures: Completed count and total spent, the newest Completed sale, of the sales this role may see (L12,
      App\Support\CustomerSalesSummary). $sales: those sales, any status, newest first, 10 per page (a deliberate addition,
-     plan D20: the frozen table lists them all). A Completed sale's receipt number links to its receipt page (L13). Prescriptions
-     do not exist until L14, so Prescription History keeps the prototype's empty text.
+     plan D20: the frozen table lists them all). A Completed sale's receipt number links to its receipt page (L13).
+     $prescriptions (L14): the customer's prescriptions this role may see (PrescriptionPolicy::limitToVisible), newest first,
+     10 per page, the reference linking to the prescription; null for the Cashier.
      Notes and Prescription History are not rendered for the Cashier (plan D14: a deliberate difference from the
      frozen screen, because both may hold medical details). --}}
 @section('content')
@@ -88,11 +89,36 @@
       @endif
     </article>
 
-    @can('viewPrescriptionHistory', \App\Models\Customer::class)
-      <article class="app-card customer-detail-card">
+    @if ($prescriptions !== null)
+      <article class="app-card customer-detail-card" id="prescription-history">
         <div class="customer-section-heading"><div><h2>Prescription History</h2><p>Read-only prescription context for this customer.</p></div></div>
-        <p class="customer-empty-copy">No prescription records are linked to this customer.</p>
+        @if ($prescriptions->total() > 0)
+          <div class="table-responsive">
+            <table class="table app-table">
+              <thead><tr><th>Prescription Reference</th><th>Date</th><th>Prescriber</th><th>Status</th></tr></thead>
+              <tbody>
+                @foreach ($prescriptions as $prescription)
+                  {{-- Another branch's prescription (the Administrator's organization-wide view) opens the "switch branch" page. --}}
+                  <tr>
+                    <td><a class="btn btn-link customer-table-link" href="{{ route('prescriptions.show', $prescription) }}"><strong>{{ $prescription->prescription_reference }}</strong></a></td>
+                    <td>{{ $prescription->prescription_date->format('d M Y') }}</td>
+                    <td>{{ $prescription->prescriber_name ?: '—' }}</td>
+                    <td>{{ $prescription->status->value }}</td>
+                  </tr>
+                @endforeach
+              </tbody>
+            </table>
+          </div>
+          @if ($prescriptions->hasPages())
+            <div class="table-footer">
+              <span>Showing {{ $prescriptions->firstItem() }}–{{ $prescriptions->lastItem() }} of {{ $prescriptions->total() }} prescriptions</span>
+              {{ $prescriptions->links('vendor.pagination.app') }}
+            </div>
+          @endif
+        @else
+          <p class="customer-empty-copy">No prescription records are linked to this customer.</p>
+        @endif
       </article>
-    @endcan
+    @endif
   </section>
 @endsection

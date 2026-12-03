@@ -6,11 +6,14 @@ use App\Enums\RecordStatus;
 use App\Http\Requests\StoreCustomerRequest;
 use App\Http\Requests\UpdateCustomerRequest;
 use App\Models\Customer;
+use App\Models\Prescription;
+use App\Policies\PrescriptionPolicy;
 use App\Services\CsvImport\CsvImportService;
 use App\Services\CsvImport\CustomerCsvImport;
 use App\Support\ActiveBranch;
 use App\Support\CustomerSalesSummary;
 use App\Support\ListFilter;
+use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -19,7 +22,7 @@ use Illuminate\View\View;
 
 /**
  * Customers (full pages, as in the frozen screen). The controller authorizes, reads and answers.
- * The sales figures (L12) come from CustomerSalesSummary; prescriptions do not exist until L14.
+ * The sales figures (L12) come from CustomerSalesSummary; the Prescription History (L14) from PrescriptionPolicy::limitToVisible.
  */
 class CustomerController extends Controller
 {
@@ -79,10 +82,20 @@ class CustomerController extends Controller
             return redirect()->to($sales->url($sales->lastPage()));
         }
 
+        $prescriptions = $this->prescriptionHistory($request, $customer);
+
+        // The same for the prescriptions' own page parameter.
+        if ($prescriptions !== null && $prescriptions->isEmpty() && $prescriptions->total() > 0) {
+            $request->session()->reflash();
+
+            return redirect()->to($prescriptions->url($prescriptions->lastPage()));
+        }
+
         return view('customers.show', [
             'customer' => $customer,
             'figures' => $summary->forCustomer($customer),
             'sales' => $sales,
+            'prescriptions' => $prescriptions,
         ]);
     }
 
@@ -128,6 +141,29 @@ class CustomerController extends Controller
     }
 
     /** The sales figures of the signed-in user, in the active branch (EnsureUserIsActive guarantees there is one). */
+    /**
+     * The customer's prescriptions this user may see (L14): the Administrator's of the whole organization, the
+     * Pharmacist's of the active branch, newest first, 10 per page. Null for the Cashier, who has no Prescription History.
+     *
+     * @return LengthAwarePaginator<int, Prescription>|null
+     */
+    private function prescriptionHistory(Request $request, Customer $customer): ?LengthAwarePaginator
+    {
+        if (! $request->user()->can('viewPrescriptionHistory', Customer::class)) {
+            return null;
+        }
+
+        $branch = app(ActiveBranch::class)->current($request);
+        abort_if($branch === null, 403);
+
+        return PrescriptionPolicy::limitToVisible(Prescription::query()->where('customer_id', $customer->id), $request->user(), $branch)
+            ->orderByDesc('prescription_date')
+            ->orderByDesc('id')
+            ->paginate(10, ['id', 'prescription_reference', 'prescription_date', 'prescriber_name', 'status'], 'prescriptions_page')
+            ->withQueryString()
+            ->fragment('prescription-history');
+    }
+
     private function salesSummary(Request $request): CustomerSalesSummary
     {
         $branch = app(ActiveBranch::class)->current($request);

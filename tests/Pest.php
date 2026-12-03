@@ -4,6 +4,7 @@ use App\Models\Branch;
 use App\Models\Medicine;
 use App\Models\MedicineBatch;
 use App\Models\Organization;
+use App\Models\Prescription;
 use App\Models\Purchase;
 use App\Models\Receipt;
 use App\Models\Sale;
@@ -434,4 +435,49 @@ function statementPosition(array $statements, string ...$patterns): ?int
     }
 
     return null;
+}
+
+/**
+ * A valid Add Prescription form body (L14) in this branch: [medicine, quantity] pairs, no customer, today's date.
+ *
+ * @param  list<array{0: Medicine, 1: int|string}>  $lines
+ * @param  array<string, mixed>  $overrides
+ * @return array<string, mixed>
+ */
+function prescriptionPayload(Branch $branch, array $lines, array $overrides = []): array
+{
+    return [
+        'form_token' => Str::random(40),
+        'form_branch_id' => (string) $branch->id,
+        'customer_id' => '',
+        'prescriber_name' => 'Dr. Test Prescriber',
+        'prescription_date' => now()->toDateString(),
+        'notes' => '',
+        'items' => array_map(fn (array $line): array => [
+            'medicine_id' => (string) $line[0]->id,
+            'quantity' => (string) $line[1],
+            'dosage_instructions' => '',
+            'duration' => '',
+            'notes' => '',
+        ], $lines),
+        'form_complete' => '1',
+        ...$overrides,
+    ];
+}
+
+/**
+ * A Pending prescription (L14) recorded in this user's organization and working branch by the user, with one item per
+ * quantity (new Active medicines of the organization).
+ *
+ * @param  list<int>  $quantities
+ * @param  array<string, mixed>  $attributes
+ */
+function prescriptionFor(User $user, array $quantities = [2], array $attributes = []): Prescription
+{
+    return Prescription::factory()->withItems($quantities)->create([
+        'organization_id' => $user->organization_id,
+        'branch_id' => $user->branch_id,
+        'created_by' => $user->id,
+        ...$attributes,
+    ])->load('items');
 }

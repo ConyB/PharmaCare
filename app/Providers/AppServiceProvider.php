@@ -7,6 +7,7 @@ use App\Models\Branch;
 use App\Models\Customer;
 use App\Models\Medicine;
 use App\Models\MedicineCategory;
+use App\Models\Prescription;
 use App\Models\Purchase;
 use App\Models\Receipt;
 use App\Models\Sale;
@@ -83,6 +84,11 @@ class AppServiceProvider extends ServiceProvider
         // {receipt} only finds a receipt of the signed-in user's own organization (another organization's is a 404). Like
         // {sale}: the BRANCH is checked by SaleBranchGuard and the rest by ReceiptPolicy, which asks SalePolicy (L13).
         Route::bind('receipt', fn (string $value): Receipt => Receipt::forOrganization(request()->user()->organization_id)->findOrFail($value));
+
+        // {prescription} only finds a prescription of the signed-in user's own organization (another organization's is a
+        // 404). The role middleware runs first (the Cashier gets 403 whether or not it exists); the BRANCH is checked by
+        // PrescriptionBranchGuard (L14).
+        Route::bind('prescription', fn (string $value): Prescription => Prescription::forOrganization(request()->user()->organization_id)->findOrFail($value));
 
         // {customer} only finds a customer of the signed-in user's own organization (another organization's is a 404).
         // Who may use a route is decided before this runs, by the role middleware (see bootstrap/app.php).

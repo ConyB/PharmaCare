@@ -221,6 +221,36 @@ test('the scopes limit prescriptions to an organization and a branch', function 
         ->and(Prescription::forOrganization($mine->organization_id)->inBranch($mine->branch_id)->pluck('id')->all())->toBe([$mine->id]);
 });
 
+test('each named status change is called by its one service only, and only PrescriptionService deletes prescription items', function () {
+    $callers = [];
+
+    foreach (new RecursiveIteratorIterator(new RecursiveDirectoryIterator(app_path(), FilesystemIterator::SKIP_DOTS)) as $file) {
+        $code = collect(token_get_all(file_get_contents($file->getPathname())))
+            ->reject(fn (array|string $token): bool => is_array($token) && in_array($token[0], [T_COMMENT, T_DOC_COMMENT], true))
+            ->map(fn (array|string $token): string => is_array($token) ? $token[1] : $token)
+            ->implode('');
+
+        foreach (['markProcessing', 'cancelBeforeDispensing', 'markDispensed', 'returnToPending'] as $method) {
+            if (preg_match('/->'.$method.'\(/', $code)) {
+                $callers[$method][] = $file->getFilename();
+            }
+        }
+        if (preg_match('/(PrescriptionItem::|[\'"]prescription_items[\'"]|->items\(\))[^;]*->(delete|forceDelete|truncate)\(/s', $code)
+            && ! str_contains($code, 'class PrescriptionService')) {
+            $callers['item deletes'][] = $file->getFilename();
+        }
+        if (preg_match('/(Prescription::|[\'"]prescriptions[\'"])[^;]*->(delete|forceDelete|truncate)\(/s', $code)) {
+            $callers['prescription deletes'][] = $file->getFilename();
+        }
+    }
+
+    // L14 commit 2: the dispensing and the sale cancellation are not written yet.
+    expect($callers)->toBe([
+        'markProcessing' => ['PrescriptionService.php'],
+        'cancelBeforeDispensing' => ['PrescriptionService.php'],
+    ]);
+});
+
 test('PRE numbers have their own sequence per organization and year, read from prescriptions', function () {
     $prescription = Prescription::factory()->create(['prescription_reference' => 'PRE-2026-000041']);
     Sale::factory()->create(['sale_reference' => 'SAL-2026-000099', 'organization_id' => $prescription->organization_id, 'branch_id' => $prescription->branch_id]);

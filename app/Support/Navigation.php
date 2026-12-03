@@ -40,7 +40,7 @@ class Navigation
                 ['id' => 'receipts', 'label' => 'Receipts', 'icon' => 'receipt', 'route' => 'receipts.index', 'roles' => $all],
             ]],
             ['id' => 'pharmacy', 'label' => 'Pharmacy', 'icon' => 'cross', 'roles' => $staff, 'children' => [
-                ['id' => 'prescriptions', 'label' => 'Prescriptions', 'icon' => 'file-text', 'route' => null, 'roles' => $staff],
+                ['id' => 'prescriptions', 'label' => 'Prescriptions', 'icon' => 'file-text', 'route' => 'prescriptions.index', 'roles' => $staff],
             ]],
             ['id' => 'customers', 'label' => 'Customers', 'icon' => 'users-round', 'route' => 'customers.index', 'roles' => $all],
             ['id' => 'alerts', 'label' => 'Alerts', 'icon' => 'bell-ring', 'roles' => $all, 'children' => [
