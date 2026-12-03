@@ -336,7 +336,7 @@ Receipt creation inside checkout, print layout kept separate from the app shell,
 - **L16 (dashboard):** the Cashier's Receipts Generated figure and Recent Receipts table come from `ReceiptPolicy::limitToVisible()` (the Cashier's own sales, the active branch) with Kampala days bound as values, and decide whether a voided receipt counts (the list shows it with its Void badge; a count of receipts generated should probably exclude it, as sales figures count Completed sales only). The links are already in place.
 - **L19 (System Settings and Branding):** receipt branding is read LIVE (D22 decision 1): editing the pharmacy name, logo, receipt header or footer changes how every old receipt looks; its numbers, money, branch and items never change. Keep `ReceiptBranding` reading the receipt organization's settings; header and footer stay plain text (escaped, line breaks kept by CSS). Do not add snapshot columns without a new decision.
 - **L21 (pilot hardening):** an 80 mm thermal layout once the real printer is known (receipt-print.css already leaves the paper size to the printer); an optional print log or counter if the pharmacy wants one (none in L13); the Administrator's Receipts count query reads `receipts_number_unique` with the branch filter (27 ms at 9,000 receipts, D22): look again with real volumes.
-- [ ] L13 complete
+- [x] L13 complete
 
 ### L14 — Prescriptions and Dispensing
 Creating a prescription never reduces stock. Dispensing goes through the same sales/FEFO engine and happens **exactly once**.
