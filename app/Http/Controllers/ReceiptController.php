@@ -7,18 +7,21 @@ use App\Models\Receipt;
 use App\Models\Sale;
 use App\Policies\ReceiptPolicy;
 use App\Support\ListFilter;
+use App\Support\ReceiptBranding;
 use App\Support\SaleBranchGuard;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\View\View;
 
 /**
- * Sales > Receipts (L13, plan D22): read-only GET pages in the ACTIVE branch. Which receipts a user sees is decided by
- * ReceiptPolicy, which asks SalePolicy (a receipt is visible exactly when its sale is). Nothing here creates, changes or
- * deletes a receipt: the checkout creates it (L12) and only a sale cancellation voids it (L12B).
+ * Sales > Receipts (L13, plan D22): read-only GET pages in the ACTIVE branch: the list, the receipt page (inside the app
+ * shell) and the print page (its own layout). Which receipts a user sees is decided by ReceiptPolicy, which asks SalePolicy
+ * (a receipt is visible exactly when its sale is). Nothing here creates, changes or deletes a receipt: the checkout
+ * creates it (L12) and only a sale cancellation voids it (L12B).
  */
 class ReceiptController extends Controller
 {
@@ -29,6 +32,9 @@ class ReceiptController extends Controller
 
     /** The Status filter (a deliberate addition, plan D22): a receipt is Void once its sale was cancelled. */
     public const STATUSES = ['Valid', 'Void'];
+
+    /** Under the disabled Print Receipt of a voided receipt, and the warning toast when its print page is opened. */
+    public const VOID_PRINT_MESSAGE = 'A voided receipt cannot be printed.';
 
     public function __construct(private readonly SaleBranchGuard $guard) {}
 
@@ -60,7 +66,7 @@ class ReceiptController extends Controller
         };
 
         $receipts = $visible()
-            ->with(['sale:id,customer_id,user_id,sale_reference,total_amount,payment_method,status', 'sale.customer:id,name', 'sale.user:id,name'])
+            ->with(['sale:id,organization_id,customer_id,user_id,sale_reference,total_amount,payment_method,status', 'sale.customer:id,name', 'sale.user:id,name'])
             ->when($invalidRange, fn (Builder $query) => $query->whereRaw('1 = 0'))
             ->when($search !== '', function (Builder $query) use ($search) {
                 $like = ListFilter::like($search);
@@ -110,5 +116,89 @@ class ReceiptController extends Controller
             'hasSearch' => $hasSearch,
             'hasFilters' => $hasFilters,
         ]);
+    }
+
+    /** The receipt inside the app shell (frozen receipt()), with Print Receipt opening the print page in a new tab. */
+    public function show(Request $request, Receipt $receipt): View|Response
+    {
+        $denied = $this->refuse($request, $receipt);
+
+        return $denied ?? view('sales.receipts.show', $this->receiptData($receipt));
+    }
+
+    /**
+     * The print page (plan D22 decision 2): its own small layout, no shell, window.print() once. A voided receipt is never
+     * printed: it goes back to the receipt page, which shows it marked VOID.
+     */
+    public function print(Request $request, Receipt $receipt): View|Response|RedirectResponse
+    {
+        $denied = $this->refuse($request, $receipt);
+
+        if ($denied !== null) {
+            return $denied;
+        }
+
+        if (Gate::denies('print', $receipt)) {
+            return redirect()->route('receipts.show', $receipt)->with('toast', ['type' => 'warning', 'message' => self::VOID_PRINT_MESSAGE]);
+        }
+
+        $user = $request->user();
+
+        return view('sales.receipts.print', [
+            ...$this->receiptData($receipt),
+            // Tells an original from a later reprint (plan D22 decision 4): now in Africa/Kampala and who printed it.
+            'printedLine' => 'Printed '.Carbon::now()->format('d M Y g:i A').' by '.$user->name.' ('.$user->roleCode()->label().')',
+        ]);
+    }
+
+    /**
+     * The checks of one receipt, in the order of Sale Details: the branch first (another branch's receipt is a 404, the
+     * Administrator is told to switch), then whose sale it is (the Cashier's own only: the frozen recordBoundary('receipt',
+     * 'denied') page with 403). Null when the receipt may be shown.
+     */
+    private function refuse(Request $request, Receipt $receipt): ?Response
+    {
+        Gate::authorize('viewAny', Receipt::class);
+
+        $this->guard->sameBranch($request, $receipt);
+
+        if (Gate::denies('view', $receipt)) {
+            return response()->view('sales.unavailable', [
+                'icon' => 'shield-alert',
+                'heading' => 'Access Denied',
+                'message' => 'You do not have permission to view this receipt.',
+                'backRoute' => 'receipts.index',
+                'backLabel' => 'Back to Receipts',
+                'title' => 'Receipts',
+            ], 403);
+        }
+
+        return null;
+    }
+
+    /**
+     * What the shared receipt partial needs. Identity and money come from the stored receipt and sale (the branch of the
+     * RECEIPT, never the active branch); names and branding are read live (plan D22 decision 1).
+     *
+     * @return array{receipt: Receipt, branding: ReceiptBranding, canPrint: bool}
+     */
+    private function receiptData(Receipt $receipt): array
+    {
+        $canPrint = Gate::allows('print', $receipt);
+
+        $receipt->load([
+            'branch:id,name,address,phone',
+            'sale:id,organization_id,branch_id,customer_id,user_id,sale_reference,total_amount,amount_paid,change_amount,payment_method,status,cancelled_at',
+            'sale.customer:id,name',
+            'sale.user:id,name',
+            'sale.items:id,sale_id,medicine_id,quantity,line_total',
+            'sale.items.medicine:id,name',
+        ]);
+
+        return [
+            'receipt' => $receipt,
+            'branding' => ReceiptBranding::forOrganization($receipt->organization_id),
+            'canPrint' => $canPrint,
+        ];
     }
 }

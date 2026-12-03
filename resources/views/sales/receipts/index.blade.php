@@ -10,9 +10,11 @@
      sale is, so the Cashier sees the receipts of their own sales only), with the sale, its customer and user. $hasAny: the
      user may see at least one receipt. $showSeller: Processed By is rendered (not for the Cashier, as frozen). $payment,
      $status ('Valid', 'Void' or null), $preset, $from, $to: the filters in use; $invalidRange: From is after To.
-     A deliberate addition (plan D22): the Status filter and the red Void badge of a cancelled sale's receipt. --}}
+     A deliberate addition (plan D22): the Status filter and the red Void badge of a cancelled sale's receipt. View Receipt
+     and Print Receipt are links (Print opens the print page in a new tab); Print is a disabled button for a voided receipt
+     (ReceiptPolicy::print). --}}
 @section('content')
-  @php($columns = $showSeller ? 7 : 6)
+  @php($columns = $showSeller ? 8 : 7)
   <section class="sales-page sales-list-page">
     <x-page-header class="sales-header" title="Receipts" subtitle="View and print completed pharmacy sale receipts."
       :crumbs="[['label' => 'Sales'], ['label' => 'Receipts']]" />
@@ -60,7 +62,7 @@
 
     <x-table-card class="sales-list-table" :paginator="$receipts" :label="$receipts->total() === 1 ? 'receipt' : 'receipts'">
       <x-slot:head>
-        <tr><th>Receipt Reference</th><th>Sale Reference</th><th>Date / Time</th><th>Customer</th>@if ($showSeller)<th>Processed By</th>@endif<th class="numeric">Total</th><th>Payment Method</th></tr>
+        <tr><th>Receipt Reference</th><th>Sale Reference</th><th>Date / Time</th><th>Customer</th>@if ($showSeller)<th>Processed By</th>@endif<th class="numeric">Total</th><th>Payment Method</th><th class="table-actions">Actions</th></tr>
       </x-slot:head>
 
       @forelse ($receipts as $receipt)
@@ -72,6 +74,16 @@
           @if ($showSeller)<td>{{ $receipt->sale->user?->name ?? 'Unavailable User' }}</td>@endif
           <td class="numeric"><strong>{{ \App\Support\Money::ugx($receipt->sale->total_amount) }}</strong></td>
           <td>{{ $receipt->sale->payment_method->value }}</td>
+          <td class="table-actions">
+            <div class="sales-row-actions">
+              <a class="btn btn-outline-primary sales-action-button" href="{{ route('receipts.show', $receipt) }}" aria-label="View receipt {{ $receipt->receipt_number }}"><i data-lucide="eye" aria-hidden="true"></i><span>View Receipt</span></a>
+              @can('print', $receipt)
+                <a class="btn btn-outline-primary sales-action-button" href="{{ route('receipts.print', $receipt) }}" target="_blank" rel="noopener" aria-label="Print receipt {{ $receipt->receipt_number }}"><i data-lucide="printer" aria-hidden="true"></i><span>Print Receipt</span></a>
+              @else
+                <button class="btn btn-outline-primary sales-action-button" type="button" disabled title="{{ \App\Http\Controllers\ReceiptController::VOID_PRINT_MESSAGE }}" aria-label="Print receipt {{ $receipt->receipt_number }} unavailable: a voided receipt cannot be printed."><i data-lucide="printer" aria-hidden="true"></i><span>Print Receipt</span></button>
+              @endcan
+            </div>
+          </td>
         </tr>
       @empty
         <tr>

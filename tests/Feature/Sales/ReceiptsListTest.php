@@ -249,3 +249,17 @@ test('the list writes nothing', function () {
 
     expect(DB::table('receipts')->orderBy('id')->get()->all())->toEqual($before);
 });
+
+test('each row has View Receipt, and Print Receipt opening the print page in a new tab; a voided receipt\'s Print is disabled', function () {
+    [$admin] = signedInAs('admin');
+    $valid = listedReceipt($admin, 1);
+    $voided = listedReceipt($admin, 2, ['status' => 'Cancelled']);
+
+    $this->get(route('receipts.index'))
+        ->assertSee('<th>Payment Method</th><th class="table-actions">Actions</th>', false)
+        ->assertSee('<a class="btn btn-outline-primary sales-action-button" href="'.route('receipts.show', $valid).'" aria-label="View receipt RCP-2026-000001">', false)
+        ->assertSee('<a class="btn btn-outline-primary sales-action-button" href="'.route('receipts.print', $valid).'" target="_blank" rel="noopener" aria-label="Print receipt RCP-2026-000001">', false)
+        ->assertSee('<a class="btn btn-outline-primary sales-action-button" href="'.route('receipts.show', $voided).'" aria-label="View receipt RCP-2026-000002">', false)
+        ->assertSee('<button class="btn btn-outline-primary sales-action-button" type="button" disabled title="A voided receipt cannot be printed." aria-label="Print receipt RCP-2026-000002 unavailable: a voided receipt cannot be printed.">', false)
+        ->assertDontSee('href="'.route('receipts.print', $voided).'"', false);
+});

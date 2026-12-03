@@ -174,6 +174,8 @@ Route::middleware(['auth', 'active', 'no-store'])->group(function () {
     // writes: there is no POST, PUT, PATCH or DELETE route for a receipt.
     Route::controller(ReceiptController::class)->group(function () {
         Route::get('/receipts', 'index')->name('receipts.index');
+        Route::get('/receipts/{receipt}', 'show')->whereNumber('receipt')->name('receipts.show');
+        Route::get('/receipts/{receipt}/print', 'print')->whereNumber('receipt')->name('receipts.print');
     });
 
     // Customers: full pages. All three roles may look, add and edit (the Cashier too); only the Administrator activates
