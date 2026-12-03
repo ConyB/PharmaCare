@@ -123,10 +123,16 @@ class CurrentStock
     }
 
     /**
-     * The Current Stock cards (frozen stock.js listing()). The three medicine figures count ACTIVE medicines only; the two
-     * batch figures count every batch with stock in the branch. Filters never change them.
+     * The Current Stock cards (frozen stock.js listing()) and the alert cards (alerts.js, L15). The three medicine figures
+     * count ACTIVE medicines only; the batch figures count every batch with stock in the branch, whatever its medicine's
+     * status. Filters never change them.
      *
-     * @return array{saleableUnits: int, lowStock: int, outOfStock: int, expiringBatches: int, expiredQuantity: int}
+     *   expiringBatches   batches with stock that are Expiring Soon
+     *   expiredQuantity   remaining units of batches that are Expired
+     *   expiredBatches    batches with stock that are Expired (the Expiry Alerts card)
+     *   unitsAtRisk       remaining units of every Expired or Expiring Soon batch (the Expiry Alerts card)
+     *
+     * @return array{saleableUnits: int, lowStock: int, outOfStock: int, expiringBatches: int, expiredQuantity: int, expiredBatches: int, unitsAtRisk: int}
      */
     public function summary(): array
     {
@@ -146,6 +152,8 @@ class CurrentStock
             ->where('quantity_remaining', '>', 0)
             ->selectRaw('COALESCE(SUM(expiry_date >= ? AND expiry_date <= ?), 0) AS expiring_batches', [$this->today->toDateString(), $this->warningUntil()->toDateString()])
             ->selectRaw('COALESCE(SUM(CASE WHEN expiry_date < ? THEN quantity_remaining ELSE 0 END), 0) AS expired_quantity', [$this->today->toDateString()])
+            ->selectRaw('COALESCE(SUM(expiry_date < ?), 0) AS expired_batches', [$this->today->toDateString()])
+            ->selectRaw('COALESCE(SUM(CASE WHEN expiry_date <= ? THEN quantity_remaining ELSE 0 END), 0) AS units_at_risk', [$this->warningUntil()->toDateString()])
             ->first();
 
         return [
@@ -154,6 +162,8 @@ class CurrentStock
             'outOfStock' => (int) $medicines->out_of_stock,
             'expiringBatches' => (int) $batches->expiring_batches,
             'expiredQuantity' => (int) $batches->expired_quantity,
+            'expiredBatches' => (int) $batches->expired_batches,
+            'unitsAtRisk' => (int) $batches->units_at_risk,
         ];
     }
 

@@ -142,7 +142,34 @@ test('the cards count active medicines for the medicine figures and every batch 
         'outOfStock' => 1,         // $this->medicine (no batch); the inactive one is not counted
         'expiringBatches' => 2,
         'expiredQuantity' => 9,
+        'expiredBatches' => 2,     // L15: 6 units of $low and 3 of the inactive medicine
+        'unitsAtRisk' => 33,       // L15: expired 6 + 3, expiring 4 + 20
     ]);
+});
+
+test('expired batches and units at risk use the same today and last warning day as the other cards (L15)', function () {
+    $other = Branch::factory()->create(['organization_id' => $this->organization->id]);
+    stockBatch($this->medicine, $this->branch, 2, '2026-06-14');    // expired yesterday
+    stockBatch($this->medicine, $this->branch, 3, '2026-06-15');    // expires today: Expiring Soon
+    stockBatch($this->medicine, $this->branch, 5, '2026-07-15');    // the last warning day (30 days)
+    stockBatch($this->medicine, $this->branch, 7, '2026-07-16');    // Safe: never at risk
+    stockBatch($this->medicine, $this->branch, 0, '2026-06-01');    // expired but depleted (written off): not counted
+    stockBatch($this->medicine, $other, 40, '2026-06-01');          // another branch
+    MedicineBatch::factory()->create(['quantity_remaining' => 50, 'expiry_date' => '2026-06-01']);   // another organization
+
+    $summary = stockFor($this)->summary();
+
+    expect($summary['expiredBatches'])->toBe(1)
+        ->and($summary['expiringBatches'])->toBe(2)
+        ->and($summary['unitsAtRisk'])->toBe(10)
+        ->and($summary['expiredQuantity'])->toBe(2);
+});
+
+test('a longer warning period widens units at risk exactly like Expiring Soon (L15)', function () {
+    stockBatch($this->medicine, $this->branch, 7, '2026-07-16');    // day 31
+
+    expect(stockFor($this, 30)->summary())->toMatchArray(['expiringBatches' => 0, 'unitsAtRisk' => 0])
+        ->and(stockFor($this, 31)->summary())->toMatchArray(['expiringBatches' => 1, 'unitsAtRisk' => 7]);
 });
 
 test('the filters in SQL agree with the figures', function () {
