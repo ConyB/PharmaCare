@@ -12,7 +12,7 @@ use LogicException;
 
 /**
  * The receipt of one sale (DATABASE_DESIGN.md section 27), created inside the checkout transaction with the sale's
- * organization and branch, which never change. Its page and print layout are L13. Nothing is mass assignable; a receipt
+ * organization and branch, which never change. Shown and printed read-only by ReceiptController (L13, plan D22). Nothing is mass assignable; a receipt
  * is never edited or deleted, with ONE approved exception (L12B, plan D21): markVoided(), called only by
  * SaleCancellationService when its sale is cancelled, sets voided_at once. The number is never reused.
  */

@@ -3,7 +3,8 @@
 use Illuminate\Support\Facades\File;
 
 test('only the layouts and the error layout contain a full HTML document', function () {
-    $allowed = ['layouts/app.blade.php', 'layouts/auth.blade.php', 'errors/layout.blade.php'];
+    // layouts/print: the receipt print page's own layout (L13, plan section 17: print layouts stay separate from the shell).
+    $allowed = ['layouts/app.blade.php', 'layouts/auth.blade.php', 'layouts/print.blade.php', 'errors/layout.blade.php'];
     $offenders = [];
 
     foreach (File::allFiles(resource_path('views')) as $file) {

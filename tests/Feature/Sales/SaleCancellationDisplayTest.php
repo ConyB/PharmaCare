@@ -51,6 +51,10 @@ test('Sale Details of a cancelled sale: the badge, the Cancellation Information 
         ->toContain('<dd class="sale-cancellation-note">Rang up 10 instead of 1.'."\n".'Customer &lt;b&gt;returned&lt;/b&gt; at once</dd>')
         ->not->toContain('<b>returned</b>')
         ->toContain('Receipt '.$sale->receipt->receipt_number.' was voided on 15 Jun 2026 4:45 PM.')
+        // L13: the voided receipt can still be viewed (marked VOID), never printed.
+        ->toContain('<a class="btn btn-outline-primary" href="'.route('receipts.show', $sale->receipt).'"><i data-lucide="receipt" aria-hidden="true"></i>View Receipt</a>')
+        ->not->toContain('href="'.route('receipts.print', $sale->receipt).'"')
+        ->not->toContain('Print Receipt')
         ->not->toContain('No receipt is available for this cancelled sale.')
         ->not->toContain('Receipt record unavailable.')
         // No button any more; the Batch Allocation modal still shows what the sale took.
@@ -127,5 +131,6 @@ test('Customers: the cancelled sale leaves the figures but stays in the customer
         ->assertSee('<span>Completed Purchases</span><strong>0</strong>', false)
         ->assertSee($sale->sale_reference)
         ->assertSee('<td>—</td>', false)
-        ->assertDontSee('<td>'.$sale->receipt->receipt_number.'</td>', false);
+        ->assertDontSee('<td>'.$sale->receipt->receipt_number.'</td>', false)
+        ->assertDontSee('href="'.route('receipts.show', $sale->receipt).'"', false);
 });

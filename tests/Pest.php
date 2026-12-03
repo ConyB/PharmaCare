@@ -5,6 +5,8 @@ use App\Models\Medicine;
 use App\Models\MedicineBatch;
 use App\Models\Organization;
 use App\Models\Purchase;
+use App\Models\Receipt;
+use App\Models\Sale;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Testing\File;
@@ -389,6 +391,21 @@ function salePayload(Branch $branch, array $lines, array $overrides = []): array
 function saleMedicine(Organization $organization, string $price = '1000.00', array $attributes = []): Medicine
 {
     return Medicine::factory()->create(['organization_id' => $organization->id, 'selling_price' => $price, ...$attributes]);
+}
+
+/**
+ * A sale with its receipt (L13 receipt tests) in this user's organization and working branch, made by $by (default: the
+ * user). The receipt takes the sale's organization, branch, time and user, as the checkout writes them; a Cancelled sale's
+ * receipt is voided at the cancellation time (the factories).
+ *
+ * @param  array<string, mixed>  $saleAttributes
+ * @param  array<string, mixed>  $receiptAttributes
+ */
+function saleWithReceipt(User $user, array $saleAttributes = [], ?User $by = null, array $receiptAttributes = []): Receipt
+{
+    $sale = Sale::factory()->create(['organization_id' => $user->organization_id, 'branch_id' => $user->branch_id, 'user_id' => ($by ?? $user)->id, ...$saleAttributes]);
+
+    return Receipt::factory()->create(['sale_id' => $sale->id, ...$receiptAttributes]);
 }
 
 /**

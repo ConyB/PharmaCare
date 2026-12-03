@@ -136,7 +136,11 @@ test.describe('Sales History and Sale Details (L12)', () => {
     await page.locator('.sales-list-table tbody tr').first().locator('a', { hasText: 'View' }).click();
     await expect(page.locator('h1')).toHaveText('Sale Details');
     await expect(page.locator('.sale-receipt-card')).toContainText('Receipt RCP-');
-    await expect(page.getByRole('button', { name: 'Print Receipt' })).toHaveCount(0);
+    // L13: the frozen View Receipt and Print Receipt (the print page, in a new tab).
+    await expect(page.locator('.sale-detail-actions').getByRole('link', { name: 'View Receipt' })).toHaveAttribute('href', /\/receipts\/\d+$/);
+    const print = page.locator('.sale-detail-actions').getByRole('link', { name: 'Print Receipt' });
+    await expect(print).toHaveAttribute('href', /\/receipts\/\d+\/print$/);
+    await expect(print).toHaveAttribute('target', '_blank');
     await page.locator('.sale-allocation-summary button', { hasText: 'View Allocation' }).click();
     await expect(page.locator('.modal.show .allocation-record')).toContainText(`HIST-${run}`);
     await page.locator('.modal.show .allocation-record button', { hasText: 'View Batch' }).click();
@@ -154,8 +158,8 @@ test.describe('Sales History and Sale Details (L12)', () => {
     await page.locator('#posAmount').fill('2000');
     await page.locator('#completeSale').click();
     await page.locator('#confirmModalAction').click();
-    await expect(page).toHaveURL(/\/sales\/\d+$/);
-    const reference = await page.locator('.sale-detail-reference').innerText();
+    await expect(page).toHaveURL(/\/receipts\/\d+$/);   // L13: the checkout lands on the receipt
+    const reference = (await page.locator('.receipt').innerText()).match(/SAL-\d{4}-\d{6}/)[0];
 
     await page.goto(`/customers?search=${encodeURIComponent(names.customer)}`);
     const row = page.locator('tbody tr', { hasText: names.customer });
@@ -166,6 +170,7 @@ test.describe('Sales History and Sale Details (L12)', () => {
     await expect(page.locator('#sales-history')).toContainText('1 record');
     await expect(page.locator('#sales-history tbody tr')).toContainText(reference);
     await expect(page.locator('#sales-history tbody tr')).toContainText('RCP-');
+    await expect(page.locator('#sales-history tbody tr a', { hasText: 'RCP-' })).toHaveAttribute('href', /\/receipts\/\d+$/);   // L13
     await page.locator('#sales-history tbody tr a', { hasText: 'View Sale' }).click();
     await expect(page.locator('.sale-detail-reference')).toHaveText(reference);
   });

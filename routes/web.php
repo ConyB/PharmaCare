@@ -13,6 +13,7 @@ use App\Http\Controllers\MedicineController;
 use App\Http\Controllers\PosController;
 use App\Http\Controllers\PurchaseController;
 use App\Http\Controllers\PurchaseReceivingController;
+use App\Http\Controllers\ReceiptController;
 use App\Http\Controllers\SaleCancellationController;
 use App\Http\Controllers\SaleController;
 use App\Http\Controllers\StockAdjustmentController;
@@ -166,6 +167,16 @@ Route::middleware(['auth', 'active', 'no-store'])->group(function () {
     // the same Kampala day and the batches on locked rows. A cancellation is never an edit or a delete.
     Route::patch('/sales/{sale}/cancel', [SaleCancellationController::class, 'store'])
         ->middleware('role:ADMIN')->whereNumber('sale')->name('sales.cancel');
+
+    // Receipts (L13, plan D22): read-only GET pages in the ACTIVE branch for all three roles (no role middleware, as for
+    // /sales). A receipt is visible exactly when its sale is (ReceiptPolicy asks SalePolicy: the Cashier's own sales only).
+    // {receipt} is the organization-scoped binding; another branch's receipt is a 404 (SaleBranchGuard). Nothing here
+    // writes: there is no POST, PUT, PATCH or DELETE route for a receipt.
+    Route::controller(ReceiptController::class)->group(function () {
+        Route::get('/receipts', 'index')->name('receipts.index');
+        Route::get('/receipts/{receipt}', 'show')->whereNumber('receipt')->name('receipts.show');
+        Route::get('/receipts/{receipt}/print', 'print')->whereNumber('receipt')->name('receipts.print');
+    });
 
     // Customers: full pages. All three roles may look, add and edit (the Cashier too); only the Administrator activates
     // and deactivates. The role middleware answers 403 before the {customer} lookup (bootstrap/app.php), the policy

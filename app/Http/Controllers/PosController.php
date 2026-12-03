@@ -8,6 +8,7 @@ use App\Http\Requests\StoreSaleRequest;
 use App\Models\Customer;
 use App\Models\Medicine;
 use App\Models\MedicineCategory;
+use App\Models\Receipt;
 use App\Models\Sale;
 use App\Services\SaleCheckoutService;
 use App\Support\ActiveBranch;
@@ -72,7 +73,7 @@ class PosController extends Controller
             $saleId = $token->savedSaleId();
 
             return $saleId !== null
-                ? $this->completed($saleId, 'info', SaleFieldRules::ALREADY_COMPLETED_MESSAGE)
+                ? $this->completed($request, $saleId, 'info', SaleFieldRules::ALREADY_COMPLETED_MESSAGE)
                 : $this->refused($request, SaleFieldRules::IN_PROGRESS_MESSAGE);
         }
 
@@ -90,13 +91,19 @@ class PosController extends Controller
 
         $token->markSaved($sale->id);
 
-        return $this->completed($sale->id, 'success', SaleFieldRules::SUCCESS_MESSAGE);
+        return $this->completed($request, $sale->id, 'success', SaleFieldRules::SUCCESS_MESSAGE);
     }
 
-    /** After a completed sale: its Sale Details (L13 switches this to the receipt page, plan D20 decision 2). */
-    private function completed(int $saleId, string $type, string $message): RedirectResponse
+    /**
+     * After a completed sale: its receipt page (L13, plan D22; the frozen flow). The checkout always writes the receipt in
+     * the same transaction, so Sale Details is only the fallback for a sale without one (broken data), never an error.
+     */
+    private function completed(Request $request, int $saleId, string $type, string $message): RedirectResponse
     {
-        return redirect()->route('sales.show', $saleId)->with('toast', ['type' => $type, 'message' => $message]);
+        $receiptId = Receipt::forOrganization($request->user()->organization_id)->where('sale_id', $saleId)->value('id');
+
+        return ($receiptId !== null ? redirect()->route('receipts.show', $receiptId) : redirect()->route('sales.show', $saleId))
+            ->with('toast', ['type' => $type, 'message' => $message]);
     }
 
     /** Back to the Point of Sale with the cart, customer, payment and amount refilled, and the message in #posError. */

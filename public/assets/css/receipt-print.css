@@ -1,0 +1,9 @@
+/* The receipt print page only (layouts/print, L13 plan D22). app.css styles the shell through its own classes, none of
+   which this page uses; its one page-wide rule that does not fit is the grey body background, set to white here. The
+   frozen .receipt width (600px) is kept; the paper size is left to the printer (A4, Letter, or a thermal roll later). */
+@page{margin:12mm}
+.print-body{background:#fff}
+.print-page{padding:1.5rem 1rem}
+.print-page .receipt-actions{max-width:600px;margin:0 auto 1rem;justify-content:flex-start}
+.receipt-printed{margin:1rem 0 0;padding-top:.6rem;border-top:1px dashed var(--border-color);color:var(--text-muted);font-size:.75rem}
+@media print{.print-page{padding:0}.print-page .receipt{max-width:none;padding:0}}

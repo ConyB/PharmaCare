@@ -10,7 +10,7 @@
      (SaleBranchGuard). $stock: CurrentStock for the Batch Details modals. $sameDay: the sale was made today in Africa/Kampala
      (only then may it be cancelled, L12B). The page title is "Sales History", as frozen.
      The integrity warnings (plan D20: kept) are worked out from the saved rows; a sale L12 writes never triggers them.
-     Until L13 there is no View Receipt or Print Receipt button: the receipt card shows the number and time as text. --}}
+     The receipt card shows the number and time; the receipt buttons are in the header (L13, plan D22). --}}
 @section('content')
   @php
       $cents = fn ($amount): int => \App\Support\Money::toCents((string) $amount);
@@ -39,6 +39,14 @@
       <div class="sale-detail-actions">
         <span class="badge-status neutral">Branch: {{ $branch->name }}</span>
         <a class="btn btn-secondary" href="{{ route('sales.index') }}"><i data-lucide="arrow-left" aria-hidden="true"></i>Back to Sales History</a>
+        {{-- The frozen receipt buttons (L13, plan D22): View Receipt and Print Receipt (the print page, in a new tab) for a
+             Completed sale with its receipt; View Receipt only for a cancelled sale's voided receipt (it is never printed). --}}
+        @if ($hasReceipt)
+          <a class="btn btn-outline-primary" href="{{ route('receipts.show', $sale->receipt) }}"><i data-lucide="receipt" aria-hidden="true"></i>View Receipt</a>
+          <a class="btn btn-primary" href="{{ route('receipts.print', $sale->receipt) }}" target="_blank" rel="noopener"><i data-lucide="printer" aria-hidden="true"></i>Print Receipt</a>
+        @elseif ($sale->receipt?->isVoided())
+          <a class="btn btn-outline-primary" href="{{ route('receipts.show', $sale->receipt) }}"><i data-lucide="receipt" aria-hidden="true"></i>View Receipt</a>
+        @endif
         {{-- Cancel Sale (L12B, a deliberate addition): the Administrator only, on a Completed sale; disabled with the reason
              when the sale is not from today (Africa/Kampala). The server decides everything again on locked rows. --}}
         @if ($sale->isCompleted() && auth()->user()->can('cancel', $sale))

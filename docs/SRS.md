@@ -1038,6 +1038,8 @@ The system shall provide a print-friendly receipt view.
 
 Authorized users shall be able to reprint receipts.
 
+Built in L13 (plan D22): the Receipts list, the receipt page and a separate print page for every role, in the active branch, the Cashier's receipts of their own sales only. The receipt shows the branch it was issued in, each item's quantity and line total from the sale (the price at the time of sale), the total, payment, paid and change; branding is the organization's current settings. Every user who may see a valid receipt may print it again, any number of times; a voided receipt (its sale was cancelled) stays viewable, marked VOID, and is never printed.
+
 ---
 
 # 18. Low Stock Alert Requirements

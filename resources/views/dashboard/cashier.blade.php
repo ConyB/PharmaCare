@@ -15,7 +15,7 @@
       <x-dashboard.section title="Recent Sales" action="Sales History" route="sales.index" action-label="View All Sales">
         <x-dashboard.empty title="No recent sales." text="Completed sales will appear here." />
       </x-dashboard.section>
-      <x-dashboard.section title="Recent Receipts" action="Receipts" action-label="View All Receipts">
+      <x-dashboard.section title="Recent Receipts" action="Receipts" route="receipts.index" action-label="View All Receipts">
         <x-dashboard.empty title="No recent receipts." text="Receipts from your completed sales will appear here." />
       </x-dashboard.section>
     </div>
@@ -25,7 +25,7 @@
           ['label' => 'New Sale', 'description' => 'Open Point of Sale', 'icon' => 'shopping-cart', 'page' => 'Point of Sale', 'route' => 'pos.index', 'primary' => true],
           ['label' => 'Add Customer', 'description' => 'Create customer record', 'icon' => 'user-plus', 'page' => 'Customers', 'route' => 'customers.create'],
           ['label' => 'Sales History', 'description' => 'Review your sales', 'icon' => 'history', 'page' => 'Sales History', 'route' => 'sales.index'],
-          ['label' => 'View Receipts', 'description' => 'Open receipt records', 'icon' => 'receipt', 'page' => 'Receipts'],
+          ['label' => 'View Receipts', 'description' => 'Open receipt records', 'icon' => 'receipt', 'page' => 'Receipts', 'route' => 'receipts.index'],
         ]" />
       </x-dashboard.section>
       <x-dashboard.section title="Stock Awareness" action="Current Stock" route="stock.index" action-label="View Current Stock">

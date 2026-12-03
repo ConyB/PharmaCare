@@ -2,7 +2,7 @@
 
 use App\Models\Sale;
 
-test('the sidebar links Point of Sale and Sales History for every role; Receipts stays unavailable until L13', function (string $role) {
+test('the sidebar links Point of Sale, Sales History and Receipts (L13) for every role', function (string $role) {
     signedInAs($role);
 
     $html = $this->get(route('dashboard'))->getContent();
@@ -10,8 +10,9 @@ test('the sidebar links Point of Sale and Sales History for every role; Receipts
     expect($html)->toContain('<a href="'.route('pos.index').'" class="nav-link-item " title="Point of Sale"')
         ->toContain('<a href="'.route('sales.index').'" class="nav-link-item " title="Sales History"')
         ->not->toContain('data-unavailable="Point of Sale"')
+        ->toContain('<a href="'.route('receipts.index').'" class="nav-link-item " title="Receipts"')
         ->not->toContain('data-unavailable="Sales History"')
-        ->toContain('data-unavailable="Receipts"');
+        ->not->toContain('data-unavailable="Receipts"');
 })->with(['admin', 'pharmacist', 'cashier']);
 
 test('Point of Sale is active on the POS, and Sales History on the list and on Sale Details', function () {
@@ -21,6 +22,17 @@ test('Point of Sale is active on the POS, and Sales History on the list and on S
     expect($this->get(route('pos.index'))->getContent())->toMatch('#<a href="'.preg_quote(route('pos.index'), '#').'" class="nav-link-item active" title="Point of Sale"\s+aria-current="page"#')
         ->and($this->get(route('sales.index'))->getContent())->toMatch('#<a href="'.preg_quote(route('sales.index'), '#').'" class="nav-link-item active" title="Sales History"\s+aria-current="page"#')
         ->and($this->get(route('sales.show', $sale))->getContent())->toMatch('#<a href="'.preg_quote(route('sales.index'), '#').'" class="nav-link-item active" title="Sales History"\s+aria-current="page"#');
+});
+
+test('Receipts is active on the list, the receipt page and the access-denied page, and Sales History is not', function () {
+    [$cashier, $organization, $branch] = signedInAs('cashier');
+    $own = saleWithReceipt($cashier);
+    $colleagues = saleWithReceipt($cashier, by: userWithRole('cashier', $organization, $branch));
+    $active = '#<a href="'.preg_quote(route('receipts.index'), '#').'" class="nav-link-item active" title="Receipts"\s+aria-current="page"#';
+
+    foreach ([route('receipts.index'), route('receipts.show', $own), route('receipts.show', $colleagues)] as $url) {
+        expect($this->get($url)->getContent())->toMatch($active)->not->toContain('class="nav-link-item active" title="Sales History"');
+    }
 });
 
 test('the dashboard shortcuts open the new pages', function (string $role, array $links, array $stillButtons) {
@@ -39,5 +51,5 @@ test('the dashboard shortcuts open the new pages', function (string $role, array
 })->with([
     'admin' => ['admin', ['Open POS' => 'pos.index', 'View All Sales' => 'sales.index'], ['Reports']],
     'pharmacist' => ['pharmacist', ['Open POS' => 'pos.index', 'View Current Stock' => 'stock.index'], ['Prescriptions']],
-    'cashier' => ['cashier', ['New Sale' => 'pos.index', 'Sales History' => 'sales.index', 'View All Sales' => 'sales.index', 'View Current Stock' => 'stock.index'], ['Receipts']],
+    'cashier' => ['cashier', ['New Sale' => 'pos.index', 'Sales History' => 'sales.index', 'View All Sales' => 'sales.index', 'View Current Stock' => 'stock.index', 'View All Receipts' => 'receipts.index', 'View Receipts' => 'receipts.index'], ['Low Stock']],
 ]);

@@ -43,8 +43,11 @@ test('Sale Details shows the transaction, payment, items, allocations and receip
         ->assertSeeInOrder(['Paracetamol', '500mg · Tablet', '<td class="numeric">25</td>', 'UGX 1,500.50', 'UGX 37,512.50', '2 Batches', 'View Allocation'], false)
         ->assertSeeInOrder(['Amoxicillin', '<td class="numeric">3</td>', 'UGX 200', 'UGX 600', '1 Batch', 'View Allocation'], false)
         ->assertSeeInOrder(['Receipt Information', 'Receipt RCP-2026-000001 &middot; issued 15 Jun 2026 10:00 AM'], false)
-        ->assertDontSee('View Receipt')
-        ->assertDontSee('Print Receipt')
+        // L13: the frozen View Receipt and Print Receipt (the print page, in a new tab) after Back to Sales History.
+        ->assertSeeInOrder(['Back to Sales History',
+            '<a class="btn btn-outline-primary" href="'.route('receipts.show', $sale->receipt).'"><i data-lucide="receipt" aria-hidden="true"></i>View Receipt</a>',
+            '<a class="btn btn-primary" href="'.route('receipts.print', $sale->receipt).'" target="_blank" rel="noopener"><i data-lucide="printer" aria-hidden="true"></i>Print Receipt</a>',
+            'Transaction Information'], false)
         ->assertDontSee('mismatch')
         ->assertDontSee('Receipt record unavailable.');
 });
