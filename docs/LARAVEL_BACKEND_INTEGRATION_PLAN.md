@@ -4177,6 +4177,123 @@ Frontend:   Sale Details (the button, the disabled state, sales/_cancel-modal, t
 SaaS:       None. Every query is scoped to the organization and the active branch; no new number sequence.
 ```
 
+**D22 — L13 Receipts (approved)**
+
+```text
+Decision:   1. BRANDING LIVE, IDENTITY FIXED (FRONTEND_INVENTORY question 17; AGENTS.md section 59 read with plan section
+               53): the receipt number and time come from receipts; the BRANCH from receipts.branch_id (that branch's
+               current name, address and phone; never the active branch or the user's branch); the SAL number, payment
+               method, paid, change and total from sales; each line's quantity and line total from sale_items (the price
+               snapshot); the customer, Processed By and medicine names as they are now; the pharmacy name, logo, receipt
+               header and footer from the receipt organization's system_settings as they are now (the name falls back to
+               Brand::DEFAULT_NAME when the row is missing). No snapshot column, no schema change. A price change never
+               changes a receipt; a rename, a branch edit or (L19) a settings edit changes how old receipts look, never
+               their numbers or money. The organization's own phone, email and address are not printed (the frozen
+               receipt prints the branch's contact). Header and footer are escaped plain text whose line breaks are kept
+               by CSS (.receipt-text, white-space: pre-line), never unescaped output.
+            2. PRINT LAYOUT (question 18): the receipt page /receipts/{receipt} stays inside the shell, as frozen (Ctrl+P
+               there still prints only the card through the frozen @media print rule). Print Receipt opens
+               /receipts/{receipt}/print in a NEW TAB (target _blank, rel noopener): its own layout layouts/print.blade.php
+               (no sidebar, top bar, footer, branch switcher, toasts, modals or shell script; Bootstrap, app.css,
+               components.css, sales.css, settings.css and receipt-print.css), the same receipt partial, Back to Receipt
+               (hidden when printing) and ONE script, public/assets/js/receipt-print.js, that calls window.print() once on
+               the load event. receipt-print.css: @page { margin: 12mm } with NO size, so the printer's own paper setting
+               applies (A4, Letter, or a thermal roll later); the frozen .receipt width (600px) on screen, full width in
+               print. app.css was checked for rules that assume the shell: every shell rule is class-scoped (.app-shell,
+               .app-sidebar fixed, .app-main margin-left, .app-topbar sticky, .page-content padding), none of which the
+               print page uses; the only page-wide rules are box-sizing, html/body min-height 100% and the body's margin,
+               font and grey background; the background is overridden to white (.print-body). components.css and
+               settings.css are class-scoped too. An 80 mm thermal layout is NOT in L13 (L21, once the printer is known).
+            3. VOIDED RECEIPT: viewable; a red band INSIDE the card at the top, so it is also on any printout of the page:
+               "VOID — Sale <SAL> was cancelled on <d M Y g:i A>. This receipt is no longer valid." (.alert .alert-danger
+               plus .receipt-void in sales.css: 2px danger border, letter-spaced VOID, print-color-adjust exact). Print
+               Receipt is a disabled button with "A voided receipt cannot be printed." under it (aria-describedby); the
+               print page answers a redirect to the receipt page with that text as a WARNING toast; nothing prints. The
+               list shows a red Void badge beside the number, a disabled Print (title and aria-label give the reason) and
+               a Status filter All Statuses / Valid / Void (deliberate additions). Void means receipts.voided_at is set;
+               ReceiptPolicy::print also requires the sale to be Completed, so a cancelled sale's receipt that was somehow
+               not voided (broken data) is not printed either.
+            4. REPRINT: every role that may see a valid receipt may print it any number of times. No counter, no print
+               log, no COPY marking; the print page adds "Printed <d M Y g:i A> by <name> (<role label>)" (Africa/Kampala,
+               the signed-in user) at the bottom of the card, a deliberate addition that tells an original from a reprint.
+            5. AFTER CHECKOUT: PosController::completed() redirects to receipts.show of the sale's receipt with the frozen
+               toast "Sale completed and receipt generated." (the double-submit path "This sale was already completed."
+               too); no automatic printing. A sale without a receipt row (impossible under L12, broken data) falls back to
+               Sale Details with the same toast, never an error. The receipt page has Back to Receipts, NEW SALE (pos.index,
+               a deliberate addition) and Print Receipt, and NO View Sale button (approved). Sale Details: View Receipt
+               (outline) and Print Receipt (primary, new tab) in the header actions after Back to Sales History for a
+               Completed sale with its receipt; View Receipt only for a cancelled sale's voided receipt; nothing for a sale
+               without a receipt or with an unvoided one on a cancelled sale (the integrity warnings stay). Customer
+               details: the Receipt column links a Completed sale's receipt ("—" otherwise); in the Administrator's
+               organization-wide view a link to another branch's receipt opens the switch-branch page, as View Sale does.
+               Sidebar Receipts is a link (active on receipts.*); the Cashier dashboard's View All Receipts and View
+               Receipts open the list; Recent Receipts and Receipts Generated stay empty until L16. The places that said
+               Receipts was "not available" were the sidebar item and the two Cashier dashboard links (now links);
+               tests and specs that asserted it were changed (SalesNavigationTest, DashboardShellTest, role-login). In
+               the list, Print Receipt also opens the print page in a new tab (approved).
+            6. LEFT OPEN BY THE PROMPT, DECIDED HERE:
+               - POLICY: App\Policies\ReceiptPolicy asks SalePolicy, never repeats its rule. viewAny = SalePolicy::viewAny
+                 (every role); view = same organization AND the receipt's sale exists AND SalePolicy::view of that sale;
+                 print = view AND not voided AND the sale Completed; limitToVisible() = forOrganization + inBranch(active)
+                 + whereHas('sale', SalePolicy::limitToVisible(...)), so the Cashier's receipts are those of their own
+                 sales. EXISTS (whereHas) and IN gave identical plans; whereHas was kept.
+               - ROUTES: receipts.index GET /receipts, receipts.show GET /receipts/{receipt}, receipts.print GET
+                 /receipts/{receipt}/print (whereNumber), all three roles, the same middleware as /sales (auth, active,
+                 no-store; no role middleware); {receipt} is an organization-scoped binding (another organization: 404).
+                 GET only: no POST, PUT, PATCH or DELETE route for a receipt.
+               - BRANCH: SaleBranchGuard::sameBranch() takes a Sale or a Receipt; a receipt must be in the active branch
+                 AND its sale too (they are always equal; a difference is broken data and is a 404). Another branch's
+                 receipt is a plain 404 for the Pharmacist and the Cashier and the "Receipt unavailable." switch-branch
+                 page (404) for the Administrator. Another user's receipt is the frozen Access Denied page (403) for the
+                 Cashier, with Back to Receipts. sales/unavailable.blade.php gained optional title, back route and label.
+               - BRANDING CLASS: App\Support\ReceiptBranding (name, logoUrl through Storage::url as Brand does, header and
+                 footer trimmed, blank = none), not more fields on Brand, which serves the shell and the sign-in pages.
+               - PROCESSED BY: sales.user_id (the sale's user, current name; equal to receipts.issued_by since L12).
+               - ONE PARTIAL: sales/receipts/_receipt.blade.php (inputs: $receipt with branch, sale.customer, sale.user,
+                 sale.items.medicine; $branding; $printedLine, null on the receipt page), so the two pages can never
+                 differ (a test compares the cards).
+               - LIST: the frozen receipts() screen at 10 per page, newest first by issued_at then id, the numbered pager;
+                 search over receipt number, sale reference, customer, Processed By and "Walk-in Customer" (as Sales
+                 History); Payment Method; Status; the Date presets and From/To on issued_at in Africa/Kampala, bound as
+                 values; a page past the end goes to the last page.
+               - INDEX: receipts_list_index (organization_id, branch_id, issued_at), new migration. EXPLAIN on MySQL
+                 8.4.13 with 9,000 sample receipts: Administrator / Pharmacist page 1 = backward range scan of
+                 receipts_list_index + sales PRIMARY eq_ref, no filesort, 10 rows, 0.75 ms; busy Cashier = the same index,
+                 14 rows, 0.6 ms; quiet Cashier (300 own sales) = sales_user_history_index (covering) then
+                 receipts_sale_unique, sorts 300 rows, 1.7 ms. NO index hint is needed for the Cashier (unlike Sales
+                 History). The Administrator's count query reads receipts_number_unique with the branch filter (9,000
+                 rows, 27 ms): noted for L21.
+               - NO WRITES: a test snapshots receipts, sales, sale_items, sale_item_batches, stock_movements and
+                 medicine_batches and the query log (no INSERT, UPDATE, DELETE or REPLACE) around every L13 page; a source
+                 scan keeps save/update/delete/create/insert/increment/forceFill/markVoided out of ReceiptController,
+                 ReceiptPolicy and ReceiptBranding; StockTablesTest still allows only SaleCancellationService to call
+                 Receipt::markVoided().
+               - CONCURRENCY: L13 adds no lock and no write, so no new round. The full check was run again after the
+                 redirect change as a regression test. The first run reported 33 failed checks in the rounds that count
+                 a completed checkout (U, V, Y, AB, AG): the script's soldOne() still looked for a redirect to
+                 /sales/{id}; every round itself said "ok, 0 retries". soldOne() now looks for /receipts/{id} (only the
+                 receipt page counts, since a checkout always writes its receipt). Second run on MySQL 8.4.13
+                 pharmacare_test: ALL CHECKS PASSED, 0 RETRIES, 95 rounds (A-AG); a checkout held the organization row
+                 median 42.9 ms, longest 137.5 ms (42 measured); a cancellation median 32.7 ms, longest 87.8 ms (24).
+               - TESTS: ShellStructureTest allows layouts/print.blade.php as a full HTML document (a new layout, plan
+                 section 17).
+Reason:     The receipt is what the customer takes away: it must show what was sold, at what price and where, exactly as
+            recorded, be visible only to those who may see the sale, and never be printed as valid once the sale is
+            cancelled.
+Affected:   L13; L16 (the Cashier dashboard's receipt figures), L19 (branding is read live), L21 (80 mm layout, optional
+            print log, the count query). Sales History is unchanged; Sale Details, Customers, the sidebar and the Cashier
+            dashboard gain links. Documents: ROADMAP.md, DATABASE_DESIGN.md section 27, FRONTEND_INVENTORY.md (the screen
+            map, questions 17 and 18, the additions and differences), ROLE_PERMISSION_MATRIX.md section 22, MVP_SCOPE.md,
+            INFORMATION_ARCHITECTURE.md, CLAUDE.md, README.md.
+Migration:  one new migration: receipts_list_index. No table, no column.
+Frontend:   Receipts list (Actions, Status filter, Void badge), the receipt page in the shell, the print page and its
+            layout, receipt-print.css and receipt-print.js, three sales.css rules (.receipt-void, .receipt-text,
+            .receipt-print-unavailable). Deliberate additions: the Status filter, the Void badge, New Sale, the Printed
+            line. Deliberate differences: the separate print page in a new tab, the voided receipt visible and marked VOID.
+SaaS:       None. Every query is scoped to the organization and the active branch; branding is the receipt
+            organization's.
+```
+
 ---
 
 # 136. Recommended Git Strategy

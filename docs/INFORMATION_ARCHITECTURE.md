@@ -1187,7 +1187,7 @@ Cashier: Own / Relevant Sales
 
 Administrator may receive controlled cancellation actions if later approved. Refunds are deferred beyond the MVP.
 
-**Built in L12 (plan D20) from the frozen screen, with these recorded differences:** the frozen Sales History searches the sale reference, the customer name and the Processed By name (not the receipt number); its filters are Payment Method, Status and Date (All Dates, Today, Last 7 Days, Last 30 Days, Custom Range with From and To), with no Cashier filter; the row action is View (Sale); View Receipt and Print Receipt come with L13. The column "Cashier" is "Processed By", not shown to the Cashier. Visibility: the active branch for every role, the Cashier's own sales only. Sale cancellation is L12B (Administrator only).
+**Built in L12 (plan D20) from the frozen screen, with these recorded differences:** the frozen Sales History searches the sale reference, the customer name and the Processed By name (not the receipt number); its filters are Payment Method, Status and Date (All Dates, Today, Last 7 Days, Last 30 Days, Custom Range with From and To), with no Cashier filter; the row action is View (Sale); View Receipt and Print Receipt are on Sale Details (L13, plan D22). The column "Cashier" is "Processed By", not shown to the Cashier. Visibility: the active branch for every role, the Cashier's own sales only. Sale cancellation is L12B (Administrator only).
 
 ---
 
@@ -1262,6 +1262,8 @@ Provide direct access to generated sales receipts.
 - Print
 - Reprint
 
+**Built in L13 (plan D22) from the frozen screen, with these recorded differences:** the search also covers the Processed By name and "Walk-in Customer"; the filters are Payment Method, Status (All Statuses / Valid / Void, a deliberate addition) and Date (the Sales History presets with From and To), with no Cashier filter; the column "Cashier" is "Processed By", not shown to the Cashier; the actions are View Receipt and Print Receipt (any number of times; Reprint is the same action). The active branch for every role, the Cashier's receipts of their own sales only; a voided receipt stays listed with a Void badge and a disabled Print.
+
 ---
 
 # 29. Receipt Detail / Print View
@@ -1288,6 +1290,8 @@ Provide direct access to generated sales receipts.
 - Receipt Footer
 
 The page should support print-friendly styling.
+
+**Built in L13 (plan D22) from the frozen screen:** `/receipts/{id}` inside the shell and `/receipts/{id}/print` (its own layout without the shell, opened in a new tab, `window.print()` once). The content is the frozen one: the contact information is the receipt BRANCH's name, address and phone (not the organization's), each item shows the medicine name × quantity and its line total (no separate unit price, as frozen), plus the receipt header, Paid and Change. A voided receipt is shown marked VOID and is never printed.
 
 ---
 

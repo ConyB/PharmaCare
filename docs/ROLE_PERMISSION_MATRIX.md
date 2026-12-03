@@ -1072,6 +1072,8 @@ Allowed:
 
 Cashier should not alter finalized receipt contents independently.
 
+**Built in L13 (plan D22):** `/receipts`, `/receipts/{id}` and `/receipts/{id}/print` for all three roles, read-only (GET only; nobody alters a receipt; only a sale cancellation voids one, L12B). A receipt is visible exactly when its sale is (`ReceiptPolicy` asks `SalePolicy`): the ACTIVE branch for every role ("all receipts" and "relevant receipts" are those of the working branch, as for sales; the Administrator switches branch for another), the Cashier only the receipts of their own sales (another user's receipt is the frozen Access Denied, 403). Search and filter: every role, as frozen (Processed By is not shown to the Cashier). Print and reprint: every role that may see a VALID receipt, any number of times, from a separate print page; a voided receipt is viewable, marked VOID, and never printed. Access to the linked sale: the Sale Reference column and Sale Details' View Receipt / Print Receipt link the two; the receipt page has no View Sale button (approved), the sale is reached through Sales History.
+
 ---
 
 # 23. Low Stock Alerts Permissions
