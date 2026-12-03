@@ -188,7 +188,7 @@ Correction workflows should eventually use controlled cancellation, reversal, or
 | Purchases | Full | View / Receive where authorized | No Access |
 | Stock Receiving | Full | Process / View | No Access |
 | Customers | Full (no delete) | Add/Edit/View | Add/Edit/View (no Notes) |
-| Prescriptions | Full | Full | Limited View / Link to Sale |
+| Prescriptions | Full | Full | No Access (L14, plan D23; was "Limited View / Link to Sale", see section 17) |
 | Point of Sale | Full | Full | Full |
 | Sales History | Full | Relevant View | Relevant View |
 | Receipts | Full | View | Relevant View |
@@ -866,11 +866,13 @@ The Pharmacist is the primary operational owner of this module.
 
 ## Cashier
 
-Allowed:
+~~Allowed:~~
 
-- Limited view when a prescription is linked to a sale
-- View approved medicine items required for billing
-- Link an existing prescription to a sale where workflow supports it
+- ~~Limited view when a prescription is linked to a sale~~
+- ~~View approved medicine items required for billing~~
+- ~~Link an existing prescription to a sale where workflow supports it~~
+
+**Corrected in L14 (plan D23), as the frozen prototype has it: No Access.** The Cashier has no Prescriptions sidebar item and gets 403 (the frozen Access Denied) on every prescription route, before the prescription is looked up; no Prescription History on customer pages (L7); no prescription picker on the POS (a posted prescription id is ignored). On Sale Details the Cashier sees only the sale's PRE- number as plain text (never notes, dosage, duration or item notes).
 
 Not allowed:
 
@@ -878,6 +880,13 @@ Not allowed:
 - Modify dosage instructions
 - Edit prescriber details
 - Alter prescription status except through approved sales workflow
+
+## Built in L14 (plan D23)
+
+- **Administrator and Pharmacist, the same rights:** list (search, Status and date filters), details, Add, Edit (Pending or Processing only), Process (Pending to Processing), Cancel (Pending or Processing to Cancelled, for good) and **Dispense**, all in the ACTIVE branch. Another branch's prescription is a 404 (the Administrator is told to switch branch); another organization's is a 404. `PrescriptionPolicy` is the one place that decides it (`limitToVisible()` for the list).
+- **Dispense** is a normal sale through the Point of Sale checkout (`SaleCheckoutService::dispense()`) with the prescription's customer and items; it happens at most once (a second Completed sale is refused under a lock) and marks the prescription Dispensed in the same transaction. Recording, editing, processing or cancelling a prescription never changes stock.
+- **Sale cancellation (section 21, Administrator only):** cancelling a dispensing sale returns its prescription to Pending, so it can be dispensed again.
+- There is no delete. A Dispensed or Cancelled prescription is a historical record and cannot be edited.
 
 ---
 
@@ -933,7 +942,7 @@ Allowed:
 
 Cashier is one of the primary POS roles.
 
-**Built in L12 (plan D20):** `/pos` for all three roles in the active branch (`SalePolicy::create`); the checkout re-checks on locked rows that the user is still active, in the same role and (Pharmacist, Cashier) still assigned to the branch. "Create permitted customer record" is the Customers page (L7); the POS itself only selects an Active customer or Walk-in. "Link prescription" comes with L14 dispensing. The receipt row is created at checkout; viewing and printing it is L13. Since L12B only the Administrator cancels a sale (section 21).
+**Built in L12 (plan D20):** `/pos` for all three roles in the active branch (`SalePolicy::create`); the checkout re-checks on locked rows that the user is still active, in the same role and (Pharmacist, Cashier) still assigned to the branch. "Create permitted customer record" is the Customers page (L7); the POS itself only selects an Active customer or Walk-in. "Link prescription" comes with L14 dispensing (**built in L14, plan D23:** only through the Administrator's or Pharmacist's Dispense action on the prescription; the POS has no prescription picker and ignores a posted prescription id). The receipt row is created at checkout; viewing and printing it is L13. Since L12B only the Administrator cancels a sale (section 21).
 
 ---
 
@@ -1641,7 +1650,7 @@ This distinction should later be reflected in Laravel queries and policies.
 | Recent Sales | Yes | Yes | Own / Relevant |
 | User Count | Yes | No | No |
 | Supplier Count | Yes | Optional | No |
-| Prescription Activity | Yes | Yes | Limited |
+| Prescription Activity | Yes | Yes | No (L14, plan D23: the Cashier has no prescription access) |
 
 ---
 
@@ -1670,7 +1679,7 @@ This distinction should later be reflected in Laravel queries and policies.
 | Suppliers | CRU + Activate/Deactivate (no delete) | R | None |
 | Purchases | CRUD / Process | R / Process | None |
 | Customers | CRU + Activate/Deactivate (no delete) | CRU | CRU (no Notes) |
-| Prescriptions | CRUD* | CRUD* | Limited R |
+| Prescriptions | CRU / Process / Cancel / Dispense (no delete; L14) | CRU / Process / Cancel / Dispense (no delete; L14) | None (L14, plan D23) |
 | Sales | CR / Controlled Cancel | CR | CR |
 | Receipts | R / Print | R / Print | R / Print |
 | Branches | CRU / Activate-Deactivate | None | None |

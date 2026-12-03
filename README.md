@@ -33,6 +33,8 @@ A branch-aware Pharmacy Management System for Uganda, built with Laravel and a B
 
 **Receipts** (since L13): the Receipts list (`/receipts`), the receipt page and a separate print page (`/receipts/{id}/print`, opened in a new tab, no app shell, the browser's print dialog once) for every role in its working branch; a receipt is visible exactly when its sale is (the Cashier's own sales only). The receipt shows the branch it was issued in and the sale's own numbers and prices; the pharmacy name, logo, header and footer come from the current settings. A cancelled sale's receipt stays viewable, marked VOID, and is never printed. Nothing on these pages writes.
 
+**Prescriptions and dispensing** (since L14): the Administrator and the Pharmacist record, edit, process and cancel prescriptions (`/prescriptions`, `PRE-<year>-<number>`) in their working branch; the Cashier has no access to prescriptions. Recording or editing a prescription never changes stock. Dispense opens a locked checkout page (`/prescriptions/{id}/dispense`) with the prescription's customer and items; Complete Sale makes a normal sale through the same `SaleCheckoutService` as the Point of Sale (FEFO batches, movements, receipt), which also locks the prescription and refuses a second Completed sale for it, so a prescription is dispensed at most once. Cancelling that sale returns the prescription to Pending, so it can be dispensed again.
+
 ## Tech stack
 
 - Laravel 13, PHP 8.5, MySQL 8.4 (local databases `pharmacare` and `pharmacare_test`), hosted on Laravel Cloud

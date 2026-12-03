@@ -883,6 +883,7 @@ Stores pharmacy-facing prescription headers.
 - Dispensing must use the approved sales/inventory engine.
 - Final dispensed records must not be casually deleted.
 - Prescription reference must be unique within the organization.
+- Built in L14 (plan D23): every column above, with restrictive foreign keys to organizations, branches, customers (nullable: a walk-in / unlinked prescription) and users (`created_by`). Indexes: the unique `prescriptions_reference_unique (organization_id, prescription_reference)`, `prescriptions_list_index (organization_id, branch_id, prescription_date)` (the list, newest date first) and `prescriptions_customer_index (customer_id, prescription_date)` (a customer's Prescription History). **No index on `status` yet** (approved): no screen filters a large set by status alone; L16 adds `(organization_id, branch_id, status)` if its Pending count needs it. Organization, branch (the active one), creator, reference (`PRE-<year>-<6 digits>` from `ReferenceNumberService`, under the organization row lock) and status (`Pending`) come from the server. The header (customer, prescriber, date, notes) changes only while the prescription is Pending or Processing; organization, branch, creator and reference never change. The status changes only through four model methods, each called by one service (a test scans `app/`): `markProcessing()` (Pending → Processing) and `cancelBeforeDispensing()` (Pending or Processing → Cancelled, for good) by `PrescriptionService`; `markDispensed()` (Pending or Processing → Dispensed) by `SaleCheckoutService::dispense()` in the dispensing sale's transaction; `returnToPending()` (Dispensed → Pending) by `SaleCancellationService` when it cancels the dispensing sale. A prescription is never deleted.
 
 ---
 
@@ -907,6 +908,8 @@ Stores medicine lines belonging to prescriptions.
 | updated_at | TIMESTAMP | Yes | | Laravel timestamp |
 
 Branch and organization ownership resolve through `prescription_id`.
+
+Built in L14 (plan D23): every column above, with restrictive foreign keys to `prescriptions` and `medicines`, and the unique `prescription_items_medicine_unique (prescription_id, medicine_id)`: a medicine appears once per prescription (the frozen rule; a violation that slips past validation shows the frozen "A medicine can appear only once in a prescription.", never an error page). At most 50 items, 1 to 10,000 units each; only a medicine of the organization that is Active (or already on the prescription) can be chosen. Items are written only by `PrescriptionService`: an edit of a Pending or Processing prescription deletes its items and inserts the new ones in the same transaction (new ids, which is what the Edit and Dispense fingerprints rely on); the model refuses Eloquent updates and deletes, and nothing else deletes an item (a test scans `app/`). Items never hold stock, batch, price or sale data: dispensing reads the medicine and quantity and sells them through the normal checkout.
 
 ---
 
@@ -961,6 +964,7 @@ Stores sale transaction headers.
           AND cancellation_reason IN ('Wrong item or quantity', 'Duplicate sale', 'Payment not received', 'Other')))
   ```
   **The one approved update path:** `Sale::markCancelled()`, called only by `App\Services\SaleCancellationService` (a test scans `app/`). The model's updating guard lets through exactly Completed to Cancelled with who, when and why set and no other column changed; every other update and every delete is still refused. Only a Completed sale of the active branch made the same day (Africa/Kampala) can be cancelled, by the Administrator; never a partial cancellation, an edit of its lines or a refund.
+- Built in L14 (plan D23): `prescription_id`, by a new migration, nullable, after `user_id`, with a restrictive foreign key to `prescriptions` and the index `sales_prescription_index (prescription_id, status)` (the "exactly once" read and the prescription's sales). It is set ONLY by `SaleCheckoutService::dispense()` (a posted `prescription_id` is never read; a Point of Sale sale keeps NULL) and never changes. A prescription has **at most one Completed sale**: the dispense checks it with a FOR SHARE read under the prescription row's FOR UPDATE lock, and every writer of sales holds the organization row FOR UPDATE, so nothing can insert into the gap that read locks. A cancelled dispensing sale stays linked to its prescription (its history), and the prescription can be dispensed again by a new sale.
 
 ---
 
@@ -1358,6 +1362,8 @@ Stock Reduction
 ```
 
 The dispensing workflow must prevent duplicate stock reduction.
+
+As built in L14 (plan D23): dispensing IS a sale. `SaleCheckoutService::dispense()` builds the cart from the prescription's customer and items and runs the normal checkout transaction with one extra step after the customer lock: the prescription FOR UPDATE (Pending or Processing, in the branch), no Completed sale for it (FOR SHARE), its items FOR SHARE matching the fingerprint the dispensing page showed. The sale carries `prescription_id`, and the prescription becomes Dispensed as the last write of the same transaction, so either the sale, its stock movements, its receipt and the Dispensed status all exist, or none does. Cancelling that sale (L12B) returns its stock and the prescription to Pending in one transaction, after which it can be dispensed again by a new sale.
 
 ---
 

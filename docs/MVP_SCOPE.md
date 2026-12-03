@@ -610,6 +610,8 @@ A customer record is optional for ordinary walk-in cash sales unless later busin
 
 The MVP prescription module is a pharmacy operational record, not a hospital electronic medical record.
 
+**Built in L14 (plan D23):** for the Administrator and the Pharmacist only (the Cashier has no prescription access), in the working branch: list, details, create, edit (Pending or Processing), process, cancel, and dispense, which is a normal sale through the Point of Sale checkout, at most once per prescription. Recording or editing a prescription never changes stock; cancelling the dispensing sale returns the prescription to Pending.
+
 ## Excluded
 
 - diagnosis management;
