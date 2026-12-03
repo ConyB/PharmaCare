@@ -5,7 +5,9 @@
  * and L12B, plan decisions D16, D17, D19, D20 and D21). Rounds A-F are the purchase saves; rounds G-K are receiving (PurchaseService::receive);
  * rounds L-Q are Opening Stock, adjustments and write-offs (StockAdjustmentService); rounds R-Z are Point of Sale
  * checkouts (SaleCheckoutService), and the script prints how long a checkout holds the organization row; rounds AA-AG are
- * sale cancellations (SaleCancellationService, L12B, plan D21), and it prints how long a cancellation holds it. Pest cannot do
+ * sale cancellations (SaleCancellationService, L12B, plan D21), and it prints how long a cancellation holds it; rounds AH-AP
+ * are prescriptions and dispensing (PrescriptionService, SaleCheckoutService::dispense, L14, plan D23), and it prints how
+ * long a dispense holds it. Pest cannot do
  * this: RefreshDatabase wraps each test
  * in ONE transaction, so two requests never really run at the same time. This script starts separate PHP processes that
  * wait for the same instant and then hit the real routes and services together, on `pharmacare_test` ONLY.
@@ -37,6 +39,8 @@ use App\Models\Customer;
 use App\Models\Medicine;
 use App\Models\MedicineBatch;
 use App\Models\Organization;
+use App\Models\Prescription;
+use App\Models\PrescriptionItem;
 use App\Models\Purchase;
 use App\Models\PurchaseItem;
 use App\Models\Supplier;
@@ -46,6 +50,7 @@ use App\Services\MedicineService;
 use App\Services\SaleCheckoutService;
 use App\Services\SupplierService;
 use App\Services\UserService;
+use App\Support\PrescriptionFieldRules;
 use Illuminate\Contracts\Http\Kernel as HttpKernel;
 use Illuminate\Database\Events\TransactionBeginning;
 use Illuminate\Database\Events\TransactionCommitted;
@@ -859,6 +864,188 @@ function runParent(string $root): int
         $report("AG$round. cancellations + checkout/write-off/purchase/supplier/medicine/user/branch", $results, $problems);
     }
 
+    // ---- L14: prescriptions and dispensing (PrescriptionService, SaleCheckoutService::dispense) -------------------------
+    // A dispense is a checkout with the prescription row locked after the customer (plan D23). saleIntegrityProblems()
+    // now also checks every prescription against its sales.
+    $dispenseTimes = [];
+    $dispenseTimed = function (array $results, array $positions) use (&$dispenseTimes): void {
+        foreach ($positions as $position) {
+            if (soldOne($results[$position]) && isset($results[$position]['tx_ms'])) {
+                $dispenseTimes[] = $results[$position]['tx_ms'];
+            }
+        }
+    };
+
+    // AH. Two dispenses of the same prescription at the same instant, by two users with their own pages (3 repeats):
+    //     exactly one Completed sale, the batch gives 3 units once, the prescription is Dispensed.
+    foreach (range(1, 3) as $round) {
+        [$prescription, $batches] = makePrescription($world, [3]);
+        $results = runRound($root, [dispenseJob($prescription, $world['pharmacist']), dispenseJob($prescription, $world['admin1'])]);
+        $dispenseTimed($results, [0, 1]);
+        $problems = array_merge(failedOnes($results, fn (array $r): bool => soldOne($r) || dispenseRefused($r, $prescription)), $books());
+        if (completedSalesOf($prescription) !== 1 || count(array_filter($results, 'soldOne')) !== 1 || remainingOf($batches[0]) !== 7 || prescriptionStatus($prescription) !== 'Dispensed') {
+            $problems[] = 'expected exactly one dispensing sale; got '.completedSalesOf($prescription).', '.remainingOf($batches[0]).' left, '.prescriptionStatus($prescription);
+        }
+        $report("AH$round. two dispenses of the same prescription", $results, $problems);
+    }
+
+    // AI. A dispense against an edit of the same prescription (2 -> 3 units; 3 repeats). Dispense first: the edit is
+    //     refused (no longer editable) and 2 were sold. Edit first: the dispense is refused (the context changed), nothing
+    //     sold, the prescription is Pending with 3.
+    foreach (range(1, 3) as $round) {
+        [$prescription, $batches] = makePrescription($world, [2]);
+        $results = runRound($root, [dispenseJob($prescription, $world['pharmacist']), prescriptionEditJob($prescription, $world['admin1'], 3)]);
+        $dispenseTimed($results, [0]);
+        $quantity = (int) DB::table('prescription_items')->where('prescription_id', $prescription)->value('quantity');
+        $problems = array_merge(failedOnes($results, $answered), $books());
+        $dispensedFirst = soldOne($results[0]) && $quantity === 2 && remainingOf($batches[0]) === 8 && prescriptionStatus($prescription) === 'Dispensed';
+        $editedFirst = dispenseRefused($results[0], $prescription) && $quantity === 3 && remainingOf($batches[0]) === 10 && prescriptionStatus($prescription) === 'Pending';
+        if (! ($dispensedFirst xor $editedFirst)) {
+            $problems[] = "a mixture: quantity $quantity, ".remainingOf($batches[0]).' left, '.prescriptionStatus($prescription);
+        }
+        $report("AI$round. dispense against an edit (".($dispensedFirst ? 'dispensed first' : 'edited first').')', $results, $problems);
+    }
+
+    // AJ. A dispense against Cancel Prescription (3 repeats): exactly one of them happens.
+    foreach (range(1, 3) as $round) {
+        [$prescription, $batches] = makePrescription($world, [2]);
+        $results = runRound($root, [dispenseJob($prescription, $world['pharmacist']), prescriptionStatusJob($prescription, $world['admin1'], 'cancel')]);
+        $dispenseTimed($results, [0]);
+        $status = prescriptionStatus($prescription);
+        $problems = array_merge(failedOnes($results, $answered), $books());
+        $dispensedFirst = soldOne($results[0]) && $status === 'Dispensed' && remainingOf($batches[0]) === 8;
+        $cancelledFirst = dispenseRefused($results[0], $prescription) && $status === 'Cancelled' && remainingOf($batches[0]) === 10;
+        if (! ($dispensedFirst xor $cancelledFirst)) {
+            $problems[] = "a mixture: $status, ".remainingOf($batches[0]).' left';
+        }
+        $report("AJ$round. dispense against Cancel Prescription (".($dispensedFirst ? 'dispensed first' : 'cancelled first').')', $results, $problems);
+    }
+
+    // AK. A dispense against Process (3 repeats): the dispense always sells (Processing is still dispensable) and the
+    //     prescription ends Dispensed; Process happens only if it came first.
+    foreach (range(1, 3) as $round) {
+        [$prescription, $batches] = makePrescription($world, [2]);
+        $results = runRound($root, [dispenseJob($prescription, $world['pharmacist']), prescriptionStatusJob($prescription, $world['admin1'], 'process')]);
+        $dispenseTimed($results, [0]);
+        $problems = array_merge(failedOnes($results, $answered), $books());
+        if (! soldOne($results[0]) || prescriptionStatus($prescription) !== 'Dispensed' || remainingOf($batches[0]) !== 8 || completedSalesOf($prescription) !== 1) {
+            $problems[] = 'expected the dispense to sell once; got '.prescriptionStatus($prescription).', '.remainingOf($batches[0]).' left';
+        }
+        $report("AK$round. dispense against Process", $results, $problems);
+    }
+
+    // AL. A dispense against a normal checkout of the same medicine, 4 + 4 of 5 (3 repeats): exactly one sells, the
+    //     balance is 1 and never below 0.
+    foreach (range(1, 3) as $round) {
+        [$prescription, $batches] = makePrescription($world, [4], 5);
+        $medicineId = (int) $batches[0]->medicine_id;
+        $results = runRound($root, [dispenseJob($prescription, $world['pharmacist']), checkoutJob($world['cashier'], $world['main'], [[$medicineId, 4]])]);
+        $dispenseTimed($results, [0]);
+        $timed([$results[1]]);
+        $problems = array_merge(failedOnes($results, fn (array $r): bool => soldOne($r) || refusedOne($r) || dispenseRefused($r, $prescription)), $books());
+        $sold = count(array_filter($results, 'soldOne'));
+        $expectedStatus = soldOne($results[0]) ? 'Dispensed' : 'Pending';
+        if ($sold !== 1 || remainingOf($batches[0]) !== 1 || prescriptionStatus($prescription) !== $expectedStatus) {
+            $problems[] = "expected exactly one sale; got $sold, ".remainingOf($batches[0]).' left, '.prescriptionStatus($prescription);
+        }
+        $report("AL$round. dispense against a checkout, 4 + 4 of 5 (".(soldOne($results[0]) ? 'dispensed' : 'checkout sold').')', $results, $problems);
+    }
+
+    // AM. Cancelling a dispensing sale against dispensing the same prescription again (3 repeats). Cancel first: it is
+    //     dispensed again (one Cancelled and one Completed sale, Dispensed). Dispense first: refused (already dispensed),
+    //     then the cancellation leaves it Pending with no Completed sale.
+    foreach (range(1, 3) as $round) {
+        [$prescription, $batches] = makePrescription($world, [2]);
+        $saleId = parentDispense($world, $prescription);
+        $results = runRound($root, [cancelJob($saleId, $world['admin1']), dispenseJob($prescription, $world['pharmacist'])]);
+        $cancelTimed($results, [0]);
+        $dispenseTimed($results, [1]);
+        $status = prescriptionStatus($prescription);
+        $problems = array_merge(failedOnes($results, $answered), $books());
+        $again = soldOne($results[1]) && $status === 'Dispensed' && completedSalesOf($prescription) === 1 && remainingOf($batches[0]) === 8;
+        $refused = dispenseRefused($results[1], $prescription) && $status === 'Pending' && completedSalesOf($prescription) === 0 && remainingOf($batches[0]) === 10;
+        if (saleStatus($saleId) !== 'Cancelled' || ! ($again xor $refused)) {
+            $problems[] = 'a mixture: sale '.saleStatus($saleId).", prescription $status, ".completedSalesOf($prescription).' Completed, '.remainingOf($batches[0]).' left';
+        }
+        $report("AM$round. sale cancellation against a new dispense (".($again ? 'dispensed again' : 'refused, then Pending').')', $results, $problems);
+    }
+
+    // AN. Eight prescriptions recorded at the same instant by two users: eight distinct, consecutive PRE numbers.
+    $before = DB::table('prescriptions')->where('organization_id', $world['org'])->max('id');
+    $jobs = [];
+    foreach (range(1, 8) as $n) {
+        $jobs[] = prescriptionCreateJob($world, $n % 2 === 0 ? $world['pharmacist'] : $world['admin1']);
+    }
+    $results = runRound($root, $jobs);
+    $numbers = DB::table('prescriptions')->where('organization_id', $world['org'])->where('id', '>', (int) $before)->orderBy('prescription_reference')->pluck('prescription_reference')->all();
+    $sequence = array_map(fn (string $number): int => (int) substr($number, -6), $numbers);
+    $report('AN. 8 prescriptions recorded together', $results, array_merge(
+        failedOnes($results, $answered),
+        count(array_unique($numbers)) === 8 && $sequence !== [] && $sequence === range($sequence[0], $sequence[0] + 7) ? [] : ['PRE numbers are '.implode(',', $numbers).' (expected 8 distinct consecutive numbers)'],
+    ));
+
+    // AO. Prescriptions recorded, edited and processed while checkouts of the same medicines run (3 rounds): every one
+    //     finishes, and recording or editing never moves stock.
+    foreach (range(1, 3) as $round) {
+        [$edited, $editedBatches] = makePrescription($world, [2]);
+        [$processed] = makePrescription($world, [1]);
+        $medicineId = (int) $editedBatches[0]->medicine_id;
+        $before = (int) DB::table('prescriptions')->where('organization_id', $world['org'])->count();
+        $results = runRound($root, [
+            prescriptionCreateJob($world, $world['pharmacist'], [$medicineId]),
+            prescriptionCreateJob($world, $world['admin1'], [$medicineId]),
+            prescriptionEditJob($edited, $world['admin2'], 5),
+            prescriptionStatusJob($processed, $world['pharmacist'], 'process'),
+            checkoutJob($world['cashier'], $world['main'], [[$medicineId, 1]]),
+            checkoutJob($world['admin2'], $world['main'], [[$medicineId, 2]]),
+        ]);
+        $timed(array_slice($results, 4));
+        $problems = array_merge(failedOnes($results, $answered), $books());
+        if ((int) DB::table('prescriptions')->where('organization_id', $world['org'])->count() !== $before + 2
+            || (int) DB::table('prescription_items')->where('prescription_id', $edited)->value('quantity') !== 5
+            || prescriptionStatus($processed) !== 'Processing'
+            || count(array_filter(array_slice($results, 4), 'soldOne')) !== 2 || remainingOf($editedBatches[0]) !== 7) {
+            $problems[] = 'not every recording, edit, Process and checkout happened exactly once';
+        }
+        $report("AO$round. prescriptions recorded/edited/processed + checkouts", $results, $problems);
+    }
+
+    // AP. Dispenses of different prescriptions in two branches, a checkout, a sale cancellation, a prescription recorded,
+    //     and purchase, supplier, medicine, user and branch saves (3 rounds): every one succeeds, nothing waits in a circle.
+    foreach (range(1, 3) as $round) {
+        [$here, $hereBatches] = makePrescription($world, [1, 2]);
+        [$there] = makePrescription($world, [1], 10, $world['second'], $world['pharmacist2']);
+        $medicineId = (int) $hereBatches[0]->medicine_id;
+        $saleId = parentSale($world, [[$medicineId, 1]]);
+        $results = runRound($root, [
+            dispenseJob($here, $world['pharmacist']),
+            dispenseJob($there, $world['pharmacist2']),
+            checkoutJob($world['cashier'], $world['main'], [[$medicineId, 1]]),
+            cancelJob($saleId, $world['admin1']),
+            prescriptionCreateJob($world, $world['admin2'], [$medicineId]),
+            purchaseCreateJob($world, 'admin2'),
+            ['task' => 'supplier-update', 'supplier_id' => $world['suppliers'][3]],
+            ['task' => 'medicine-update', 'medicine_id' => $medicineId],
+            ['task' => 'user-create', 'actor_id' => $world['admin1'], 'branch_id' => $world['main'], 'tag' => 'AP'.$round.'-'.bin2hex(random_bytes(3))],
+            ['task' => 'branch-create', 'org' => $world['org'], 'tag' => 'AP'.$round.'-'.bin2hex(random_bytes(3))],
+        ]);
+        $dispenseTimed($results, [0, 1]);
+        $timed([$results[2]]);
+        $cancelTimed($results, [3]);
+        $problems = array_merge(failedOnes($results), $books(), duplicateReferences($world['org']));
+        if (! soldOne($results[0]) || ! soldOne($results[1]) || ! soldOne($results[2]) || saleStatus($saleId) !== 'Cancelled'
+            || prescriptionStatus($here) !== 'Dispensed' || prescriptionStatus($there) !== 'Dispensed') {
+            $problems[] = 'not every dispense, checkout and cancellation happened';
+        }
+        $report("AP$round. dispenses in two branches + checkout/cancel/prescription/purchase/supplier/medicine/user/branch", $results, $problems);
+    }
+
+    sort($dispenseTimes);
+    if ($dispenseTimes !== []) {
+        printf("\nDispense transactions (the time the organization row is held): %d measured, median %.1f ms, longest %.1f ms.",
+            count($dispenseTimes), $dispenseTimes[intdiv(count($dispenseTimes), 2)], end($dispenseTimes));
+    }
+
     sort($checkoutTimes);
     if ($checkoutTimes !== []) {
         printf("\nCheckout transactions (the time the organization row is held): %d measured, median %.1f ms, longest %.1f ms.\n",
@@ -1122,7 +1309,7 @@ function saleCountFor(int $medicineId): int
  * Every sale must agree with itself (the L20 rule, plan D21): allocations add up to each item; one SALE movement per
  * allocation, with the same quantity per batch; one receipt; every batch in the sale's branch; a Completed sale has no
  * SALE_CANCELLED movement and a receipt that is not void; a Cancelled sale has exactly one SALE_CANCELLED movement per
- * allocation, with the same quantities, and a voided receipt.
+ * allocation, with the same quantities, and a voided receipt. Since L14 also every prescription against its sales (below).
  *
  * @return list<string>
  */
@@ -1159,7 +1346,28 @@ function saleIntegrityProblems(int $org): array
             $problems[] = 'sale '.$sale->id.': a batch of another branch was used';
         }
     }
-    foreach (['sale_reference' => 'sales', 'receipt_number' => 'receipts'] as $column => $table) {
+    // L14 (plan D23): a prescription has at most one Completed sale; a Dispensed one has exactly one, the others none; the
+    // Completed sale is in the prescription's branch, for its customer, and sold exactly its items.
+    foreach (DB::table('prescriptions')->where('organization_id', $org)->get(['id', 'branch_id', 'customer_id', 'status']) as $prescription) {
+        $completed = DB::table('sales')->where('prescription_id', $prescription->id)->where('status', 'Completed')->get(['id', 'branch_id', 'customer_id']);
+
+        if ($completed->count() !== ($prescription->status === 'Dispensed' ? 1 : 0)) {
+            $problems[] = 'prescription '.$prescription->id.': '.$prescription->status.' with '.$completed->count().' Completed sale(s)';
+
+            continue;
+        }
+
+        $sale = $completed->first();
+        if ($sale !== null) {
+            $sold = DB::table('sale_items')->where('sale_id', $sale->id)->orderBy('medicine_id')->get(['medicine_id', 'quantity'])->map(fn ($row): string => $row->medicine_id.':'.$row->quantity)->all();
+            $prescribed = DB::table('prescription_items')->where('prescription_id', $prescription->id)->orderBy('medicine_id')->get(['medicine_id', 'quantity'])->map(fn ($row): string => $row->medicine_id.':'.$row->quantity)->all();
+
+            if ($sold !== $prescribed || (int) $sale->branch_id !== (int) $prescription->branch_id || (string) $sale->customer_id !== (string) $prescription->customer_id) {
+                $problems[] = 'prescription '.$prescription->id.': its dispensing sale '.$sale->id.' does not match its items, branch or customer';
+            }
+        }
+    }
+    foreach (['sale_reference' => 'sales', 'receipt_number' => 'receipts', 'prescription_reference' => 'prescriptions'] as $column => $table) {
         $duplicates = DB::table($table)->where('organization_id', $org)->select($column)->groupBy($column)->havingRaw('count(*) > 1')->pluck($column)->all();
         if ($duplicates !== []) {
             $problems[] = 'duplicate '.$column.': '.implode(',', $duplicates);
@@ -1214,6 +1422,122 @@ function parentSale(array $world, array $lines): int
     $job = checkoutJob($world['cashier'], $world['main'], $lines);
 
     return app(SaleCheckoutService::class)->checkout(User::findOrFail($world['cashier']), Branch::findOrFail($world['main']), $job['payload'])->id;
+}
+
+/**
+ * A Pending prescription made directly in the database (L14), in the main branch unless given, recorded by the main
+ * branch's Pharmacist unless given: one item per quantity, each a new medicine at the factory price with a batch of $stock
+ * units in that branch. Its reference is from 1999, so it never meets the numbers ReferenceNumberService gives this year.
+ *
+ * @param  list<int>  $quantities
+ * @return array{0: int, 1: list<MedicineBatch>}
+ */
+function makePrescription(array $world, array $quantities, int $stock = 10, ?int $branchId = null, ?int $creatorId = null): array
+{
+    static $made = 0;
+    $branchId ??= $world['main'];
+    $prescription = Prescription::factory()->create([
+        'organization_id' => $world['org'], 'branch_id' => $branchId, 'created_by' => $creatorId ?? $world['pharmacist'],
+        'prescription_reference' => 'PRE-1999-'.str_pad((string) ++$made, 6, '0', STR_PAD_LEFT),
+    ]);
+    $batches = [];
+
+    foreach ($quantities as $quantity) {
+        $medicine = Medicine::factory()->create(['organization_id' => $world['org']]);
+        PrescriptionItem::factory()->create(['prescription_id' => $prescription->id, 'medicine_id' => $medicine->id, 'quantity' => $quantity]);
+        $batches[] = saleBatch($world, $medicine->id, $branchId, $stock, $stock);
+    }
+
+    return [$prescription->id, $batches];
+}
+
+/**
+ * Complete Sale on the dispensing page (L14), with its own one-time token: Cash for exactly the total, the total and
+ * the fingerprint of the customer and items the page would show NOW.
+ */
+function dispenseJob(int $prescriptionId, int $userId): array
+{
+    $items = DB::table('prescription_items')->where('prescription_id', $prescriptionId)->orderBy('id')->get(['id', 'medicine_id', 'quantity']);
+    $total = 0;
+    foreach ($items as $item) {
+        $total += (int) str_replace('.', '', (string) DB::table('medicines')->where('id', $item->medicine_id)->value('selling_price')) * (int) $item->quantity;
+    }
+    $customerId = DB::table('prescriptions')->where('id', $prescriptionId)->value('customer_id');
+
+    return [
+        'task' => 'http', 'method' => 'POST', 'uri' => '/prescriptions/'.$prescriptionId.'/dispense', 'user_id' => $userId,
+        'payload' => [
+            'form_token' => bin2hex(random_bytes(20)),
+            'items_fingerprint' => PrescriptionFieldRules::fingerprint($customerId === null ? null : (int) $customerId, $items->map(fn ($row): array => (array) $row)),
+            'shown_total_cents' => (string) $total, 'payment_method' => 'Cash',
+            'amount_paid' => intdiv($total, 100).'.'.str_pad((string) ($total % 100), 2, '0', STR_PAD_LEFT), 'form_complete' => '1',
+        ],
+    ];
+}
+
+/** A refused dispense goes back to its dispensing page. */
+function dispenseRefused(array $result, int $prescriptionId): bool
+{
+    return ($result['data']['status'] ?? 0) === 302 && str_ends_with((string) ($result['data']['location'] ?? ''), '/prescriptions/'.$prescriptionId.'/dispense');
+}
+
+/** A real dispense made by the parent through SaleCheckoutService, by the main branch's Pharmacist; returns the sale id. */
+function parentDispense(array $world, int $prescriptionId): int
+{
+    return app(SaleCheckoutService::class)->dispense(
+        User::findOrFail($world['pharmacist']), Branch::findOrFail($world['main']), Prescription::findOrFail($prescriptionId), dispenseJob($prescriptionId, $world['pharmacist'])['payload'],
+    )->id;
+}
+
+/** Edit Prescription as the form sends it, opened NOW: the one item set to $quantity. */
+function prescriptionEditJob(int $prescriptionId, int $userId, int $quantity): array
+{
+    $items = DB::table('prescription_items')->where('prescription_id', $prescriptionId)->orderBy('id')->get(['id', 'medicine_id', 'quantity']);
+
+    return [
+        'task' => 'http', 'method' => 'PUT', 'uri' => '/prescriptions/'.$prescriptionId, 'user_id' => $userId,
+        'payload' => [
+            '_page_form' => 'prescription', 'form_fingerprint' => PrescriptionFieldRules::fingerprint(null, $items->map(fn ($row): array => (array) $row)),
+            'customer_id' => '', 'prescriber_name' => 'Dr. Concurrency', 'prescription_date' => now()->toDateString(), 'notes' => '',
+            'items' => $items->map(fn ($row): array => ['medicine_id' => (string) $row->medicine_id, 'quantity' => (string) $quantity, 'dosage_instructions' => '', 'duration' => '', 'notes' => ''])->all(),
+            'form_complete' => '1',
+        ],
+    ];
+}
+
+/** Process or Cancel Prescription as the confirmation sends it. */
+function prescriptionStatusJob(int $prescriptionId, int $userId, string $action): array
+{
+    return ['task' => 'http', 'method' => 'PATCH', 'uri' => '/prescriptions/'.$prescriptionId.'/'.$action, 'user_id' => $userId, 'payload' => []];
+}
+
+/**
+ * Add Prescription as the form sends it, in the main branch, with its own one-time token: 2 units of each medicine
+ * (default: the world's first medicine).
+ *
+ * @param  list<int>|null  $medicineIds
+ */
+function prescriptionCreateJob(array $world, int $userId, ?array $medicineIds = null): array
+{
+    return [
+        'task' => 'http', 'method' => 'POST', 'uri' => '/prescriptions', 'user_id' => $userId,
+        'payload' => [
+            '_page_form' => 'prescription', 'form_token' => bin2hex(random_bytes(20)), 'form_branch_id' => (string) $world['main'],
+            'customer_id' => '', 'prescriber_name' => 'Dr. Concurrency', 'prescription_date' => now()->toDateString(), 'notes' => '',
+            'items' => array_map(fn (int $id): array => ['medicine_id' => (string) $id, 'quantity' => '2', 'dosage_instructions' => '', 'duration' => '', 'notes' => ''], $medicineIds ?? [$world['medicines'][0]]),
+            'form_complete' => '1',
+        ],
+    ];
+}
+
+function prescriptionStatus(int $prescriptionId): string
+{
+    return (string) DB::table('prescriptions')->where('id', $prescriptionId)->value('status');
+}
+
+function completedSalesOf(int $prescriptionId): int
+{
+    return (int) DB::table('sales')->where('prescription_id', $prescriptionId)->where('status', 'Completed')->count();
 }
 
 /** A Cancel Sale request as the modal sends it (L12B). */
