@@ -71,7 +71,9 @@ test('the sale and receipt indexes serve the references, the lists and the custo
         ->and($sales['sales_user_history_index'])->toMatchArray(['columns' => ['organization_id', 'branch_id', 'user_id', 'sale_date'], 'unique' => false])
         ->and($sales['sales_customer_index'])->toMatchArray(['columns' => ['customer_id', 'status', 'sale_date'], 'unique' => false])
         ->and($receipts['receipts_number_unique'])->toMatchArray(['columns' => ['organization_id', 'receipt_number'], 'unique' => true])
-        ->and($receipts['receipts_sale_unique'])->toMatchArray(['columns' => ['sale_id'], 'unique' => true]);
+        ->and($receipts['receipts_sale_unique'])->toMatchArray(['columns' => ['sale_id'], 'unique' => true])
+        // The Receipts list (L13, plan D22): the active branch, newest first.
+        ->and($receipts['receipts_list_index'])->toMatchArray(['columns' => ['organization_id', 'branch_id', 'issued_at'], 'unique' => false]);
 });
 
 test('a sale reference and a receipt number are unique within an organization only, and a sale has one receipt', function () {
