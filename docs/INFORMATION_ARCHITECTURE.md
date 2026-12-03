@@ -1596,6 +1596,17 @@ Cashier:
 
 - View Stock
 
+## As Built in L15 (plan D24)
+
+This section was written before the frontend was frozen. The built page follows the frozen `alerts.js` and `ROLE_PERMISSION_MATRIX.md` §23, which win here:
+
+- Route `alerts.low-stock` (`/alerts/low-stock`), GET only, every role, the active branch only; Active medicines only.
+- Search: medicine name, generic name and strength (Enter or the Search button).
+- Filters: Category and Stock Status (All Alerts, Low Stock, Out of Stock); Reset Filters only while a filter is set.
+- Summary cards: Low Stock Medicines and Out of Stock Medicines.
+- Columns: Medicine, Category, Saleable Stock, Reorder Level, Status, Nearest Valid Expiry, Actions. There is **no Shortage column** (the frozen page has none).
+- Actions: Administrator and Pharmacist: Medicine and Stock. Go to Purchases (page header) is the Administrator's procurement follow-up. The Cashier sees the same rows with **"Awareness only"** and no buttons (not View Stock); the Cashier reaches stock through the Current Stock page.
+
 ---
 
 # 38. Expiry Alerts Page
@@ -1654,6 +1665,17 @@ Pharmacist:
 Cashier:
 
 - View limited expiry information
+
+## As Built in L15 (plan D24)
+
+This section was written before the frontend was frozen. The built page follows the frozen `alerts.js` and `ROLE_PERMISSION_MATRIX.md` §24, which win here:
+
+- Route `alerts.expiry` (`/alerts/expiry`), GET only, every role, the active branch only; batches with stock left that are Expired or Expiring Soon (within the organization's expiry warning days), of every medicine.
+- Search: medicine name, generic name and batch number.
+- Filters: Category and Expiry Status (All Alerts, Expired, Expiring Soon); Reset Filters only while a filter is set. There is **no Expiry Date Range filter** (the frozen page has none).
+- Summary cards: Expired Batches, Expiring Soon and Units at Risk.
+- Columns: Medicine, Batch Number, Quantity Remaining, Expiry Date, Days to Expiry, Expiry Status, Actions.
+- Actions: Administrator and Pharmacist: Batch (the shared Batch Details modal), Medicine and Stock. Record Approved Adjustment is not on this page: the Administrator writes off from Stock Details (L11B). The Cashier sees the same rows with **"Awareness only"**, no buttons, no modals and no cost or receiving data.
 
 ---
 
