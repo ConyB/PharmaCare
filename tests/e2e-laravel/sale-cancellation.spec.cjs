@@ -142,6 +142,9 @@ test.describe('Sale cancellation (L12B)', () => {
     await expect(card).toContainText('Rang up twice');
     await expect(page.locator('.sale-receipt-card')).toContainText(/Receipt RCP-\d{4}-\d{6} was voided on /);
     await expect(page.locator('.sale-detail-actions').getByRole('button', { name: 'Cancel Sale' })).toHaveCount(0);
+    // L13: the voided receipt can still be viewed, never printed.
+    await expect(page.locator('.sale-detail-actions').getByRole('link', { name: 'View Receipt' })).toHaveAttribute('href', /\/receipts\/\d+$/);
+    await expect(page.locator('.sale-detail-actions').getByRole('link', { name: 'Print Receipt' })).toHaveCount(0);
 
     // 17 + the 5 units given back to CNA (3) and CNB (2).
     expect(await saleableStock(page)).toBe('22');

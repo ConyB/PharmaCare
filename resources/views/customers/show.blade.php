@@ -7,7 +7,7 @@
 
 {{-- $customer. $figures: Completed count and total spent, the newest Completed sale, of the sales this role may see (L12,
      App\Support\CustomerSalesSummary). $sales: those sales, any status, newest first, 10 per page (a deliberate addition,
-     plan D20: the frozen table lists them all). The receipt number is plain text until L13 makes it a link. Prescriptions
+     plan D20: the frozen table lists them all). A Completed sale's receipt number links to its receipt page (L13). Prescriptions
      do not exist until L14, so Prescription History keeps the prototype's empty text.
      Notes and Prescription History are not rendered for the Cashier (plan D14: a deliberate difference from the
      frozen screen, because both may hold medical details). --}}
@@ -69,8 +69,9 @@
                 <td><strong>{{ $sale->sale_reference }}</strong></td>
                 <td>{{ $sale->sale_date->format('d M Y') }}<span class="customer-address">{{ $sale->sale_date->format('g:i A') }}</span></td>
                 <td class="numeric"><strong>{{ \App\Support\Money::ugx($sale->total_amount) }}</strong></td>
-                <td>{{ $sale->isCompleted() && $sale->receipt ? $sale->receipt->receipt_number : '—' }}</td>
-                {{-- A sale of another branch (the Administrator's organization-wide view) opens the "switch branch" page. --}}
+                <td>@if ($sale->isCompleted() && $sale->receipt)<a class="btn btn-link customer-table-link" href="{{ route('receipts.show', $sale->receipt) }}">{{ $sale->receipt->receipt_number }}</a>@else—@endif</td>
+                {{-- A sale or receipt of another branch (the Administrator's organization-wide view) opens the "switch
+                     branch" page. --}}
                 <td class="table-actions"><a class="btn btn-outline-primary customer-action" href="{{ route('sales.show', $sale) }}" aria-label="View sale {{ $sale->sale_reference }}"><i data-lucide="eye" aria-hidden="true"></i><span>View Sale</span></a></td>
               </tr>
             @empty

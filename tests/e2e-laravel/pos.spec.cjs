@@ -108,7 +108,7 @@ test.describe('Point of Sale (L12)', () => {
     await expect(toast(page, 'Customer added successfully.')).toBeVisible();
   });
 
-  test('a Cash sale with change takes FEFO across two batches and opens Sale Details with its allocation', async ({ page }) => {
+  test('a Cash sale with change takes FEFO across two batches, opens its receipt, and Sale Details shows the allocation', async ({ page }) => {
     await signIn(page, 'cashier');
     await page.goto('/pos');
     await expect(page).toHaveTitle(/^Point of Sale \| /);
@@ -128,8 +128,15 @@ test.describe('Point of Sale (L12)', () => {
 
     await completeSale(page);
 
-    await expect(page).toHaveURL(/\/sales\/\d+$/);
+    // L13: the checkout lands on the receipt (the frozen flow); Sale Details is reached through Sales History.
+    await expect(page).toHaveURL(/\/receipts\/\d+$/);
     await expect(toast(page, 'Sale completed and receipt generated.')).toBeVisible();
+    await expect(page.locator('.receipt')).toContainText(names.customer);
+    await expect(page.locator('.receipt')).toContainText('Change UGX 2,500');
+    const reference = (await page.locator('.receipt').innerText()).match(/SAL-\d{4}-\d{6}/)[0];
+    await page.goto(`/sales?search=${reference}`);
+    await page.locator('.sales-list-table tbody tr', { hasText: reference }).locator('a', { hasText: 'View' }).click();
+    await expect(page.locator('.sale-detail-reference')).toHaveText(reference);
     await expect(page.locator('.sale-detail-list').first()).toContainText(names.customer);
     await expect(page.locator('.sale-detail-list.payment')).toContainText('UGX 2,500');
     await expect(page.locator('.sale-allocation-summary strong')).toHaveText('2 Batches');
@@ -158,9 +165,8 @@ test.describe('Point of Sale (L12)', () => {
 
     await completeSale(page);
 
-    await expect(page).toHaveURL(/\/sales\/\d+$/);
-    await expect(page.locator('.sale-detail-list.payment')).toContainText('Mobile Money');
-    await expect(page.locator('.sale-detail-list.payment div', { hasText: 'Change' }).locator('dd')).toHaveText('UGX 0');
+    await expect(page).toHaveURL(/\/receipts\/\d+$/);
+    await expect(page.locator('.receipt')).toContainText('Mobile Money · Paid UGX 4,000 · Change UGX 0');
   });
 
   test('search and the category select filter the catalog', async ({ page }) => {
@@ -239,7 +245,7 @@ test.describe('Point of Sale (L12)', () => {
     await page.locator('#posAmount').fill('1500');
     await page.locator('#completeSale').click();
     await page.locator('#confirmModalAction').dblclick();
-    await expect(page).toHaveURL(/\/sales\/\d+$/);
+    await expect(page).toHaveURL(/\/receipts\/\d+$/);
     await page.goto('/sales');
     await expect(page.locator('.table-footer span').first()).toContainText(`of ${before + 1} sale`);
   });

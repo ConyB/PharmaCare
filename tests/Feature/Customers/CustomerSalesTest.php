@@ -70,7 +70,7 @@ test('only Cancelled sales still give the Sales button but no completed figures'
         ->assertSee('<span>Sales</span>', false);
 });
 
-test('the details page shows the cards and the sales the role may see, newest first, with the receipt number as text', function (string $role, array $references, string $count, string $total) {
+test('the details page shows the cards and the sales the role may see, newest first, with the receipt number linking to its receipt', function (string $role, array $references, string $count, string $total) {
     [$user, $organization, $branch] = signedInAs($role);
     [$customer, $sales] = customerWithSales($user, $organization, $branch);
 
@@ -87,7 +87,8 @@ test('the details page shows the cards and the sales the role may see, newest fi
             $response->assertDontSee($sale->sale_reference);
         }
     }
-    $response->assertSee('<td>'.$sales['own new']->receipt->receipt_number.'</td>', false)
+    $receipt = $sales['own new']->receipt;
+    $response->assertSee('<td><a class="btn btn-link customer-table-link" href="'.route('receipts.show', $receipt).'">'.$receipt->receipt_number.'</a></td>', false)
         ->assertSee('<td>—</td>', false);   // the Cancelled sale has no receipt shown
 })->with([
     'admin' => ['admin', ['SAL-2026-000005', 'SAL-2026-000004', 'SAL-2026-000003', 'SAL-2026-000002', 'SAL-2026-000001'], '4', 'UGX 15,500.50'],

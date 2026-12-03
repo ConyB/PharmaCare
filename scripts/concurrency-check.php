@@ -1087,10 +1087,13 @@ function checkoutJob(int $userId, int $branchId, array $lines, ?int $customerId 
     ];
 }
 
-/** A completed checkout redirects to its Sale Details; a refused one back to the Point of Sale. */
+/**
+ * A completed checkout redirects to its receipt page (L13, plan D22); a refused one back to the Point of Sale. Only the
+ * receipt page counts: the Sale Details fall back is for a sale without a receipt row, which a checkout never leaves.
+ */
 function soldOne(array $result): bool
 {
-    return ($result['data']['status'] ?? 0) === 302 && preg_match('#/sales/[0-9]+$#', (string) ($result['data']['location'] ?? '')) === 1;
+    return ($result['data']['status'] ?? 0) === 302 && preg_match('#/receipts/[0-9]+$#', (string) ($result['data']['location'] ?? '')) === 1;
 }
 
 function refusedOne(array $result): bool

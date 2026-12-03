@@ -35,9 +35,10 @@ for (const role of roles) {
         await expect(page.locator('#appSidebar .nav-link-label', { hasText: new RegExp(`^${label}$`) })).toHaveCount(0);
       }
 
-      // An item without a page says so (Point of Sale has a page since L12; Receipts comes in L13).
-      await page.locator('#appSidebar [data-unavailable="Receipts"]').click();
-      await expect(page.locator('.app-toast', { hasText: 'Receipts is not available yet.' })).toBeVisible();
+      // An item without a page says so (Receipts has a page since L13; Low Stock comes in L15).
+      await expect(page.locator('#appSidebar [data-unavailable="Receipts"]')).toHaveCount(0);
+      await page.locator('#appSidebar [data-unavailable="Low Stock"]').click();
+      await expect(page.locator('.app-toast', { hasText: 'Low Stock is not available yet.' })).toBeVisible();
 
       // Log out through the account menu and its confirmation.
       await page.locator('#accountTrigger').click();
