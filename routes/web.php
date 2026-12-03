@@ -115,6 +115,7 @@ Route::middleware(['auth', 'active', 'no-store'])->group(function () {
     // Nothing is looked up by id and nothing is written: there are no alert records.
     Route::controller(AlertController::class)->prefix('alerts')->name('alerts.')->group(function () {
         Route::get('/low-stock', 'lowStock')->name('low-stock');
+        Route::get('/expiry', 'expiry')->name('expiry');
     });
 
     // Suppliers. The Pharmacist may look (index only); everything that writes is Administrator only. There is no delete

@@ -134,6 +134,51 @@ class CurrentStock
         return $medicines->whereRaw(self::riskSql().' = ?', [$risk->value]);
     }
 
+    /**
+     * The Expiry Alerts rows (frozen getExpiryAlertBatches): the ACTIVE branch's batches with stock left whose ExpiryStatus
+     * is Expired or Expiring Soon (or only the one status given), of every medicine, Active or Inactive (an inactive
+     * medicine's expired stock still has to be written off). The same bound dates and comparisons as ExpiryStatus::of()
+     * and summary()'s expiredBatches, expiringBatches and unitsAtRisk. A sold-out or written-off batch (0 left) is not one.
+     *
+     * Order: expiry date, then id. That is the frozen "Expired first" order without a CASE: every Expired date is before
+     * today, and every Expiring Soon date is today or later, so all Expired batches sort first.
+     *
+     * @return Builder<MedicineBatch>
+     */
+    public function expiryAlerts(?ExpiryStatus $only = null): Builder
+    {
+        $today = $this->today->toDateString();
+
+        return MedicineBatch::forOrganization($this->organizationId)
+            ->inBranch($this->branch)
+            ->where('quantity_remaining', '>', 0)
+            ->where('expiry_date', '<=', $this->warningUntil()->toDateString())
+            ->when($only === ExpiryStatus::Expired, fn (Builder $query) => $query->where('expiry_date', '<', $today))
+            ->when($only === ExpiryStatus::ExpiringSoon, fn (Builder $query) => $query->where('expiry_date', '>=', $today))
+            ->when($only === ExpiryStatus::Safe, fn (Builder $query) => $query->whereRaw('1 = 0'))
+            ->orderBy('expiry_date')
+            ->orderBy('id');
+    }
+
+    /** Whole days from this request's today to the batch's expiry date: negative once expired, 0 on its last day. */
+    public function daysToExpiry(MedicineBatch $batch): int
+    {
+        return (int) round($this->today->diffInDays($batch->expiry_date->toDateString()));
+    }
+
+    /** The frozen alerts.js daysLabel(): "Expired 3 days ago", "Expires today", "Expires in 1 day" (singular for 1). */
+    public function expiryDaysLabel(MedicineBatch $batch): string
+    {
+        $days = $this->daysToExpiry($batch);
+        $count = fn (int $number): string => $number.' '.($number === 1 ? 'day' : 'days');
+
+        return match (true) {
+            $days < 0 => 'Expired '.$count(-$days).' ago',
+            $days === 0 => 'Expires today',
+            default => 'Expires in '.$count($days),
+        };
+    }
+
     /** One medicine with its figures (Stock Details, Medicine Details): the same SQL as the lists. */
     public function forMedicine(Medicine $medicine): Medicine
     {
