@@ -244,10 +244,12 @@ test('each named status change is called by its one service only, and only Presc
         }
     }
 
-    // L14 commit 2: the dispensing and the sale cancellation are not written yet.
+    // L14 commit 3: the sale cancellation (returnToPending) is not written yet.
+    ksort($callers);
     expect($callers)->toBe([
-        'markProcessing' => ['PrescriptionService.php'],
         'cancelBeforeDispensing' => ['PrescriptionService.php'],
+        'markDispensed' => ['SaleCheckoutService.php'],
+        'markProcessing' => ['PrescriptionService.php'],
     ]);
 });
 

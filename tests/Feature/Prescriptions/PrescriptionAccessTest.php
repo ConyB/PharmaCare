@@ -3,11 +3,14 @@
 use App\Models\Branch;
 use App\Models\Organization;
 use App\Models\Prescription;
+use App\Models\Sale;
 use App\Policies\PrescriptionPolicy;
 use Illuminate\Support\Facades\Gate;
 
-/** Every prescription route of L14 commit 2, with a body where one is needed. */
+/** Every prescription route of L14. */
 dataset('prescription routes', [
+    'dispense page' => ['get', 'prescriptions.dispense', true],
+    'dispense' => ['post', 'prescriptions.dispense.store', true],
     'list' => ['get', 'prescriptions.index', false],
     'add page' => ['get', 'prescriptions.create', false],
     'add' => ['post', 'prescriptions.store', false],
@@ -52,8 +55,11 @@ test('another organization\'s prescription is a 404 for every role that may use 
     $this->get(route('prescriptions.edit', $other))->assertNotFound();
     $this->patch(route('prescriptions.process', $other))->assertNotFound();
     $this->patch(route('prescriptions.cancel', $other))->assertNotFound();
+    $this->get(route('prescriptions.dispense', $other))->assertNotFound();
+    $this->post(route('prescriptions.dispense.store', $other))->assertNotFound();
 
-    expect($other->fresh()->status->value)->toBe('Pending');
+    expect($other->fresh()->status->value)->toBe('Pending')
+        ->and(Sale::count())->toBe(0);
 })->with(['admin', 'pharmacist']);
 
 test('another branch\'s prescription is a plain 404 for the Pharmacist and changes nothing', function () {

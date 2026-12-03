@@ -55,6 +55,25 @@ class PrescriptionFieldRules
 
     public const TOKEN_MESSAGE = 'This form is no longer valid. Reload the page and try again.';
 
+    /*
+     * Dispensing (the frozen sales.js preparePrescriptionDispensing() and finish() texts). The dispensing page checks them
+     * in this order on plain reads; SaleCheckoutService::dispense() checks them again on the rows it has locked.
+     */
+    public const NOT_DISPENSABLE_MESSAGE = 'This prescription is not available for dispensing at this branch.';
+
+    public const ALREADY_DISPENSED_MESSAGE = 'This prescription already has a completed dispensing sale.';
+
+    public const NOTHING_TO_DISPENSE_MESSAGE = 'This prescription has no medicine items to dispense.';
+
+    public const DISPENSE_CUSTOMER_MESSAGE = 'The prescribed customer is no longer active for a new sale.';
+
+    public const DISPENSE_MEDICINE_MESSAGE = 'One or more prescribed medicines are inactive and cannot be dispensed.';
+
+    public const CONTEXT_CHANGED_MESSAGE = 'The prescription dispensing context changed. Return to the prescription and start dispensing again.';
+
+    /** The dispensing page when a prescribed quantity is above the branch's saleable units (Complete Sale is disabled). */
+    public const DISPENSE_SHORT_MESSAGE = 'Some prescribed quantities are not available in this branch. Receive stock or edit the prescription before dispensing.';
+
     /** The longest typed values (the column sizes). */
     private const ITEM_LIMITS = ['dosage_instructions' => 255, 'duration' => 100, 'notes' => 1000];
 

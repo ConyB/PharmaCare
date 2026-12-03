@@ -8,7 +8,8 @@
 {{-- $prescriptions: paginator (5 per page, newest prescription date first) of the ACTIVE branch $branch. $status, $from, $to: the
      filters in use; $invalidRange: From is after To (no rows, the message under To). $filtered: any filter or search is on.
      $anyRecorded: the branch has prescriptions at all (the frozen empty states differ). Row actions follow the frozen
-     rowActions(): View; Edit while Pending or Processing; Process while Pending; Cancel while Pending or Processing. --}}
+     rowActions(): View; Edit while Pending or Processing; Process while Pending; Dispense and Cancel while Pending or
+     Processing. The reference cell carries the Completed dispensing sale's SAL- number when there is one. --}}
 @section('content')
   <section class="prescriptions-page">
     <x-page-header class="prescription-page-header" title="Prescriptions" subtitle="Manage prescriptions and dispense medicines through the approved pharmacy sales workflow."
@@ -56,7 +57,10 @@
 
         @foreach ($prescriptions as $prescription)
           <tr>
-            <td><strong class="prescription-reference">{{ $prescription->prescription_reference }}</strong></td>
+            <td>
+              <strong class="prescription-reference">{{ $prescription->prescription_reference }}</strong>
+              @if ($prescription->completedSale)<span class="prescription-subline">{{ $prescription->completedSale->sale_reference }}</span>@endif
+            </td>
             <td>{{ $prescription->customerName() }}</td>
             <td>{{ $prescription->prescriber_name }}</td>
             <td>{{ $prescription->prescription_date->format('d M Y') }}</td>
@@ -72,6 +76,7 @@
                   @include('prescriptions._process-button')
                 @endif
                 @if ($prescription->isOpen())
+                  <a class="btn btn-primary prescription-action" href="{{ route('prescriptions.dispense', $prescription) }}" aria-label="Dispense {{ $prescription->prescription_reference }}"><i data-lucide="shopping-bag" aria-hidden="true"></i><span>Dispense</span></a>
                   @include('prescriptions._cancel-button', ['class' => 'btn btn-outline-danger prescription-action', 'text' => 'Cancel'])
                 @endif
               </div>

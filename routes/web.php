@@ -12,6 +12,7 @@ use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\MedicineController;
 use App\Http\Controllers\PosController;
 use App\Http\Controllers\PrescriptionController;
+use App\Http\Controllers\PrescriptionDispensingController;
 use App\Http\Controllers\PurchaseController;
 use App\Http\Controllers\PurchaseReceivingController;
 use App\Http\Controllers\ReceiptController;
@@ -192,6 +193,13 @@ Route::middleware(['auth', 'active', 'no-store'])->group(function () {
         Route::put('/prescriptions/{prescription}', 'update')->whereNumber('prescription')->name('prescriptions.update');
         Route::patch('/prescriptions/{prescription}/process', 'process')->whereNumber('prescription')->name('prescriptions.process');
         Route::patch('/prescriptions/{prescription}/cancel', 'cancel')->whereNumber('prescription')->name('prescriptions.cancel');
+    });
+
+    // Dispensing is a sale: Complete Sale goes through SaleCheckoutService (the Point of Sale's checkout) and ends on the
+    // receipt. Same middleware as the routes above.
+    Route::middleware('role:ADMIN,PHARMACIST')->controller(PrescriptionDispensingController::class)->group(function () {
+        Route::get('/prescriptions/{prescription}/dispense', 'create')->whereNumber('prescription')->name('prescriptions.dispense');
+        Route::post('/prescriptions/{prescription}/dispense', 'store')->whereNumber('prescription')->name('prescriptions.dispense.store');
     });
 
     // Customers: full pages. All three roles may look, add and edit (the Cashier too); only the Administrator activates

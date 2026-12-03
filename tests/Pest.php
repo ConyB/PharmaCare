@@ -9,6 +9,8 @@ use App\Models\Purchase;
 use App\Models\Receipt;
 use App\Models\Sale;
 use App\Models\User;
+use App\Support\Money;
+use App\Support\PrescriptionFieldRules;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Testing\File;
 use Illuminate\Http\UploadedFile;
@@ -480,4 +482,27 @@ function prescriptionFor(User $user, array $quantities = [2], array $attributes 
         'created_by' => $user->id,
         ...$attributes,
     ])->load('items');
+}
+
+/**
+ * A valid Complete Sale body of the dispensing page (L14) for the prescription as it is now: Cash for exactly the total,
+ * the total and the fingerprint the page would show.
+ *
+ * @param  array<string, mixed>  $overrides
+ * @return array<string, mixed>
+ */
+function dispensePayload(Prescription $prescription, array $overrides = []): array
+{
+    $prescription = $prescription->fresh(['items.medicine']);
+    $total = $prescription->items->sum(fn ($item): int => $item->quantity * Money::toCents($item->medicine->selling_price));
+
+    return [
+        'form_token' => Str::random(40),
+        'items_fingerprint' => PrescriptionFieldRules::fingerprint($prescription->customer_id, $prescription->items),
+        'shown_total_cents' => (string) $total,
+        'payment_method' => 'Cash',
+        'amount_paid' => Money::fromCents($total),
+        'form_complete' => '1',
+        ...$overrides,
+    ];
 }

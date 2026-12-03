@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Enums\PrescriptionStatus;
 use App\Enums\RecordStatus;
+use App\Enums\SaleStatus;
 use App\Exceptions\PrescriptionRuleViolation;
 use App\Http\Requests\StorePrescriptionRequest;
 use App\Http\Requests\UpdatePrescriptionRequest;
@@ -11,6 +12,7 @@ use App\Models\Branch;
 use App\Models\Customer;
 use App\Models\Medicine;
 use App\Models\Prescription;
+use App\Models\Sale;
 use App\Services\PrescriptionService;
 use App\Support\CurrentStock;
 use App\Support\ListFilter;
@@ -51,7 +53,7 @@ class PrescriptionController extends Controller
 
         $prescriptions = Prescription::forOrganization($organizationId)
             ->inBranch($branch)
-            ->with('customer:id,name')
+            ->with(['customer:id,name', 'completedSale:id,prescription_id,sale_reference'])
             ->withCount('items')
             ->when($invalidRange, fn (Builder $query) => $query->whereRaw('1 = 0'))
             ->when($search !== '', function (Builder $query) use ($search) {
@@ -102,10 +104,20 @@ class PrescriptionController extends Controller
 
         $this->guard->sameBranch($request, $prescription);
 
-        $prescription->load(['branch:id,name', 'customer', 'creator:id,name', 'items.medicine']);
+        // Its sales are in its own branch (the checkout's), which is the active one here, so every role that gets here
+        // may open them (SalePolicy: the Cashier never gets here).
+        $prescription->load([
+            'branch:id,name', 'customer', 'creator:id,name', 'items.medicine',
+            'sales:id,prescription_id,sale_reference,status,cancelled_at', 'sales.receipt:id,sale_id,receipt_number',
+        ]);
+        $completedSale = $prescription->sales->first(fn (Sale $sale): bool => $sale->status === SaleStatus::Completed);
 
         return view('prescriptions.show', [
             'prescription' => $prescription,
+            'completedSale' => $completedSale,
+            'cancelledSales' => $prescription->sales->filter(fn (Sale $sale): bool => $sale->status === SaleStatus::Cancelled)->values(),
+            // The frozen details(): Dispense while Pending or Processing and no sale was completed.
+            'canDispense' => $prescription->isOpen() && $completedSale === null,
             // The active branch's saleable units of each prescribed medicine (informational; checkout decides).
             'stock' => $this->saleableStock($request, $prescription),
         ]);
