@@ -35,6 +35,7 @@ class SaleFactory extends Factory
             'branch_id' => fn (array $attributes) => Branch::factory()->create(['organization_id' => $attributes['organization_id']])->id,
             'customer_id' => null,
             'user_id' => fn (array $attributes) => User::factory()->cashier()->create(['organization_id' => $attributes['organization_id'], 'branch_id' => $attributes['branch_id']])->id,
+            'prescription_id' => null,
             'sale_reference' => 'SAL-'.now()->format('Y').'-'.str_pad((string) fake()->unique()->numberBetween(1, 999999), 6, '0', STR_PAD_LEFT),
             'sale_date' => now(),
             'subtotal' => '10000.00',

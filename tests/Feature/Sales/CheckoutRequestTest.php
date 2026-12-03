@@ -1,9 +1,11 @@
 <?php
 
 use App\Enums\PaymentMethod;
+use App\Enums\PrescriptionStatus;
 use App\Enums\SaleStatus;
 use App\Models\Branch;
 use App\Models\Customer;
+use App\Models\Prescription;
 use App\Models\Receipt;
 use App\Models\Sale;
 use App\Models\SaleItem;
@@ -168,18 +170,21 @@ test('injected ownership, price, total, batch, status, reference and date values
     $admin = userWithRole('admin', $organization, null);
     $payload = salePayload($branch, [[$medicine, 2]]);
     $payload['items'][0] += ['unit_price' => '1', 'line_total' => '1', 'medicine_batch_id' => (string) $foreignBatch->id, 'batch_id' => (string) $foreignBatch->id];
+    // A real Pending prescription of this organization and branch (L14): only dispensing may link a sale to it.
+    $prescription = Prescription::factory()->create(['organization_id' => $organization->id, 'branch_id' => $branch->id]);
 
     $this->post(route('pos.checkout'), [...$payload,
         'organization_id' => '999', 'branch_id' => (string) $other->id, 'user_id' => (string) $admin->id, 'unit_price' => '1', 'subtotal' => '1',
         'total_amount' => '1', 'change_amount' => '5', 'status' => 'Cancelled', 'sale_reference' => 'SAL-1999-999999', 'receipt_number' => 'RCP-X',
-        'sale_date' => '2020-01-01 00:00:00', 'prescription_id' => '1', 'notes' => 'injected',
+        'sale_date' => '2020-01-01 00:00:00', 'prescription_id' => (string) $prescription->id, 'notes' => 'injected',
     ])->assertSessionHas('toast.type', 'success');
 
     $sale = Sale::sole();
-    expect($sale->only(['organization_id', 'branch_id', 'user_id', 'total_amount', 'change_amount', 'sale_reference', 'notes']))->toBe([
-        'organization_id' => $organization->id, 'branch_id' => $branch->id, 'user_id' => $cashier->id, 'total_amount' => '2000.00',
+    expect($sale->only(['organization_id', 'branch_id', 'user_id', 'prescription_id', 'total_amount', 'change_amount', 'sale_reference', 'notes']))->toBe([
+        'organization_id' => $organization->id, 'branch_id' => $branch->id, 'user_id' => $cashier->id, 'prescription_id' => null, 'total_amount' => '2000.00',
         'change_amount' => '0.00', 'sale_reference' => 'SAL-2026-000001', 'notes' => null,
     ])
+        ->and($prescription->fresh()->status)->toBe(PrescriptionStatus::Pending)
         ->and($sale->status)->toBe(SaleStatus::Completed)
         ->and($sale->sale_date->format('Y-m-d H:i:s'))->toBe('2026-06-15 10:00:00')
         ->and(SaleItem::sole()->unit_price)->toBe('1000.00')

@@ -7,6 +7,8 @@ use App\Models\Medicine;
 use App\Models\MedicineBatch;
 use App\Models\MedicineCategory;
 use App\Models\Organization;
+use App\Models\Prescription;
+use App\Models\PrescriptionItem;
 use App\Models\Purchase;
 use App\Models\Receipt;
 use App\Models\Role;
@@ -133,10 +135,10 @@ test('the seeded users can sign in', function () {
 test('nothing else is seeded', function () {
     $this->seed(DatabaseSeeder::class);
 
-    expect(Schema::hasTable('prescriptions'))->toBeFalse();
-    // The categories (L4), medicines (L5), suppliers (L6), customers (L7), purchases (L9), batches and movements (L10) and sales
-    // and receipts (L12) tables exist but nothing is seeded into them.
+    // The categories (L4), medicines (L5), suppliers (L6), customers (L7), purchases (L9), batches and movements (L10), sales and
+    // receipts (L12) and prescriptions (L14) tables exist but nothing is seeded into them.
     expect(MedicineCategory::count())->toBe(0)->and(Medicine::count())->toBe(0)->and(Supplier::count())->toBe(0)->and(Customer::count())->toBe(0)->and(Purchase::count())->toBe(0)
         ->and(MedicineBatch::count())->toBe(0)->and(StockMovement::count())->toBe(0)->and(Branch::count())->toBe(1)->and(RoleCode::cases())->toHaveCount(3)
-        ->and(Sale::count())->toBe(0)->and(SaleItem::count())->toBe(0)->and(SaleItemBatch::count())->toBe(0)->and(Receipt::count())->toBe(0);
+        ->and(Sale::count())->toBe(0)->and(SaleItem::count())->toBe(0)->and(SaleItemBatch::count())->toBe(0)->and(Receipt::count())->toBe(0)
+        ->and(Prescription::count())->toBe(0)->and(PrescriptionItem::count())->toBe(0);
 });

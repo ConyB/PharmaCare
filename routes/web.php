@@ -11,6 +11,8 @@ use App\Http\Controllers\CustomerController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\MedicineController;
 use App\Http\Controllers\PosController;
+use App\Http\Controllers\PrescriptionController;
+use App\Http\Controllers\PrescriptionDispensingController;
 use App\Http\Controllers\PurchaseController;
 use App\Http\Controllers\PurchaseReceivingController;
 use App\Http\Controllers\ReceiptController;
@@ -176,6 +178,28 @@ Route::middleware(['auth', 'active', 'no-store'])->group(function () {
         Route::get('/receipts', 'index')->name('receipts.index');
         Route::get('/receipts/{receipt}', 'show')->whereNumber('receipt')->name('receipts.show');
         Route::get('/receipts/{receipt}/print', 'print')->whereNumber('receipt')->name('receipts.print');
+    });
+
+    // Prescriptions (L14, plan D23): full pages in the ACTIVE branch for the Administrator and the Pharmacist. The Cashier
+    // has no prescription access at all: the role middleware answers 403 before the {prescription} lookup
+    // (bootstrap/app.php). Another branch's prescription is a 404 (PrescriptionBranchGuard). There is no delete route:
+    // a prescription is cancelled, never deleted. Recording, editing, processing and cancelling never touch stock.
+    Route::middleware('role:ADMIN,PHARMACIST')->controller(PrescriptionController::class)->group(function () {
+        Route::get('/prescriptions', 'index')->name('prescriptions.index');
+        Route::get('/prescriptions/create', 'create')->name('prescriptions.create');
+        Route::post('/prescriptions', 'store')->name('prescriptions.store');
+        Route::get('/prescriptions/{prescription}', 'show')->whereNumber('prescription')->name('prescriptions.show');
+        Route::get('/prescriptions/{prescription}/edit', 'edit')->whereNumber('prescription')->name('prescriptions.edit');
+        Route::put('/prescriptions/{prescription}', 'update')->whereNumber('prescription')->name('prescriptions.update');
+        Route::patch('/prescriptions/{prescription}/process', 'process')->whereNumber('prescription')->name('prescriptions.process');
+        Route::patch('/prescriptions/{prescription}/cancel', 'cancel')->whereNumber('prescription')->name('prescriptions.cancel');
+    });
+
+    // Dispensing is a sale: Complete Sale goes through SaleCheckoutService (the Point of Sale's checkout) and ends on the
+    // receipt. Same middleware as the routes above.
+    Route::middleware('role:ADMIN,PHARMACIST')->controller(PrescriptionDispensingController::class)->group(function () {
+        Route::get('/prescriptions/{prescription}/dispense', 'create')->whereNumber('prescription')->name('prescriptions.dispense');
+        Route::post('/prescriptions/{prescription}/dispense', 'store')->whereNumber('prescription')->name('prescriptions.dispense.store');
     });
 
     // Customers: full pages. All three roles may look, add and edit (the Cashier too); only the Administrator activates

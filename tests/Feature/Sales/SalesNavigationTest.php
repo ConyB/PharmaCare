@@ -50,6 +50,7 @@ test('the dashboard shortcuts open the new pages', function (string $role, array
     expect($html)->toContain('<strong class="stat-value">—</strong>')->not->toContain('UGX');
 })->with([
     'admin' => ['admin', ['Open POS' => 'pos.index', 'View All Sales' => 'sales.index'], ['Reports']],
-    'pharmacist' => ['pharmacist', ['Open POS' => 'pos.index', 'View Current Stock' => 'stock.index'], ['Prescriptions']],
+    // The prescription links exist since L14.
+    'pharmacist' => ['pharmacist', ['Open POS' => 'pos.index', 'View Current Stock' => 'stock.index', 'View All Prescriptions' => 'prescriptions.index', 'Add Prescription' => 'prescriptions.create'], ['Expiry Alerts']],
     'cashier' => ['cashier', ['New Sale' => 'pos.index', 'Sales History' => 'sales.index', 'View All Sales' => 'sales.index', 'View Current Stock' => 'stock.index', 'View All Receipts' => 'receipts.index', 'View Receipts' => 'receipts.index'], ['Low Stock']],
 ]);

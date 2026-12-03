@@ -10,7 +10,8 @@
      (SaleBranchGuard). $stock: CurrentStock for the Batch Details modals. $sameDay: the sale was made today in Africa/Kampala
      (only then may it be cancelled, L12B). The page title is "Sales History", as frozen.
      The integrity warnings (plan D20: kept) are worked out from the saved rows; a sale L12 writes never triggers them.
-     The receipt card shows the number and time; the receipt buttons are in the header (L13, plan D22). --}}
+     The receipt card shows the number and time; the receipt buttons are in the header (L13, plan D22). $sale->prescription:
+     id and PRE- number of a dispensing sale (L14). --}}
 @section('content')
   @php
       $cents = fn ($amount): int => \App\Support\Money::toCents((string) $amount);
@@ -64,6 +65,17 @@
       <article class="app-card sale-detail-card">
         <div class="sale-card-heading"><span class="sale-detail-icon"><i data-lucide="receipt-text" aria-hidden="true"></i></span><h2>Transaction Information</h2></div>
         <dl class="sale-detail-list">
+          {{-- The frozen Prescription row of a dispensing sale (L14, plan D23): the PRE- number only, a link for the roles
+               that may open prescriptions. Nothing else of the prescription (notes, dosage) is shown here. --}}
+          @if ($sale->prescription)
+            <div><dt>Prescription</dt><dd>
+              @can('view', $sale->prescription)
+                <a href="{{ route('prescriptions.show', $sale->prescription) }}">{{ $sale->prescription->prescription_reference }}</a>
+              @else
+                {{ $sale->prescription->prescription_reference }}
+              @endcan
+            </dd></div>
+          @endif
           <div><dt>Sale Reference</dt><dd>{{ $sale->sale_reference }}</dd></div>
           <div><dt>Status</dt><dd><span class="badge-status {{ $sale->status->badgeClass() }}">{{ $sale->status->value }}</span></dd></div>
           <div><dt>Date / Time</dt><dd>{{ $sale->sale_date->format('d M Y g:i A') }}</dd></div>

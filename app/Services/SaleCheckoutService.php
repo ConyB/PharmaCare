@@ -13,6 +13,8 @@ use App\Models\Branch;
 use App\Models\Customer;
 use App\Models\Medicine;
 use App\Models\Organization;
+use App\Models\Prescription;
+use App\Models\PrescriptionItem;
 use App\Models\Receipt;
 use App\Models\Sale;
 use App\Models\SaleItem;
@@ -21,6 +23,8 @@ use App\Models\StockMovement;
 use App\Models\User;
 use App\Support\ActingUser;
 use App\Support\Money;
+use App\Support\PrescriptionDispensing;
+use App\Support\PrescriptionFieldRules;
 use App\Support\SaleFieldRules;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\UniqueConstraintViolationException;
@@ -38,6 +42,9 @@ use Illuminate\Support\Facades\DB;
  *   3. the ORGANIZATION row       FOR UPDATE: checkouts (and adjustments, receives, medicine and supplier saves) of one
  *                                 organization run one after the other, which also serializes the SAL- and RCP- numbers
  *   4. the CUSTOMER row           FOR SHARE, if one was chosen (it must still be Active)
+ *   4b. dispensing only (L14, plan D23): the PRESCRIPTION row FOR UPDATE (still Pending or Processing, in this branch),
+ *                                 then its Completed sale FOR SHARE (there must be none: the "exactly once" check) and its
+ *                                 items FOR SHARE (they must still be what the dispensing page showed)
  *   5. the MEDICINE rows          FOR UPDATE in id order: status and selling price are read here, so the unit price
  *                                 saved is the one this checkout locked
  *   6. the BATCH rows             per medicine in id order, the FEFO locking read (FefoAllocationService); the stock of
@@ -54,6 +61,9 @@ use Illuminate\Support\Facades\DB;
  * SupplierService FOR UPDATE), and a checkout holds only SHARED branch and user locks when it reaches that row.
  * BranchService, UserService and purchase creation lock all branch rows first, so they wait for (or block) the
  * checkout's first statement before they take anything it needs. scripts/concurrency-check.php rounds R-Z prove it.
+ * Dispensing adds no new order: PrescriptionService and SaleCancellationService also take the organization row FOR UPDATE
+ * before any prescription row, and every writer of sales holds it, so nothing waits in the gap locked by the FOR SHARE
+ * "exactly once" read (rounds AH-AP).
  * Keep everything slow (rendering, anything else) outside this transaction: it holds the organization row.
  */
 class SaleCheckoutService
@@ -90,9 +100,62 @@ class SaleCheckoutService
     }
 
     /**
+     * Dispenses a prescription of the active branch (L14, plan D23): the SAME checkout, with the prescription's customer
+     * and items as the cart. Only the payment (method, amount paid), the total the page showed and the fingerprint of the
+     * customer and items it showed are read from the request; the medicines, quantities and customer come from the
+     * prescription, and are checked again against that fingerprint on the locked rows.
+     *
+     * @param  array<string, mixed>  $input  the request input
+     *
+     * @throws SaleRuleViolation (nothing was saved)
+     * @throws AuthorizationException when the acting user may no longer sell in this branch
+     */
+    public function dispense(User $actor, Branch $branch, Prescription $prescription, array $input): Sale
+    {
+        $fingerprint = $input['items_fingerprint'] ?? null;
+
+        if (! PrescriptionFieldRules::isFingerprint($fingerprint)) {
+            throw new SaleRuleViolation(PrescriptionFieldRules::CONTEXT_CHANGED_MESSAGE);
+        }
+
+        // Plain reads BEFORE the transaction, only to build the cart: every one of them is checked again under the locks.
+        $items = PrescriptionItem::query()->where('prescription_id', $prescription->id)->orderBy('id')->get(['id', 'medicine_id', 'quantity']);
+
+        if ($items->isEmpty()) {
+            throw new SaleRuleViolation(PrescriptionFieldRules::NOTHING_TO_DISPENSE_MESSAGE);
+        }
+
+        if (! hash_equals(PrescriptionFieldRules::fingerprint($prescription->customer_id, $items), $fingerprint)) {
+            throw new SaleRuleViolation(PrescriptionFieldRules::CONTEXT_CHANGED_MESSAGE);
+        }
+
+        $checked = SaleFieldRules::check(SaleFieldRules::clean([
+            'items' => $items->map(fn (PrescriptionItem $item): array => ['medicine_id' => (string) $item->medicine_id, 'quantity' => (string) $item->quantity])->all(),
+            'customer_id' => $prescription->customer_id === null ? '' : (string) $prescription->customer_id,
+            'payment_method' => $input['payment_method'] ?? null,
+            'amount_paid' => $input['amount_paid'] ?? null,
+            'shown_total_cents' => $input['shown_total_cents'] ?? null,
+            'form_complete' => $input['form_complete'] ?? null,
+        ]));
+
+        if ($checked['error'] !== null) {
+            throw new SaleRuleViolation($checked['error']);
+        }
+
+        $staffBranchId = $actor->isAdministrator() ? null : $branch->id;
+        $dispensing = new PrescriptionDispensing($prescription->id, $fingerprint);
+
+        try {
+            return DB::transaction(fn (): Sale => $this->complete($actor, $branch, $staffBranchId, $checked['values'], $dispensing), 3);
+        } catch (ReferenceSequenceFull|UniqueConstraintViolationException) {
+            throw new SaleRuleViolation(SaleFieldRules::NUMBER_MESSAGE);
+        }
+    }
+
+    /**
      * @param  array{lines: list<array{medicine_id: int, quantity: int}>, customer_id: ?int, payment_method: PaymentMethod, amount_paid_cents: ?int, shown_total_cents: int}  $values
      */
-    private function complete(User $actor, Branch $branch, ?int $staffBranchId, array $values): Sale
+    private function complete(User $actor, Branch $branch, ?int $staffBranchId, array $values, ?PrescriptionDispensing $dispensing = null): Sale
     {
         $organizationId = $actor->organization_id;
         // ONE moment for the whole sale: the expiry filter, sale_date, occurred_at, issued_at and the reference year.
@@ -112,16 +175,18 @@ class SaleCheckoutService
             $customer = Customer::forOrganization($organizationId)->whereKey($values['customer_id'])->sharedLock()->first(['id', 'status']);
 
             if ($customer === null || $customer->status !== RecordStatus::Active) {
-                throw new SaleRuleViolation(SaleFieldRules::CUSTOMER_MESSAGE);
+                throw new SaleRuleViolation($dispensing ? PrescriptionFieldRules::DISPENSE_CUSTOMER_MESSAGE : SaleFieldRules::CUSTOMER_MESSAGE);
             }
         }
 
-        $medicines = $this->lockMedicines($organizationId, $values['lines']);   // 5
+        $prescription = $dispensing ? $this->lockPrescription($organizationId, $branch->id, $dispensing) : null;   // 4b
+
+        $medicines = $this->lockMedicines($organizationId, $values['lines'], $dispensing !== null);   // 5
         $totals = $this->totals($values['lines'], $medicines);
 
         // The customer is never charged a total they did not see: a changed price refuses the sale.
         if ($totals['total'] !== $values['shown_total_cents']) {
-            throw new SaleRuleViolation(SaleFieldRules::priceChangedMessage($totals['total']));
+            throw new SaleRuleViolation(SaleFieldRules::priceChangedMessage($totals['total'], $dispensing !== null));
         }
 
         $paid = $values['payment_method'] === PaymentMethod::Cash ? $values['amount_paid_cents'] : $totals['total'];
@@ -152,6 +217,7 @@ class SaleCheckoutService
         $sale->branch_id = $branch->id;
         $sale->customer_id = $values['customer_id'];
         $sale->user_id = $actor->id;
+        $sale->prescription_id = $prescription?->id;
         $sale->sale_reference = $saleReference;
         $sale->sale_date = $now;
         $sale->subtotal = Money::fromCents($totals['total']);
@@ -198,7 +264,56 @@ class SaleCheckoutService
         $receipt->issued_at = $now;
         $receipt->save();
 
+        // The last write, in the same transaction: the prescription is Dispensed only if the whole sale was saved.
+        $prescription?->markDispensed();
+
         return $sale->setRelation('receipt', $receipt);
+    }
+
+    /**
+     * Step 4b, dispensing only: the prescription FOR UPDATE, then the "exactly once" check and the items. Two dispenses
+     * of one prescription queue on this row lock (and on the organization row before it); the second one finds the
+     * prescription Dispensed and its Completed sale, and sells nothing.
+     */
+    private function lockPrescription(int $organizationId, int $branchId, PrescriptionDispensing $dispensing): Prescription
+    {
+        $prescription = Prescription::forOrganization($organizationId)
+            ->whereKey($dispensing->prescriptionId)
+            ->lockForUpdate()
+            ->first(['id', 'branch_id', 'customer_id', 'status']);
+
+        if ($prescription === null || (int) $prescription->branch_id !== $branchId) {
+            throw new SaleRuleViolation(PrescriptionFieldRules::NOT_DISPENSABLE_MESSAGE);
+        }
+
+        // Before the status: a prescription whose sale was completed must say so, whatever its status says.
+        $completed = Sale::forOrganization($organizationId)
+            ->where('prescription_id', $prescription->id)
+            ->where('status', SaleStatus::Completed->value)
+            ->sharedLock()
+            ->first(['id']);
+
+        if ($completed !== null) {
+            throw new SaleRuleViolation(PrescriptionFieldRules::ALREADY_DISPENSED_MESSAGE);
+        }
+
+        // Cancelled (or otherwise closed) since the page was opened: the frozen finish() calls that a changed context.
+        if (! $prescription->isOpen()) {
+            throw new SaleRuleViolation(PrescriptionFieldRules::CONTEXT_CHANGED_MESSAGE);
+        }
+
+        $items = PrescriptionItem::query()->where('prescription_id', $prescription->id)->orderBy('id')->sharedLock()->get(['id', 'medicine_id', 'quantity']);
+
+        if ($items->isEmpty()) {
+            throw new SaleRuleViolation(PrescriptionFieldRules::NOTHING_TO_DISPENSE_MESSAGE);
+        }
+
+        // An edit since the dispensing page was opened (customer, medicines or quantities): sell nothing.
+        if (! hash_equals(PrescriptionFieldRules::fingerprint($prescription->customer_id, $items), $dispensing->fingerprint)) {
+            throw new SaleRuleViolation(PrescriptionFieldRules::CONTEXT_CHANGED_MESSAGE);
+        }
+
+        return $prescription;
     }
 
     /**
@@ -208,7 +323,7 @@ class SaleCheckoutService
      * @param  list<array{medicine_id: int, quantity: int}>  $lines
      * @return Collection<int, Medicine>
      */
-    private function lockMedicines(int $organizationId, array $lines): Collection
+    private function lockMedicines(int $organizationId, array $lines, bool $dispensing = false): Collection
     {
         $ids = array_column($lines, 'medicine_id');
 
@@ -225,7 +340,7 @@ class SaleCheckoutService
 
         foreach ($medicines as $medicine) {
             if ($medicine->status !== RecordStatus::Active) {
-                throw new SaleRuleViolation(SaleFieldRules::inactiveMedicineMessage($medicine));
+                throw new SaleRuleViolation($dispensing ? PrescriptionFieldRules::DISPENSE_MEDICINE_MESSAGE : SaleFieldRules::inactiveMedicineMessage($medicine));
             }
 
             if (Money::toCents($medicine->selling_price) === 0) {

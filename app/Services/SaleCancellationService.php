@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Enums\MovementType;
+use App\Enums\PrescriptionStatus;
 use App\Enums\RecordStatus;
 use App\Enums\SaleCancellationReason;
 use App\Exceptions\SaleCancellationRuleViolation;
@@ -10,6 +11,7 @@ use App\Models\Branch;
 use App\Models\Medicine;
 use App\Models\MedicineBatch;
 use App\Models\Organization;
+use App\Models\Prescription;
 use App\Models\Receipt;
 use App\Models\Sale;
 use App\Models\SaleItem;
@@ -37,6 +39,8 @@ use Illuminate\Support\Facades\DB;
  *   4. the SALE row                FOR UPDATE: still Completed (this re-check is what stops a double submit) and made
  *                                  today in Africa/Kampala
  *   5. its RECEIPT row             FOR UPDATE
+ *   5b. a dispensing sale only (L14, plan D23): its PRESCRIPTION row FOR UPDATE; it must be Dispensed, and goes back to
+ *                                  Pending as the last write
  *   6. its sale_items and sale_item_batches FOR SHARE: they never change, but a LOCKING read takes no snapshot (MySQL's
  *      REPEATABLE READ snapshot starts at the first plain SELECT, and none may come before the last lock)
  *   7. the MEDICINE rows           FOR UPDATE in id order (the L10 rule: medicines before batches)
@@ -112,6 +116,8 @@ class SaleCancellationService
             throw new SaleCancellationRuleViolation(SaleCancellationFieldRules::NO_RECEIPT_MESSAGE);
         }
 
+        $prescription = $locked->prescription_id === null ? null : $this->lockPrescription($organizationId, $locked);   // 5b
+
         [$items, $allocations] = $this->lockLines($locked);   // 6
         $medicines = $this->lockMedicines($organizationId, $items);   // 7
         $batches = $this->lockBatches($organizationId, $locked, $items, $allocations);   // 8
@@ -136,8 +142,27 @@ class SaleCancellationService
 
         $locked->markCancelled($actor, $reason, $note, $now);
         $receipt->markVoided($now);
+        // A dispensing sale (L14): its prescription can be dispensed again, as if this sale had never been made.
+        $prescription?->returnToPending();
 
         return $locked->setRelation('receipt', $receipt);
+    }
+
+    /**
+     * Step 5b, a dispensing sale only (L14, plan D23): its prescription FOR UPDATE. It must be Dispensed (by this sale,
+     * the only Completed one); anything else is broken data, and the sale is not cancelled rather than leave the
+     * prescription in a state no screen explains.
+     */
+    private function lockPrescription(int $organizationId, Sale $sale): Prescription
+    {
+        $prescription = Prescription::forOrganization($organizationId)->whereKey($sale->prescription_id)->lockForUpdate()
+            ->first(['id', 'prescription_reference', 'status']);
+
+        if ($prescription === null || $prescription->status !== PrescriptionStatus::Dispensed) {
+            throw new SaleCancellationRuleViolation(SaleCancellationFieldRules::prescriptionNotDispensedMessage($prescription?->prescription_reference));
+        }
+
+        return $prescription;
     }
 
     /**

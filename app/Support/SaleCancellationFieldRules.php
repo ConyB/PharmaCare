@@ -46,6 +46,15 @@ class SaleCancellationFieldRules
     public const ALLOCATION_MESSAGE = 'This sale cannot be cancelled: its batch allocations do not match its items.';
 
     /**
+     * A dispensing sale (L14, plan D23) whose prescription is not Dispensed: broken data, refused whole. $reference is
+     * null when the prescription row itself is missing.
+     */
+    public static function prescriptionNotDispensedMessage(?string $reference): string
+    {
+        return 'Prescription '.($reference ?? '(missing)').' of this sale is not marked Dispensed, so the sale cannot be cancelled. Nothing was changed.';
+    }
+
+    /**
      * A batch may never hold more than it received (the Adjustment In rule): if an Adjustment In or a recount has refilled
      * it since the sale, the units cannot all go back, and the WHOLE cancellation is refused.
      */

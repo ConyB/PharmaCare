@@ -20,10 +20,10 @@ use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
-test('the sale tables have the columns of DATABASE_DESIGN.md sections 24 to 27, with no discount and no prescription column yet', function () {
-    // The four cancellation columns and receipts.voided_at were added by L12B (plan D21).
+test('the sale tables have the columns of DATABASE_DESIGN.md sections 24 to 27, with no discount column', function () {
+    // The four cancellation columns and receipts.voided_at were added by L12B (plan D21), prescription_id by L14 (plan D23).
     expect(Schema::getColumnListing('sales'))->toEqualCanonicalizing([
-        'id', 'organization_id', 'branch_id', 'customer_id', 'user_id', 'sale_reference', 'sale_date', 'subtotal', 'total_amount',
+        'id', 'organization_id', 'branch_id', 'customer_id', 'user_id', 'prescription_id', 'sale_reference', 'sale_date', 'subtotal', 'total_amount',
         'payment_method', 'amount_paid', 'change_amount', 'status', 'cancelled_by', 'cancelled_at', 'cancellation_reason',
         'cancellation_note', 'notes', 'created_at', 'updated_at',
     ])
@@ -56,7 +56,7 @@ test('every foreign key of the sale tables is restrictive', function (string $ta
             ->and($foreignKey['on_delete'])->toBe('restrict');
     }
 })->with([
-    'sales' => ['sales', ['organization_id' => 'organizations', 'branch_id' => 'branches', 'customer_id' => 'customers', 'user_id' => 'users', 'cancelled_by' => 'users']],
+    'sales' => ['sales', ['organization_id' => 'organizations', 'branch_id' => 'branches', 'customer_id' => 'customers', 'user_id' => 'users', 'cancelled_by' => 'users', 'prescription_id' => 'prescriptions']],
     'sale_items' => ['sale_items', ['sale_id' => 'sales', 'medicine_id' => 'medicines']],
     'sale_item_batches' => ['sale_item_batches', ['sale_item_id' => 'sale_items', 'medicine_batch_id' => 'medicine_batches']],
     'receipts' => ['receipts', ['organization_id' => 'organizations', 'branch_id' => 'branches', 'sale_id' => 'sales', 'issued_by' => 'users']],
@@ -70,6 +70,8 @@ test('the sale and receipt indexes serve the references, the lists and the custo
         ->and($sales['sales_history_index'])->toMatchArray(['columns' => ['organization_id', 'branch_id', 'sale_date'], 'unique' => false])
         ->and($sales['sales_user_history_index'])->toMatchArray(['columns' => ['organization_id', 'branch_id', 'user_id', 'sale_date'], 'unique' => false])
         ->and($sales['sales_customer_index'])->toMatchArray(['columns' => ['customer_id', 'status', 'sale_date'], 'unique' => false])
+        // The dispensing "exactly once" check and the prescription's sale card (L14, plan D23).
+        ->and($sales['sales_prescription_index'])->toMatchArray(['columns' => ['prescription_id', 'status'], 'unique' => false])
         ->and($receipts['receipts_number_unique'])->toMatchArray(['columns' => ['organization_id', 'receipt_number'], 'unique' => true])
         ->and($receipts['receipts_sale_unique'])->toMatchArray(['columns' => ['sale_id'], 'unique' => true])
         // The Receipts list (L13, plan D22): the active branch, newest first.
@@ -144,7 +146,8 @@ test('the factories keep one organization and branch through the sale, item, bat
         ->and($sale->items->pluck('id')->all())->toBe([$allocation->sale_item_id])
         ->and($allocation->saleItem->allocations->pluck('id')->all())->toBe([$allocation->id])
         ->and($sale->fresh()->receipt->is($receipt))->toBeTrue()
-        ->and($sale->customerName())->toBe('Walk-in Customer');
+        ->and($sale->customerName())->toBe('Walk-in Customer')
+        ->and($sale->prescription_id)->toBeNull();
 });
 
 test('the scopes limit sales and receipts to an organization and a branch', function () {

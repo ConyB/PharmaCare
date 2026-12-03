@@ -86,10 +86,17 @@ class SaleFieldRules
         return 'Only '.$available.' saleable units of '.self::label($medicine).' are currently available.';
     }
 
-    /** A price changed after the page was loaded: nothing is sold, and the cashier sees the new total. */
-    public static function priceChangedMessage(int $totalCents): string
+    /**
+     * A price changed after the page was loaded: nothing is sold, and the cashier sees the new total. The dispensing page
+     * (L14) names itself: it reloads with the new prices.
+     */
+    public static function priceChangedMessage(int $totalCents, bool $dispensing = false): string
     {
-        return 'Prices changed after the Point of Sale was opened. The new total is '.Money::ugx(Money::fromCents($totalCents)).'. Check the cart and complete the sale again.';
+        $total = Money::ugx(Money::fromCents($totalCents));
+
+        return $dispensing
+            ? 'Prices changed after the dispensing page was opened. The new total is '.$total.'. Check the total and complete the sale again.'
+            : 'Prices changed after the Point of Sale was opened. The new total is '.$total.'. Check the cart and complete the sale again.';
     }
 
     /** "Paracetamol 500mg": the name with the strength, so two strengths of one medicine are told apart. */

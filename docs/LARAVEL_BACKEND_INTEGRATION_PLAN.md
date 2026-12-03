@@ -1670,6 +1670,8 @@ Prescription
 
 Duplicate dispensing must be blocked.
 
+**Built in L14 (decision D23):** dispensing is `SaleCheckoutService::dispense()`, the same checkout as the Point of Sale with one locked step (4b) for the prescription; at most one Completed sale per prescription, checked under that lock; cancelling the sale returns the prescription to Pending.
+
 ---
 
 # 55. PHASE L15 — Alerts
@@ -4292,6 +4294,112 @@ Frontend:   Receipts list (Actions, Status filter, Void badge), the receipt page
             line. Deliberate differences: the separate print page in a new tab, the voided receipt visible and marked VOID.
 SaaS:       None. Every query is scoped to the organization and the active branch; branding is the receipt
             organization's.
+```
+
+**D23 — L14 Prescriptions and Dispensing (approved)**
+
+```text
+Decision:   1. SCHEMA: prescriptions (organization, branch, customer nullable, created_by, PRE- reference unique per
+               organization, prescriber, date, notes, status; restrictive keys; prescriptions_list_index (organization_id,
+               branch_id, prescription_date) and prescriptions_customer_index (customer_id, prescription_date); NO status
+               index until L16 shows it is needed), prescription_items (prescription, medicine, quantity, dosage, duration,
+               notes; unique (prescription_id, medicine_id)), sales.prescription_id (nullable, restrictive key,
+               sales_prescription_index (prescription_id, status)). PrescriptionStatus Pending / Processing / Dispensed /
+               Cancelled (the frozen badges); ReferenceType::Prescription (PRE-<year>-<6 digits>, ReferenceNumberService).
+               Models: nothing mass assignable; organization, branch, creator and reference never change; the header
+               changes only while Pending or Processing; the status only through markProcessing() (PrescriptionService),
+               cancelBeforeDispensing() (PrescriptionService), markDispensed() (SaleCheckoutService) and
+               returnToPending() (SaleCancellationService), each allowed in ONE class by a source scan; no delete.
+            2. ACCESS: Administrator and Pharmacist, the same rights (list, details, add, edit, process, cancel, dispense);
+               role:ADMIN,PHARMACIST runs before the {prescription} binding, so the Cashier gets 403 on every route
+               whether or not the record exists. The Cashier has NO prescription access, as the frozen prototype has it
+               (FRONTEND_INVENTORY questions 3 and 37, ROLE_PERMISSION_MATRIX sections 5 and 17 corrected): no sidebar
+               item, no Prescription History (L7), no POS picker (a posted prescription_id is ignored and the sale saved
+               with none: CheckoutRequestTest posts a REAL Pending prescription's id and asserts prescription_id NULL and
+               the prescription still Pending, approved change 2). Sale Details shows the frozen Prescription row to
+               every role that may see the sale: the PRE- number only, a link for the Administrator and the Pharmacist,
+               plain text for the Cashier, and never the notes, dosage, duration or item notes (PrescriptionPrivacyTest,
+               approved change 4). The ACTIVE branch only (PrescriptionBranchGuard): another branch's prescription is a
+               404, with the switch-branch page for the Administrator; another organization's is a 404.
+            3. PAGES: the frozen list (5 per page, search over reference, customer, prescriber and medicine names, Status,
+               From/To; View, Edit, Process, Dispense, Cancel), details, Add and Edit as full pages (shared _form,
+               prescription-form.js; at most 50 items, 10,000 units per item, a medicine once; the date from 1 January
+               2000 and not after today in Africa/Kampala; a NEW inactive customer or medicine refused, the current ones
+               kept on Edit, question 16), Process and Cancel with the frozen confirmations, the frozen "Prescription
+               cannot be edited." page. Edit route: /prescriptions/{prescription}/edit (question 22; IA corrected).
+               PrescriptionService (create, update, process, cancel) never touches stock. PrescriptionSaveToken stops a
+               double Add or Edit.
+            4. EDIT STALE CHECK = THE ITEMS FINGERPRINT (approved change 1): PrescriptionFieldRules::fingerprint() is a
+               SHA-256 of the customer and every item's "id:medicine_id:quantity", sorted by id. Every edit replaces the
+               item rows, so their ids change: any earlier edit is caught, even within the same second (updated_at has
+               one-second precision). The Edit form posts the fingerprint it was rendered with; PrescriptionService
+               compares it under the prescription's lock.
+            5. DISPENSING = A NORMAL SALE: /prescriptions/{prescription}/dispense (GET prescriptions.dispense, POST
+               prescriptions.dispense.store; PrescriptionDispensingController, DispensePrescriptionRequest,
+               prescriptions/dispense.blade.php, prescription-dispense.js), the frozen Prescription Dispensing page with
+               the customer and lines locked. The page refuses, in the frozen order and as warning toasts on the details
+               page: not Pending/Processing, already has a Completed sale, no items, inactive customer, inactive medicine.
+               A quantity above the branch's saleable units is shown under its line, #posError says "Some prescribed
+               quantities are not available in this branch. Receive stock or edit the prescription before dispensing."
+               and Complete Sale is disabled (a deliberate addition). Complete Sale posts once to
+               SaleCheckoutService::dispense(), which builds the cart from the prescription's customer and items and runs
+               the SAME complete() as the Point of Sale (FEFO, sale_item_batches, SALE / OUT movements, receipt). Read from
+               the request: payment method, amount paid, the total shown, the items fingerprint, the one-time
+               SaleCheckoutToken and form_complete. Never: medicines, quantities, customer, prices, batches or branch. A
+               refusal comes back to the dispensing page with one message in #posError; success opens the receipt with
+               the frozen toast; a double submit opens the first receipt.
+            6. LOCK ORDER (approved change 5): checkout: branch S, acting user S, organization X, customer S, then step 4b
+               prescription X (in this branch, else "not available for dispensing"), its Completed sale S (there must be
+               none: the EXACTLY-ONCE check, "This prescription already has a completed dispensing sale."), still Pending
+               or Processing, its items S matching the fingerprint the page showed (else "The prescription dispensing
+               context changed. Return to the prescription and start dispensing again."), then medicines X in id order,
+               FEFO batches X, the SAL / RCP numbers and the writes; sales.prescription_id is set and markDispensed() is
+               the LAST write. Sale cancellation: branch S, user S, organization X, sale X, receipt X, then step 5b the
+               sale's prescription X (it must be Dispensed, otherwise the whole cancellation is refused: "Prescription
+               PRE-... of this sale is not marked Dispensed, so the sale cannot be cancelled. Nothing was changed."),
+               sale_items S, allocations S, medicines X, batches X, the writes, returnToPending() LAST. Recording and
+               editing: branch S, user S, organization X, (Edit) prescription X and its items S, customer S, medicines S;
+               Process and Cancel: branch S, user S, organization X, prescription X. The FOR SHARE read of the Completed
+               sale takes a gap lock on sales_prescription_index that could block a sale insert, but every writer of
+               sales holds the organization row FOR UPDATE first, so nobody waits in that gap.
+            7. SALE CANCELLATION RETURNS THE PRESCRIPTION TO PENDING (ROADMAP L12B note): the prescription can be
+               dispensed again; the details page lists each cancelled dispensing sale ("Sale SAL-... was cancelled on
+               <date and time>."), the Dispensing Sale card shows only the Completed one, and the list's SAL- line under
+               the reference shows only the Completed sale (a deliberate difference: the frozen saleFor() shows any linked
+               sale). The Cancel Sale modal says "Prescription PRE-... returns to Pending and can be dispensed again." for
+               a dispensing sale ONLY; a normal sale's modal is unchanged (tested; approved change 3).
+            8. CUSTOMERS AND DASHBOARD: Prescription History on the customer page (Administrator: the organization;
+               Pharmacist: the active branch; 10 per page; never the Cashier). Sidebar Prescriptions is a link; the
+               Pharmacist dashboard's View All Prescriptions and Add Prescription link to the pages; the Pending
+               Prescriptions figures stay empty until L16.
+            9. CONCURRENCY: scripts/concurrency-check.php rounds AH-AP (two dispenses of one prescription; dispense against
+               Edit, Cancel Prescription and Process; dispense against a normal checkout of the same 5 units, 4 + 4; sale
+               cancellation against a new dispense; 8 prescriptions recorded together (consecutive PRE numbers);
+               prescriptions recorded, edited and processed beside checkouts; a mixed round over two branches).
+               saleIntegrityProblems() now also checks: a prescription never has two Completed sales; a Dispensed one has
+               exactly one and the other statuses none; that sale is in the prescription's branch, for its customer, with
+               exactly its items; PRE numbers are unique. Run on MySQL 8.4.13 pharmacare_test: ALL CHECKS PASSED, 0
+               RETRIES, 122 rounds (A-AP); a dispense held the organization row median 41.0 ms, longest 172.7 ms (17
+               measured); a checkout median 50.0 ms, longest 140.8 ms (54); a cancellation median 30.2 ms, longest
+               153.3 ms (30).
+Reason:     Dispensing must sell exactly what was prescribed, once, from this branch's stock, through the one checkout that
+            already guarantees FEFO, batch allocations, movements and the receipt; recording a prescription must never
+            move stock; and the Cashier sees no clinical information.
+Affected:   L14; L7 (Prescription History), L12 (SaleCheckoutService step 4b, Sale Details row), L12B (step 5b), L16 (the
+            Pharmacist's Pending Prescriptions; a status index if EXPLAIN asks for it), L17 (a dispensing sale is a
+            normal sale), L20 (the prescription invariants above). Documents: ROADMAP.md, DATABASE_DESIGN.md sections 22,
+            23, 24 and 35, FRONTEND_INVENTORY.md (questions 3, 16, 22, 37, the screen map, section 10.14, mismatch 2),
+            ROLE_PERMISSION_MATRIX.md sections 5, 17, 18, 34 and 36, INFORMATION_ARCHITECTURE.md (sections 31 and 32, the
+            route list, Prescription → Sale), CLAUDE.md, README.md.
+Migration:  new migrations: prescriptions, prescription_items, sales.prescription_id with its key and
+            sales_prescription_index.
+Frontend:   Prescriptions list, details, Add / Edit, the dispensing page (prescriptions.css, prescription-form.js,
+            prescription-dispense.js), the Sale Details Prescription row, the Cancel Sale modal line, Customer
+            Prescription History, the sidebar link and two dashboard links. Deliberate additions: the shortage message and
+            disabled Complete Sale on the dispensing page, the cancelled-sale lines on details. Deliberate differences:
+            the dispensing page has its own route instead of /pos, the list's SAL- line shows only the Completed sale.
+SaaS:       None. Every query is scoped to the organization and the active branch; the reference sequence is per
+            organization.
 ```
 
 ---
