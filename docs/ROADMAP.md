@@ -349,7 +349,7 @@ Creating a prescription never reduces stock. Dispensing goes through the same sa
 - **L16 (dashboard):** the Pharmacist's Pending Prescriptions figure and table are still empty. Fill them from `PrescriptionPolicy::limitToVisible()` in the active branch, status Pending (decide whether Processing counts as "awaiting dispensing"); the "View All Prescriptions" link is in place. There is no status index: if EXPLAIN shows a slow count, add `(organization_id, branch_id, status)` by migration then.
 - **L17 (reports):** a dispensing sale is a normal sale (revenue, cost of goods sold, movements count it like any other); `sales.prescription_id` tells them apart if a report ever needs to. There is no prescription report in the MVP.
 - **L20 (audit):** a prescription has at most one Completed sale; a Dispensed prescription has exactly one and the other statuses none; that sale is in the prescription's branch, for its customer, and sold exactly its items (medicine and quantity); recording, editing, processing and cancelling a prescription never write a stock movement or a sale (`scripts/concurrency-check.php` checks the first three).
-- [ ] L14 complete
+- [x] L14 complete
 
 ### L15 — Alerts
 Branch-aware, read-only views derived from stock and expiry. No alert tables. ~~Fill the Expiring Batches card on Medicines (a dash since L5).~~ Done in L11A (D18). Use `App\Support\CurrentStock` (see the L11A entry).
