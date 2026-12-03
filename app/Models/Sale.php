@@ -132,6 +132,16 @@ class Sale extends Model
     }
 
     /**
+     * The prescription this sale dispensed (L14), NULL for a normal sale. Set in the sale's insert, never changed.
+     *
+     * @return BelongsTo<Prescription, $this>
+     */
+    public function prescription(): BelongsTo
+    {
+        return $this->belongsTo(Prescription::class);
+    }
+
+    /**
      * The Administrator who cancelled the sale (NULL while it is Completed).
      *
      * @return BelongsTo<User, $this>
