@@ -13,6 +13,7 @@ dataset('report pages', [
     'low stock' => ['reports.low-stock', [[], ['status' => 'Out of Stock'], ['search' => 'x', 'page' => 1]]],
     'expiry' => ['reports.expiry', [[], ['status' => 'Expired'], ['search' => 'x', 'page' => 1]]],
     'sales' => ['reports.sales', [[], ['period' => 'today', 'status' => 'Cancelled'], ['period' => 'custom', 'from' => '2026-06-10', 'to' => '2026-06-01'], ['search' => 'x', 'payment' => 'Cash', 'page' => 1]]],
+    'purchases' => ['reports.purchases', [[], ['period' => 'month', 'status' => 'Draft'], ['period' => 'custom', 'from' => '1999-12-31'], ['search' => 'INV', 'supplier' => '1', 'page' => 1]]],
 ]);
 
 // The test environment keeps sessions and the cache in memory (phpunit.xml: SESSION_DRIVER and CACHE_STORE are `array`),

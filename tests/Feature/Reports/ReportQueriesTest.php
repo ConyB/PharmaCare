@@ -1,9 +1,12 @@
 <?php
 
+use App\Enums\PurchaseStatus;
 use App\Models\Branch;
 use App\Models\Customer;
 use App\Models\Medicine;
+use App\Models\Purchase;
 use App\Models\Sale;
+use App\Models\Supplier;
 use App\Models\User;
 use Illuminate\Support\Carbon;
 
@@ -63,6 +66,11 @@ function addPeriodReportRow(string $route, Branch $main, Branch $second): void
         match ($route) {
             'reports.sales' => Sale::factory()->create(['organization_id' => $organizationId, 'branch_id' => $branch->id, 'user_id' => $user->id,
                 'customer_id' => Customer::factory()->create(['organization_id' => $organizationId])->id, 'sale_date' => '2026-06-15 09:00:00']),
+            // A Draft in Main (the row names its creator) and a Received purchase in Second (the row names its receiver).
+            'reports.purchases' => Purchase::factory()->state($branch->is($main) ? [] : ['status' => PurchaseStatus::Received,
+                'received_by' => User::factory()->pharmacist()->create(['organization_id' => $organizationId, 'branch_id' => $branch->id])->id, 'received_at' => '2026-06-15 09:30:00'])
+                ->create(['organization_id' => $organizationId, 'branch_id' => $branch->id, 'created_by' => $user->id, 'purchase_date' => '2026-06-15',
+                    'supplier_id' => Supplier::factory()->create(['organization_id' => $organizationId])->id]),
         };
     }
 }
@@ -79,7 +87,7 @@ test('a period report page of 9 rows runs the same number of queries as a page o
     }
 
     expect(count(reportStatements($route, $query)))->toBe($one);
-})->with(['reports.sales'])->with([
+})->with(['reports.sales', 'reports.purchases'])->with([
     'current branch' => [[]],
     'all branches' => [['scope' => 'all']],
     'all branches, searched' => [['scope' => 'all', 'search' => 'a', 'period' => 'month']],

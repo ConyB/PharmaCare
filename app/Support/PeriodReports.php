@@ -3,8 +3,10 @@
 namespace App\Support;
 
 use App\Enums\PaymentMethod;
+use App\Enums\PurchaseStatus;
 use App\Enums\SaleStatus;
 use App\Models\Branch;
+use App\Models\Purchase;
 use App\Models\Sale;
 use App\Models\User;
 use App\Policies\SalePolicy;
@@ -94,6 +96,67 @@ class PeriodReports
             'average' => Money::averageToShilling((string) $row->revenue, (int) $row->transactions),
             'mobileMoney' => (string) $row->mobile_money,
         ];
+    }
+
+    /**
+     * Purchases: every purchase of the scope's branches whose purchase date is in the period, any status.
+     *
+     * @return array{rows: LengthAwarePaginator<int, Purchase>, cards: array{total: int, received: int, value: string, drafts: int}}
+     */
+    public function purchases(string $search, ?int $supplierId, ?PurchaseStatus $status): array
+    {
+        $parts = $this->scope->branches->map(fn (Branch $branch): Builder => $this->purchasesOf($branch)
+            // combine() adds the branch columns with selectRaw(), which would otherwise replace the default `*`. Every
+            // column is kept: PurchasePolicy::view() (the route binding of View) reads organization_id.
+            ->select('purchases.*')
+            // The frozen report's search (reports.js purchaseRows()): the reference, the supplier invoice number and the
+            // supplier name. DELIBERATE DIFFERENCE (D26): the Purchases list does not search the invoice number.
+            ->when($search !== '', function (Builder $query) use ($search) {
+                $like = ListFilter::like($search);
+                $query->where(fn (Builder $match) => $match
+                    ->where('purchase_reference', 'like', $like)
+                    ->orWhere('supplier_invoice_number', 'like', $like)
+                    ->orWhereHas('supplier', fn (Builder $supplier) => $supplier->where('name', 'like', $like)));
+            })
+            ->when($supplierId, fn (Builder $query, int $id) => $query->where('supplier_id', $id))
+            ->when($status, fn (Builder $query, PurchaseStatus $wanted) => $query->where('status', $wanted->value)));
+
+        // Order: the Purchases list's (PurchaseController@index: newest purchase_date, then id), then the branch. combine()
+        // drops each branch's own ORDER BY, so this list must stay a copy of it; the order test compares with the list.
+        $rows = $this->scope->combine($parts, Purchase::query()->with(['supplier:id,name', 'creator:id,name', 'receiver:id,name']), ['purchase_date', 'id'], 'desc');
+
+        return ['rows' => $rows, 'cards' => $this->purchaseCards()];
+    }
+
+    /**
+     * The Purchases cards (and the Overview's Purchases card): every purchase of the scope in the period, filters ignored.
+     * Purchase Value counts RECEIVED purchases only (ROADMAP L9: a Draft or Cancelled purchase never bought anything).
+     *
+     * @return array{total: int, received: int, value: string, drafts: int}
+     */
+    public function purchaseCards(): array
+    {
+        $parts = $this->scope->branches->map(fn (Branch $branch): Builder => $this->purchasesOf($branch)->select('status', 'total_amount'));
+
+        $row = $this->aggregate($parts)
+            ->selectRaw('COUNT(*) AS total')
+            ->selectRaw('COALESCE(SUM(status = ?), 0) AS received', [PurchaseStatus::Received->value])
+            ->selectRaw('COALESCE(SUM(CASE WHEN status = ? THEN total_amount ELSE 0 END), 0) AS value', [PurchaseStatus::Received->value])
+            ->selectRaw('COALESCE(SUM(status = ?), 0) AS drafts', [PurchaseStatus::Draft->value])
+            ->first();
+
+        return ['total' => (int) $row->total, 'received' => (int) $row->received, 'value' => (string) $row->value, 'drafts' => (int) $row->drafts];
+    }
+
+    /**
+     * One branch's purchases in the period, with the Purchases list's own scopes. purchase_date is a DATE, so the period
+     * compares dates (ReportPeriod::limitDates()), as the list's From / To do.
+     *
+     * @return Builder<Purchase>
+     */
+    private function purchasesOf(Branch $branch): Builder
+    {
+        return $this->period->limitDates(Purchase::forOrganization($this->scope->stock->organizationId)->inBranch($branch), 'purchase_date');
     }
 
     /**

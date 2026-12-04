@@ -126,6 +126,7 @@ Route::middleware(['auth', 'active', 'no-store'])->group(function () {
         Route::get('/', 'index')->name('index');
         Route::get('/sales', 'sales')->name('sales');
         Route::get('/inventory', 'inventory')->name('inventory');
+        Route::get('/purchases', 'purchases')->name('purchases');
         Route::get('/low-stock', 'lowStock')->name('low-stock');
         Route::get('/expiry', 'expiry')->name('expiry');
     });

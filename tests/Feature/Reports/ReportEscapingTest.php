@@ -5,7 +5,9 @@ use App\Models\Customer;
 use App\Models\Medicine;
 use App\Models\MedicineCategory;
 use App\Models\Organization;
+use App\Models\Purchase;
 use App\Models\Sale;
+use App\Models\Supplier;
 use App\Models\User;
 use Illuminate\Support\Carbon;
 
@@ -57,4 +59,22 @@ test('the Sales Report prints the customer, seller and branch names as text, in 
             ->toContain(e("<script>alert(1)</script> D'Arcy"))->toContain(e("<b>Seller</b> O'Neil"));
     }
     expect($this->get(route('reports.sales', ['scope' => 'all']))->getContent())->toContain(e("<i>Kira</i> O'Hara"));
+});
+
+test('the Purchases Report prints the supplier, invoice number, user and branch names as text, in both scopes and when searched', function () {
+    [, $organization, $main] = signedInAs('admin');
+    $names = typedPeriodNames($organization);
+    $supplier = Supplier::factory()->create(['organization_id' => $organization->id, 'name' => '<b>Supply</b> & "Co"']);
+    foreach ([$main, $names['branch']] as $branch) {
+        Purchase::factory()->create(['organization_id' => $organization->id, 'branch_id' => $branch->id, 'supplier_id' => $supplier->id,
+            'created_by' => $names['user']->id, 'supplier_invoice_number' => '<em>INV-1</em>', 'purchase_date' => '2026-06-15']);
+    }
+
+    foreach ([[], ['scope' => 'all'], ['scope' => 'all', 'search' => 'Supply'], ['scope' => 'all', 'search' => 'INV-1']] as $query) {
+        $html = $this->get(route('reports.purchases', $query))->assertOk()->getContent();
+
+        expect($html)->not->toContain('<b>Supply</b>')->not->toContain('<em>INV-1</em>')->not->toContain('<b>Seller</b>')->not->toContain('<i>Kira</i>')
+            ->toContain(e('<b>Supply</b> & "Co"'))->toContain(e('<em>INV-1</em>'))->toContain(e("<b>Seller</b> O'Neil"));
+    }
+    expect($this->get(route('reports.purchases', ['scope' => 'all']))->getContent())->toContain(e("<i>Kira</i> O'Hara"));
 });

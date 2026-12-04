@@ -3,7 +3,7 @@
 use App\Models\Branch;
 
 /** Every report route (L17A, L17B). */
-dataset('report routes', ['reports.index', 'reports.sales', 'reports.inventory', 'reports.low-stock', 'reports.expiry']);
+dataset('report routes', ['reports.index', 'reports.sales', 'reports.inventory', 'reports.purchases', 'reports.low-stock', 'reports.expiry']);
 
 test('the cashier gets 403 on every report route before any stock, sale, purchase, movement or category is read', function (string $route) {
     signedInAs('cashier');

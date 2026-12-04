@@ -4,11 +4,14 @@ namespace App\Http\Controllers;
 
 use App\Enums\ExpiryStatus;
 use App\Enums\PaymentMethod;
+use App\Enums\PurchaseStatus;
 use App\Enums\SaleStatus;
 use App\Enums\StockStatus;
 use App\Models\MedicineBatch;
 use App\Models\MedicineCategory;
+use App\Models\Purchase;
 use App\Models\Sale;
+use App\Models\Supplier;
 use App\Support\Brand;
 use App\Support\CurrentStock;
 use App\Support\ListFilter;
@@ -45,7 +48,7 @@ class ReportController extends Controller
             'description' => 'Review completed sales using historical transaction totals.'],
         'inventory' => ['label' => 'Inventory Report', 'icon' => 'package', 'route' => 'reports.inventory', 'period' => false,
             'description' => 'Review physical and saleable inventory by branch.', 'statusLabel' => 'Stock Status', 'allStatuses' => 'All Statuses'],
-        'purchases' => ['label' => 'Purchases Report', 'icon' => 'shopping-cart', 'route' => null, 'period' => true,
+        'purchases' => ['label' => 'Purchases Report', 'icon' => 'shopping-cart', 'route' => 'reports.purchases', 'period' => true,
             'description' => 'Review procurement activity and historical purchase totals.'],
         'low-stock' => ['label' => 'Low Stock Report', 'icon' => 'triangle-alert', 'route' => 'reports.low-stock', 'period' => false,
             'description' => 'Review medicines requiring replenishment by branch.', 'statusLabel' => 'Stock Status', 'allStatuses' => 'All Statuses'],
@@ -75,6 +78,26 @@ class ReportController extends Controller
         $report = (new PeriodReports($scope, $period, $request->user()))->sales($filters['search'], $filters['payment'], $filters['status']);
 
         return $this->show($request, 'sales', $scope, $period, $filters, $report);
+    }
+
+    public function purchases(Request $request): View|RedirectResponse
+    {
+        Gate::authorize('viewAny', Purchase::class);
+
+        [$scope, $period] = $this->context($request);
+        // The Purchases list's Supplier filter: every supplier of the organization, Inactive ones too (they may have
+        // purchases); an id that is not in the list is no filter.
+        $suppliers = Supplier::forOrganization($scope->stock->organizationId)->orderBy('name')->orderBy('id')->get(['id', 'name']);
+        $wantedSupplier = ListFilter::text('supplier');
+        $filters = [
+            'search' => ListFilter::text('search'),
+            'suppliers' => $suppliers,
+            'supplierId' => ctype_digit($wantedSupplier) && $suppliers->contains('id', (int) $wantedSupplier) ? (int) $wantedSupplier : null,
+            'status' => PurchaseStatus::tryFrom(ListFilter::text('status')),
+        ];
+        $report = (new PeriodReports($scope, $period, $request->user()))->purchases($filters['search'], $filters['supplierId'], $filters['status']);
+
+        return $this->show($request, 'purchases', $scope, $period, $filters, $report);
     }
 
     public function inventory(Request $request): View|RedirectResponse

@@ -109,6 +109,26 @@
             @endforeach
           </select>
         </div>
+      @elseif ($current === 'purchases')
+        <div class="filter-control">
+          <label class="form-label" for="reportSupplier">Supplier</label>
+          <select id="reportSupplier" class="form-select" name="supplier" data-auto-submit>
+            <option value="all">All Suppliers</option>
+            @foreach ($suppliers as $supplier)
+              <option value="{{ $supplier->id }}" @selected($supplierId === $supplier->id)>{{ $supplier->name }}</option>
+            @endforeach
+          </select>
+        </div>
+        <div class="filter-control">
+          <label class="form-label" for="reportStatus">Purchase Status</label>
+          <select id="reportStatus" class="form-select" name="status" data-auto-submit>
+            <option value="all">All Statuses</option>
+            {{-- The frozen order: Received, Draft, Cancelled. --}}
+            @foreach ([\App\Enums\PurchaseStatus::Received, \App\Enums\PurchaseStatus::Draft, \App\Enums\PurchaseStatus::Cancelled] as $option)
+              <option value="{{ $option->value }}" @selected($status === $option)>{{ $option->value }}</option>
+            @endforeach
+          </select>
+        </div>
       @endif
       <div class="report-toolbar-actions">
         @if ($current !== 'overview')
