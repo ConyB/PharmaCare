@@ -36,6 +36,7 @@ test('one "today" per request: a report built across midnight measures every bra
     }
 })->with([
     'inventory' => ['reports.inventory', ['Saleable Units' => '7', 'Physical Units' => '7', 'Low Stock' => '2', 'Out of Stock' => '0']],
+    'low stock' => ['reports.low-stock', ['Low Stock' => '2', 'Out of Stock' => '0', 'Affected Branches' => '2']],
 ]);
 
 test('the reports read "today" only through CurrentStock; the controller reads the clock once, for Generated', function () {

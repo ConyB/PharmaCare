@@ -37,7 +37,8 @@ class ReportController extends Controller
         'inventory' => ['label' => 'Inventory Report', 'icon' => 'package', 'route' => 'reports.inventory',
             'description' => 'Review physical and saleable inventory by branch.', 'statusLabel' => 'Stock Status', 'allStatuses' => 'All Statuses'],
         'purchases' => ['label' => 'Purchases Report', 'icon' => 'shopping-cart', 'route' => null],
-        'low-stock' => ['label' => 'Low Stock Report', 'icon' => 'triangle-alert', 'route' => null],
+        'low-stock' => ['label' => 'Low Stock Report', 'icon' => 'triangle-alert', 'route' => 'reports.low-stock',
+            'description' => 'Review medicines requiring replenishment by branch.', 'statusLabel' => 'Stock Status', 'allStatuses' => 'All Statuses'],
         'expiry' => ['label' => 'Expiry Report', 'icon' => 'calendar-clock', 'route' => null],
         'movements' => ['label' => 'Stock Movement Report', 'icon' => 'arrow-left-right', 'route' => null],
     ];
@@ -58,6 +59,20 @@ class ReportController extends Controller
         $report = (new StockReports($scope))->inventory($filters['search'], $filters['categoryId'], $filters['status']);
 
         return $this->show($request, 'inventory', $scope, $filters, $report);
+    }
+
+    public function lowStock(Request $request): View|RedirectResponse
+    {
+        Gate::authorize('viewAny', MedicineBatch::class);
+
+        $stock = CurrentStock::forRequest($request);
+        $scope = ReportScope::fromRequest($request, $stock);
+        // The Low Stock Alerts page's two statuses (deliberate, D26): the frozen report also offered "In Stock", which can
+        // never match a low-stock row.
+        $filters = $this->filters($stock, [StockStatus::LowStock, StockStatus::OutOfStock]);
+        $report = (new StockReports($scope))->lowStock($filters['search'], $filters['categoryId'], $filters['status']);
+
+        return $this->show($request, 'low-stock', $scope, $filters, $report);
     }
 
     /**

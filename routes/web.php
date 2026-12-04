@@ -125,6 +125,7 @@ Route::middleware(['auth', 'active', 'no-store'])->group(function () {
     Route::middleware('role:ADMIN,PHARMACIST')->controller(ReportController::class)->prefix('reports')->name('reports.')->group(function () {
         Route::get('/', 'index')->name('index');
         Route::get('/inventory', 'inventory')->name('inventory');
+        Route::get('/low-stock', 'lowStock')->name('low-stock');
     });
 
     // Suppliers. The Pharmacist may look (index only); everything that writes is Administrator only. There is no delete

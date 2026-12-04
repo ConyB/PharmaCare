@@ -10,6 +10,7 @@ beforeEach(function () {
 /** The L17A report pages, with a few filter combinations each. */
 dataset('report pages', [
     'inventory' => ['reports.inventory', [[], ['status' => 'Low Stock'], ['search' => 'x', 'page' => 1]]],
+    'low stock' => ['reports.low-stock', [[], ['status' => 'Out of Stock'], ['search' => 'x', 'page' => 1]]],
 ]);
 
 // The test environment keeps sessions and the cache in memory (phpunit.xml: SESSION_DRIVER and CACHE_STORE are `array`),

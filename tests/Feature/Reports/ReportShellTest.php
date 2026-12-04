@@ -13,7 +13,7 @@ function reportTabs(): array
         'Sales Report' => null,
         'Inventory Report' => 'reports.inventory',
         'Purchases Report' => null,
-        'Low Stock Report' => null,
+        'Low Stock Report' => 'reports.low-stock',
         'Expiry Report' => null,
         'Stock Movement Report' => null,
     ];

@@ -112,3 +112,91 @@ test('All Branches cards are the sum of each branch\'s Current Stock cards', fun
         ->and($card($all, 'Out of Stock'))->toBe($card($mainPage, 'Out of Stock Medicines') + $card($secondPage, 'Out of Stock Medicines') + $stocks[2]->summary()['outOfStock'])
         ->and($card($all, 'Physical Units'))->toBe($stocks->sum(fn (CurrentStock $stock): int => $stock->physicalUnits()));
 });
+
+/** A Low Stock Alerts row without its Actions cell: the Low Stock Report's columns, in the same order. */
+function alertWithoutActions(array $row): array
+{
+    return array_slice($row, 0, -1);
+}
+
+test('Current Branch Low Stock equals Low Stock Alerts row for row, in the same order, with and without filters', function (string $role) {
+    [, $organization, $main] = signedInAs($role);
+    $fixture = reportFixture($organization, $main);
+
+    foreach ([[], ['search' => 'Rec', 'category' => $fixture['categoryA']->id, 'status' => 'Low Stock'], ['status' => 'Out of Stock']] as $query) {
+        $report = rowsOfEveryPage('reports.low-stock', $query);
+
+        expect($report)->not->toBe([])
+            ->and($report)->toBe(array_map('alertWithoutActions', rowsOfEveryPage('alerts.low-stock', $query)));
+    }
+})->with(['admin', 'pharmacist']);
+
+// The report re-sorts the combined branch queries itself (StockReports::lowStock() copies lowStockAlerts()'s ORDER BY).
+// This fails if the two orders ever differ: 14 rows with ties on saleable stock (two or three medicines at each of 1 to 5
+// units, one of them created last but first by name) and two medicines with the same name and the same stock, which only
+// the id separates. Checked by mutation: a descending id, name before saleable stock, and id before name each fail it.
+test('the Low Stock Report keeps lowStockAlerts()\'s order exactly, ties included, across its pages', function () {
+    [, $organization, $main] = signedInAs('admin');
+    reportFixture($organization, $main);
+    // The second twin gets reorder level 11 (still Low Stock at 3 units), so the id order of the twins shows in the rows.
+    $twinIds = Medicine::forOrganization($organization->id)->where('name', 'Rec Twin')->orderBy('id')->pluck('id')->all();
+    Medicine::query()->whereKey($twinIds[1])->update(['reorder_level' => 11]);
+    // Created last (the highest id) but first by name among the medicines with 1 unit: the name must decide before the id.
+    stockBatch(Medicine::factory()->create(['organization_id' => $organization->id, 'name' => 'Rec Aaa', 'reorder_level' => 10]), $main, 1, '2026-06-20');
+
+    $report = rowsOfEveryPage('reports.low-stock');
+    $alerts = array_map('alertWithoutActions', rowsOfEveryPage('alerts.low-stock'));
+    $saleable = array_map('intval', array_column($report, 2));
+
+    expect(count($report))->toBeGreaterThanOrEqual(9)
+        ->and(count($saleable))->toBeGreaterThan(count(array_unique($saleable)))
+        ->and(collect($report)->where(0, 'Rec Twin')->pluck(3)->values()->all())->toBe(['10', '11'])
+        ->and(array_column(array_slice($report, 1, 3), 0))->toBe(['Rec Aaa', 'Rec Bulk A', 'Rec Bulk B'])
+        ->and($report)->toBe($alerts);
+});
+
+test('All Branches Low Stock is every branch\'s Low Stock Alerts, each with its own filter bindings', function () {
+    [, $organization, $main] = signedInAs('admin');
+    $fixture = reportFixture($organization, $main);
+    $query = ['search' => 'Rec', 'category' => $fixture['categoryB']->id, 'status' => 'Out of Stock'];
+
+    $report = rowsOfEveryPage('reports.low-stock', ['scope' => 'all', ...$query]);
+    // Grouped by branch (in branch name order), each branch's rows keep the report's order.
+    $byBranch = collect($report)->groupBy(0)->sortKeys()->map(fn ($rows) => $rows->map(fn (array $row): array => array_slice($row, 1))->all());
+
+    $alerts = function (Branch $branch) use ($query): array {
+        $this->withSession([ActiveBranch::SESSION_KEY => $branch->id]);
+
+        return array_map('alertWithoutActions', rowsOfEveryPage('alerts.low-stock', $query));
+    };
+    $mainRows = $alerts($main);
+    $secondRows = $alerts($fixture['second']);
+    // The Inactive Third branch cannot be the active branch: its rows come from lowStockAlerts() with the same filters.
+    $thirdRows = (new CurrentStock($organization->id, $fixture['third'], CarbonImmutable::today(), ExpiryWarning::DEFAULT_DAYS))
+        ->lowStockAlerts(StockStatus::OutOfStock)->where('medicines.name', 'like', '%Rec%')->where('medicines.medicine_category_id', $fixture['categoryB']->id)
+        ->with('category:id,name')->get()
+        ->map(fn (Medicine $medicine): array => [$medicine->name, $medicine->category->name, (string) $medicine->saleable_stock, (string) $medicine->reorder_level, $medicine->stock_status->value, $medicine->nearest_expiry?->format('d M Y') ?? 'No valid batch'])->all();
+
+    expect($mainRows)->not->toBe([])->and($secondRows)->not->toBe([])->and($thirdRows)->not->toBe([])
+        ->and($byBranch->all())->toBe(['Main Branch' => $mainRows, 'Second Branch' => $secondRows, 'Third Branch (Inactive)' => $thirdRows])
+        ->and(count($report))->toBeLessThan(count(rowsOfEveryPage('reports.low-stock', ['scope' => 'all'])));
+});
+
+test('the Low Stock Report cards are the Low Stock Alerts cards, branch by branch', function () {
+    [, $organization, $main] = signedInAs('admin');
+    $fixture = reportFixture($organization, $main);
+
+    $report = $this->get(route('reports.low-stock', ['search' => 'Twin']))->getContent();
+    $alerts = $this->get(route('alerts.low-stock'))->getContent();
+    // The alert pages' own card markup (alerts/_card).
+    $alertCard = fn (string $html, string $label): string => preg_match('#<span>'.preg_quote($label, '#').'</span><strong>(\d+)</strong>#', $html, $match) === 1 ? $match[1] : 'missing';
+
+    expect(statCardValue($report, 'Low Stock'))->toBe($alertCard($alerts, 'Low Stock Medicines'))->toBe('12')
+        ->and(statCardValue($report, 'Out of Stock'))->toBe($alertCard($alerts, 'Out of Stock Medicines'))->toBe('1');
+
+    $all = $this->get(route('reports.low-stock', ['scope' => 'all']))->getContent();
+    $sum = collect([$main, $fixture['second'], $fixture['third']])
+        ->map(fn (Branch $branch): array => (new CurrentStock($organization->id, $branch, CarbonImmutable::today(), ExpiryWarning::DEFAULT_DAYS))->summary());
+    expect((int) statCardValue($all, 'Low Stock'))->toBe($sum->sum('lowStock'))
+        ->and((int) statCardValue($all, 'Out of Stock'))->toBe($sum->sum('outOfStock'));
+});

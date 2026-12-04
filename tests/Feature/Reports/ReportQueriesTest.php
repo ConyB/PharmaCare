@@ -22,7 +22,7 @@ test('summary() runs once per branch of the scope, however many cards read it', 
 
     expect($summaries(reportStatements($route)))->toBe(1)
         ->and($summaries(reportStatements($route, ['scope' => 'all'])))->toBe(3);
-})->with(['reports.inventory']);
+})->with(['reports.inventory', 'reports.low-stock']);
 
 test('a page of 9 rows runs the same number of queries as a page of 1 row, in both scopes', function (string $route, array $query) {
     [, $organization, $main] = signedInAs('admin');
@@ -41,7 +41,7 @@ test('a page of 9 rows runs the same number of queries as a page of 1 row, in bo
     }
 
     expect(count(reportStatements($route, $query)))->toBe($one);
-})->with(['reports.inventory'])->with([
+})->with(['reports.inventory', 'reports.low-stock'])->with([
     'current branch' => [[]],
     'all branches' => [['scope' => 'all']],
 ]);

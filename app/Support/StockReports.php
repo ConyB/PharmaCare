@@ -66,6 +66,36 @@ class StockReports
     }
 
     /**
+     * Low Stock: CurrentStock::lowStockAlerts() of every branch (Active medicines that are Low Stock or Out of Stock in that
+     * branch), with the Low Stock Alerts page's search (name, generic name, strength) and category filter.
+     *
+     * @return array{rows: LengthAwarePaginator<int, Medicine>, cards: array<string, int>}
+     */
+    public function lowStock(string $search, ?int $categoryId, ?StockStatus $status): array
+    {
+        $parts = $this->scope->stocks()->map(fn (CurrentStock $stock): Builder => $stock->lowStockAlerts($status)
+            ->when($search !== '', fn (Builder $query) => $query->where(fn (Builder $match) => $match
+                ->where('medicines.name', 'like', ListFilter::like($search))
+                ->orWhere('medicines.generic_name', 'like', ListFilter::like($search))
+                ->orWhere('medicines.strength', 'like', ListFilter::like($search))))
+            ->when($categoryId, fn (Builder $query, int $id) => $query->where('medicines.medicine_category_id', $id)));
+
+        // Order: CurrentStock::lowStockAlerts()'s order (saleable stock, name, id; Out of Stock first), then the branch.
+        // combine() drops each branch's own ORDER BY, so this list must stay a copy of lowStockAlerts()'s; the report's order
+        // test fails if the two ever differ.
+        $rows = $this->combine($parts, Medicine::query()->withCasts(CurrentStock::FIGURE_CASTS)->with('category:id,name'), ['saleable_stock', 'name', 'id']);
+
+        // The cards ignore the filters, as the Low Stock Alerts cards do: summary()'s Active-medicine counts per branch.
+        $summaries = $this->summaries();
+
+        return ['rows' => $rows, 'cards' => [
+            'lowStock' => $summaries->sum('lowStock'),
+            'outOfStock' => $summaries->sum('outOfStock'),
+            'affectedBranches' => $summaries->filter(fn (array $summary): bool => $summary['lowStock'] + $summary['outOfStock'] > 0)->count(),
+        ]];
+    }
+
+    /**
      * CurrentStock::summary() of every branch of the scope, each computed once per request (several cards of one report
      * read it).
      *
