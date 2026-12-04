@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Enums\ExpiryStatus;
 use App\Enums\StockStatus;
 use App\Models\MedicineBatch;
 use App\Models\MedicineCategory;
@@ -39,7 +40,8 @@ class ReportController extends Controller
         'purchases' => ['label' => 'Purchases Report', 'icon' => 'shopping-cart', 'route' => null],
         'low-stock' => ['label' => 'Low Stock Report', 'icon' => 'triangle-alert', 'route' => 'reports.low-stock',
             'description' => 'Review medicines requiring replenishment by branch.', 'statusLabel' => 'Stock Status', 'allStatuses' => 'All Statuses'],
-        'expiry' => ['label' => 'Expiry Report', 'icon' => 'calendar-clock', 'route' => null],
+        'expiry' => ['label' => 'Expiry Report', 'icon' => 'calendar-clock', 'route' => 'reports.expiry',
+            'description' => 'Review batch-level expiry risk and remaining units.', 'statusLabel' => 'Expiry Status', 'allStatuses' => 'All Alerts'],
         'movements' => ['label' => 'Stock Movement Report', 'icon' => 'arrow-left-right', 'route' => null],
     ];
 
@@ -73,6 +75,18 @@ class ReportController extends Controller
         $report = (new StockReports($scope))->lowStock($filters['search'], $filters['categoryId'], $filters['status']);
 
         return $this->show($request, 'low-stock', $scope, $filters, $report);
+    }
+
+    public function expiry(Request $request): View|RedirectResponse
+    {
+        Gate::authorize('viewAny', MedicineBatch::class);
+
+        $stock = CurrentStock::forRequest($request);
+        $scope = ReportScope::fromRequest($request, $stock);
+        $filters = $this->filters($stock, [ExpiryStatus::Expired, ExpiryStatus::ExpiringSoon]);
+        $report = (new StockReports($scope))->expiry($filters['search'], $filters['categoryId'], $filters['status']);
+
+        return $this->show($request, 'expiry', $scope, $filters, $report);
     }
 
     /**

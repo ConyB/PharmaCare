@@ -2,8 +2,10 @@
 
 namespace App\Support;
 
+use App\Enums\ExpiryStatus;
 use App\Enums\StockStatus;
 use App\Models\Medicine;
+use App\Models\MedicineBatch;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
@@ -92,6 +94,41 @@ class StockReports
             'lowStock' => $summaries->sum('lowStock'),
             'outOfStock' => $summaries->sum('outOfStock'),
             'affectedBranches' => $summaries->filter(fn (array $summary): bool => $summary['lowStock'] + $summary['outOfStock'] > 0)->count(),
+        ]];
+    }
+
+    /**
+     * Expiry: CurrentStock::expiryAlerts() of every branch (batches with stock that are Expired or Expiring Soon, every
+     * medicine), with the Expiry Alerts page's search (batch number, medicine name or generic name) and category filter.
+     *
+     * @return array{rows: LengthAwarePaginator<int, MedicineBatch>, cards: array<string, int>}
+     */
+    public function expiry(string $search, ?int $categoryId, ?ExpiryStatus $status): array
+    {
+        $parts = $this->scope->stocks()->map(fn (CurrentStock $stock): Builder => $stock->expiryAlerts($status)
+            // combine() adds the branch columns with selectRaw(), which would otherwise replace the default `*`.
+            ->select('medicine_batches.*')
+            ->when($search !== '', fn (Builder $query) => $query->where(fn (Builder $match) => $match
+                ->where('batch_number', 'like', ListFilter::like($search))
+                ->orWhereHas('medicine', fn (Builder $medicine) => $medicine->where(fn (Builder $name) => $name
+                    ->where('name', 'like', ListFilter::like($search))
+                    ->orWhere('generic_name', 'like', ListFilter::like($search))))))
+            ->when($categoryId, fn (Builder $query, int $id) => $query->whereHas('medicine', fn (Builder $medicine) => $medicine->where('medicine_category_id', $id))));
+
+        // Order: CurrentStock::expiryAlerts()'s order (expiry date, id; Expired first), then the branch. combine() drops
+        // each branch's own ORDER BY, so this list must stay a copy of expiryAlerts()'s; the report's order test fails if
+        // the two ever differ. A batch id is unique, so the branch never decides between two rows here.
+        $rows = $this->combine($parts, MedicineBatch::query()->with('medicine:id,name'), ['expiry_date', 'id']);
+
+        // The cards ignore the filters, as the Expiry Alerts cards do: summary()'s batch figures per branch (every batch with
+        // stock, whatever its medicine's status, so they always count the same batches as the unfiltered rows).
+        $summaries = $this->summaries();
+
+        return ['rows' => $rows, 'cards' => [
+            'expiredBatches' => $summaries->sum('expiredBatches'),
+            'expiringBatches' => $summaries->sum('expiringBatches'),
+            'unitsAtRisk' => $summaries->sum('unitsAtRisk'),
+            'affectedBatches' => $summaries->sum('expiredBatches') + $summaries->sum('expiringBatches'),
         ]];
     }
 

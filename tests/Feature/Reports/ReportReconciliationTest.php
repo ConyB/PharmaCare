@@ -1,8 +1,10 @@
 <?php
 
+use App\Enums\ExpiryStatus;
 use App\Enums\StockStatus;
 use App\Models\Branch;
 use App\Models\Medicine;
+use App\Models\MedicineBatch;
 use App\Support\ActiveBranch;
 use App\Support\CurrentStock;
 use App\Support\ExpiryWarning;
@@ -199,4 +201,79 @@ test('the Low Stock Report cards are the Low Stock Alerts cards, branch by branc
         ->map(fn (Branch $branch): array => (new CurrentStock($organization->id, $branch, CarbonImmutable::today(), ExpiryWarning::DEFAULT_DAYS))->summary());
     expect((int) statCardValue($all, 'Low Stock'))->toBe($sum->sum('lowStock'))
         ->and((int) statCardValue($all, 'Out of Stock'))->toBe($sum->sum('outOfStock'));
+});
+
+test('Current Branch Expiry equals Expiry Alerts row for row, in the same order, with and without filters', function (string $role) {
+    [, $organization, $main] = signedInAs($role);
+    $fixture = reportFixture($organization, $main);
+
+    foreach ([[], ['search' => 'Rec', 'category' => $fixture['categoryA']->id, 'status' => 'Expiring Soon'], ['status' => 'Expired']] as $query) {
+        $report = rowsOfEveryPage('reports.expiry', $query);
+
+        expect($report)->not->toBe([])
+            ->and($report)->toBe(array_map('alertWithoutActions', rowsOfEveryPage('alerts.expiry', $query)));
+    }
+})->with(['admin', 'pharmacist']);
+
+// The report re-sorts the combined branch queries itself (StockReports::expiry() copies expiryAlerts()'s ORDER BY). This
+// fails if the two orders ever differ: 24 rows, two batches on each expiry date from 10 to 19 June (four on the 18th), and
+// the earliest batch created after most of the others, so id order is not expiry order. Checked by mutation: a descending
+// id and id before expiry date each fail it.
+test('the Expiry Report keeps expiryAlerts()\'s order exactly, ties included, across its pages', function () {
+    [, $organization, $main] = signedInAs('admin');
+    reportFixture($organization, $main);
+
+    $report = rowsOfEveryPage('reports.expiry');
+    $dates = array_column($report, 3);
+
+    expect(count($report))->toBeGreaterThanOrEqual(9)
+        ->and(count($dates))->toBeGreaterThan(count(array_unique($dates)))
+        ->and($report[0][0])->toBe('Rec Old')
+        ->and($report)->toBe(array_map('alertWithoutActions', rowsOfEveryPage('alerts.expiry')));
+});
+
+test('All Branches Expiry is every branch\'s Expiry Alerts, each with its own filter bindings', function () {
+    [, $organization, $main] = signedInAs('admin');
+    $fixture = reportFixture($organization, $main);
+    $query = ['search' => 'Rec', 'category' => $fixture['categoryB']->id, 'status' => 'Expiring Soon'];
+
+    $report = rowsOfEveryPage('reports.expiry', ['scope' => 'all', ...$query]);
+    $byBranch = collect($report)->groupBy(0)->sortKeys()->map(fn ($rows) => $rows->map(fn (array $row): array => array_slice($row, 1))->all());
+
+    $alerts = function (Branch $branch) use ($query): array {
+        $this->withSession([ActiveBranch::SESSION_KEY => $branch->id]);
+
+        return array_map('alertWithoutActions', rowsOfEveryPage('alerts.expiry', $query));
+    };
+    $mainRows = $alerts($main);
+    $secondRows = $alerts($fixture['second']);
+    // The Inactive Third branch cannot be the active branch: its rows come from expiryAlerts() with the same filters.
+    $thirdStock = new CurrentStock($organization->id, $fixture['third'], CarbonImmutable::today(), ExpiryWarning::DEFAULT_DAYS);
+    $thirdRows = $thirdStock->expiryAlerts(ExpiryStatus::ExpiringSoon)->with('medicine')
+        ->whereHas('medicine', fn ($medicine) => $medicine->where('name', 'like', '%Rec%')->where('medicine_category_id', $fixture['categoryB']->id))->get()
+        ->map(fn (MedicineBatch $batch): array => [$batch->medicine->name, $batch->batch_number, (string) $batch->quantity_remaining, $batch->expiry_date->format('d M Y'), $thirdStock->expiryDaysLabel($batch), $thirdStock->expiryStatusOf($batch)->value])->all();
+
+    expect($mainRows)->not->toBe([])->and($secondRows)->not->toBe([])->and($thirdRows)->not->toBe([])
+        ->and($byBranch->all())->toBe(['Main Branch' => $mainRows, 'Second Branch' => $secondRows, 'Third Branch (Inactive)' => $thirdRows])
+        ->and(count($report))->toBeLessThan(count(rowsOfEveryPage('reports.expiry', ['scope' => 'all'])));
+});
+
+test('the Expiry Report cards are the Expiry Alerts cards, branch by branch', function () {
+    [, $organization, $main] = signedInAs('admin');
+    $fixture = reportFixture($organization, $main);
+    $alertCard = fn (string $html, string $label): string => preg_match('#<span>'.preg_quote($label, '#').'</span><strong>(\d+)</strong>#', $html, $match) === 1 ? $match[1] : 'missing';
+
+    $report = $this->get(route('reports.expiry', ['status' => 'Expired']))->getContent();
+    $alerts = $this->get(route('alerts.expiry'))->getContent();
+
+    expect(statCardValue($report, 'Expired Batches'))->toBe($alertCard($alerts, 'Expired Batches'))->toBe('11')
+        ->and(statCardValue($report, 'Expiring Soon'))->toBe($alertCard($alerts, 'Expiring Soon'))->toBe('13')
+        ->and(statCardValue($report, 'Units at Risk'))->toBe($alertCard($alerts, 'Units at Risk'))->toBe('101');
+
+    $all = $this->get(route('reports.expiry', ['scope' => 'all']))->getContent();
+    $sum = collect([$main, $fixture['second'], $fixture['third']])
+        ->map(fn (Branch $branch): array => (new CurrentStock($organization->id, $branch, CarbonImmutable::today(), ExpiryWarning::DEFAULT_DAYS))->summary());
+    expect((int) statCardValue($all, 'Expired Batches'))->toBe($sum->sum('expiredBatches'))
+        ->and((int) statCardValue($all, 'Expiring Soon'))->toBe($sum->sum('expiringBatches'))
+        ->and((int) statCardValue($all, 'Units at Risk'))->toBe($sum->sum('unitsAtRisk'));
 });

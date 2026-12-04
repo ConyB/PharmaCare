@@ -27,4 +27,4 @@ test('names typed by users are printed as text in every report, in both scopes',
     }
 
     expect($this->get(route($route, ['scope' => 'all']))->getContent())->toContain(e("<i>Kira</i> O'Hara"));
-})->with(['reports.inventory', 'reports.low-stock']);
+})->with(['reports.inventory', 'reports.low-stock', 'reports.expiry']);
