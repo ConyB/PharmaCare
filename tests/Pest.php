@@ -3,6 +3,7 @@
 use App\Models\Branch;
 use App\Models\Medicine;
 use App\Models\MedicineBatch;
+use App\Models\MedicineCategory;
 use App\Models\Organization;
 use App\Models\Prescription;
 use App\Models\Purchase;
@@ -11,6 +12,7 @@ use App\Models\Sale;
 use App\Models\User;
 use App\Support\Money;
 use App\Support\PrescriptionFieldRules;
+use Dom\HTMLDocument;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Testing\File;
 use Illuminate\Http\UploadedFile;
@@ -535,6 +537,110 @@ function listedMoneyCents(string $html): int
     preg_match_all('#<td class="numeric"><strong>UGX ([0-9,]+(?:\.[0-9]{2})?)</strong></td>#', $html, $matches);
 
     return array_sum(array_map(fn (string $amount): int => Money::toCents(str_replace(',', '', $amount)), $matches[1]));
+}
+
+/**
+ * The rows of the page's main table (L17A reports and the module pages they are compared with), each a list of cell texts:
+ * a cell's text is its first non-empty child (so "<strong>Name</strong><span>strength</span>" reads "Name", and
+ * "15 Jun 2026<span>Expires today</span>" reads "15 Jun 2026"). The empty-state row (a colspan cell) is not a row.
+ *
+ * @return list<list<string>>
+ */
+function tableRows(string $html): array
+{
+    $document = HTMLDocument::createFromString($html, LIBXML_NOERROR);
+    $rows = [];
+
+    foreach ($document->querySelectorAll('main table tbody tr') as $row) {
+        if ($row->querySelector('td[colspan]') !== null) {
+            continue;
+        }
+
+        $cells = [];
+        foreach ($row->querySelectorAll('td') as $cell) {
+            $text = '';
+            foreach ($cell->childNodes as $node) {
+                $text = trim(preg_replace('/\s+/u', ' ', $node->textContent));
+                if ($text !== '') {
+                    break;
+                }
+            }
+            $cells[] = $text;
+        }
+        $rows[] = $cells;
+    }
+
+    return $rows;
+}
+
+/**
+ * The rows of EVERY page of a list, in order (page 1, 2, ... until the footer's total is reached). L17A reconciliation.
+ *
+ * @param  array<string, mixed>  $query
+ * @return list<list<string>>
+ */
+function rowsOfEveryPage(string $route, array $query = []): array
+{
+    $rows = [];
+    $page = 1;
+
+    do {
+        $html = test()->get(route($route, [...$query, 'page' => $page++]))->assertOk()->getContent();
+        $total = listFooterTotal($html);
+        $rows = [...$rows, ...tableRows($html)];
+    } while (count($rows) < $total);
+
+    return $rows;
+}
+
+/**
+ * The L17A report fixture (call it with the clock at 2026-06-15, 30 warning days) in the signed-in user's organization:
+ * besides $main, a Second (Active) and a Third (Inactive) branch, two categories, and stock in all three branches that gives
+ * every report at least 9 rows in Main, with ties (equal saleable stock, equal names, equal expiry dates), expired,
+ * expiring, depleted and safe batches, an Inactive medicine and a medicine without any batch. Another organization has
+ * stock and a category of its own.
+ *
+ * @return array{second: Branch, third: Branch, categoryA: MedicineCategory, categoryB: MedicineCategory}
+ */
+function reportFixture(Organization $organization, Branch $main): array
+{
+    $second = Branch::factory()->create(['organization_id' => $organization->id, 'name' => 'Second Branch']);
+    $third = Branch::factory()->inactive()->create(['organization_id' => $organization->id, 'name' => 'Third Branch']);
+    $categoryA = MedicineCategory::factory()->create(['organization_id' => $organization->id, 'name' => 'Category A']);
+    $categoryB = MedicineCategory::factory()->create(['organization_id' => $organization->id, 'name' => 'Category B']);
+    $make = fn (string $name, int $reorder, MedicineCategory $category, array $extra = []): Medicine => Medicine::factory()->create([
+        'organization_id' => $organization->id, 'name' => $name, 'reorder_level' => $reorder, 'medicine_category_id' => $category->id, ...$extra,
+    ]);
+
+    // Ten low-stock medicines in Main: saleable 1, 1, 2, 2, ... 5, 5 (ties on saleable stock), expiring 10 to 14 June
+    // (expired) and 15 to 19 June (Expiring Soon), two batches per date (ties on expiry date).
+    foreach (range(1, 10) as $i) {
+        $medicine = $make('Rec Bulk '.chr(64 + $i), 10, $i % 2 ? $categoryA : $categoryB);
+        stockBatch($medicine, $main, intdiv($i + 1, 2), '2026-06-'.(14 + intdiv($i + 1, 2)));   // 15..19 June: saleable
+        stockBatch($medicine, $main, $i, '2026-06-'.(9 + intdiv($i + 1, 2)));                  // 10..14 June: expired
+        stockBatch($medicine, $second, 20 * $i, '2027-01-0'.min($i, 9));                       // Second: safe, In Stock
+    }
+    // Two medicines with the same name and the same saleable stock: only the id breaks the tie.
+    foreach (range(1, 2) as $twin) {
+        stockBatch($make('Rec Twin', 10, $categoryA), $main, 3, '2026-06-18');
+    }
+    $inactive = $make('Rec Old', 5, $categoryA, ['status' => 'Inactive']);
+    stockBatch($inactive, $main, 4, '2026-06-01');      // expired, an Inactive medicine
+    stockBatch($inactive, $main, 6, '2026-06-30');
+    stockBatch($inactive, $third, 8, '2026-06-12');
+    $para = $make('Rec Para', 5, $categoryB);
+    stockBatch($para, $main, 30, '2027-01-01');          // In Stock
+    stockBatch($para, $main, 0, '2026-06-20');           // depleted: never an alert
+    stockBatch($para, $second, 2, '2026-06-15');         // expires today: still saleable
+    stockBatch($para, $third, 3, '2026-07-15');          // the last warning day
+    $make('Rec Empty', 1, $categoryB);                   // no batch anywhere: Out of Stock, no valid batch
+
+    $other = Organization::factory()->create();
+    $foreign = Medicine::factory()->create(['organization_id' => $other->id, 'name' => 'Rec Foreign']);
+    stockBatch($foreign, Branch::factory()->create(['organization_id' => $other->id, 'name' => 'Foreign Branch']), 999, '2026-06-20');
+    MedicineCategory::factory()->create(['organization_id' => $other->id, 'name' => 'Foreign Category']);
+
+    return ['second' => $second, 'third' => $third, 'categoryA' => $categoryA, 'categoryB' => $categoryB];
 }
 
 /**

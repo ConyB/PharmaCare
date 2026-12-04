@@ -1,0 +1,47 @@
+<?php
+
+use App\Models\Branch;
+use App\Models\Medicine;
+use Illuminate\Support\Carbon;
+
+beforeEach(function () {
+    $this->travelTo(Carbon::parse('2026-06-15 10:00:00'));   // Africa/Kampala
+});
+
+/** The SQL of one report page request. */
+function reportStatements(string $route, array $query = []): array
+{
+    return statementsOf(fn () => test()->get(route($route, $query))->assertOk());
+}
+
+test('summary() runs once per branch of the scope, however many cards read it', function (string $route) {
+    [, $organization, $main] = signedInAs('admin');
+    Branch::factory()->count(2)->create(['organization_id' => $organization->id]);
+    stockBatch(Medicine::factory()->create(['organization_id' => $organization->id]), $main, 3, '2026-06-20');
+    $summaries = fn (array $statements): int => collect($statements)->filter(fn (string $sql): bool => str_contains($sql, 'AS saleable_units'))->count();
+
+    expect($summaries(reportStatements($route)))->toBe(1)
+        ->and($summaries(reportStatements($route, ['scope' => 'all'])))->toBe(3);
+})->with(['reports.inventory']);
+
+test('a page of 9 rows runs the same number of queries as a page of 1 row, in both scopes', function (string $route, array $query) {
+    [, $organization, $main] = signedInAs('admin');
+    $second = Branch::factory()->create(['organization_id' => $organization->id]);
+    $add = function () use ($organization, $main, $second): void {
+        $medicine = Medicine::factory()->create(['organization_id' => $organization->id, 'reorder_level' => 50]);
+        stockBatch($medicine, $main, 3, '2026-06-20');
+        stockBatch($medicine, $second, 2, '2026-06-01');
+    };
+
+    $add();
+    $this->get(route($route, $query));   // loads the user's role and organization once, as on every later request
+    $one = count(reportStatements($route, $query));
+    foreach (range(2, 9) as $ignored) {
+        $add();
+    }
+
+    expect(count(reportStatements($route, $query)))->toBe($one);
+})->with(['reports.inventory'])->with([
+    'current branch' => [[]],
+    'all branches' => [['scope' => 'all']],
+]);

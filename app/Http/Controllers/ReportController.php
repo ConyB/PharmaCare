@@ -9,7 +9,10 @@ use App\Support\Brand;
 use App\Support\CurrentStock;
 use App\Support\ListFilter;
 use App\Support\ReportScope;
+use App\Support\StockReports;
 use BackedEnum;
+use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
@@ -52,8 +55,9 @@ class ReportController extends Controller
         $stock = CurrentStock::forRequest($request);
         $scope = ReportScope::fromRequest($request, $stock);
         $filters = $this->filters($stock, StockStatus::cases());
+        $report = (new StockReports($scope))->inventory($filters['search'], $filters['categoryId'], $filters['status']);
 
-        return $this->show($request, 'inventory', $scope, $filters);
+        return $this->show($request, 'inventory', $scope, $filters, $report);
     }
 
     /**
@@ -82,14 +86,23 @@ class ReportController extends Controller
      * The page: the shell (heading, toolbar, tabs, print header and footer) around the report's cards and table.
      *
      * @param  array<string, mixed>  $filters
+     * @param  array{rows: LengthAwarePaginator<int, Model>, cards: array<string, int>}  $report
      */
-    private function show(Request $request, string $tab, ReportScope $scope, array $filters): View|RedirectResponse
+    private function show(Request $request, string $tab, ReportScope $scope, array $filters, array $report): View|RedirectResponse
     {
+        // A page number past the end (for example after filtering) goes to the last real page, as on Current Stock.
+        if ($report['rows']->isEmpty() && $report['rows']->total() > 0) {
+            $request->session()->reflash();
+
+            return redirect()->to($report['rows']->url($report['rows']->lastPage()));
+        }
+
         return view('reports.show', [
             'tabs' => self::TABS,
             'current' => $tab,
             'tab' => self::TABS[$tab],
             'scope' => $scope,
+            'report' => $report,
             'isAdministrator' => $request->user()->isAdministrator(),
             // The same name as the page title and the top bar (system_settings, through Brand).
             'pharmacyName' => Brand::forOrganization($scope->stock->organizationId)->name,

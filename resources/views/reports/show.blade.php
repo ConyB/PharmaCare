@@ -93,9 +93,7 @@
       </div>
     </section>
 
-    @isset($report)
-      @include('reports._'.$current)
-    @endisset
+    @include('reports._'.$current)
 
     <footer class="report-print-footer">{{ $pharmacyName }} · Generated operational report</footer>
   </section>
