@@ -2,14 +2,18 @@
 
 namespace App\Support;
 
+use App\Enums\PrescriptionStatus;
 use App\Enums\PurchaseStatus;
 use App\Enums\RecordStatus;
 use App\Enums\SaleStatus;
 use App\Models\Medicine;
+use App\Models\MedicineBatch;
+use App\Models\Prescription;
 use App\Models\Purchase;
 use App\Models\Sale;
 use App\Models\SaleItem;
 use App\Models\User;
+use App\Policies\PrescriptionPolicy;
 use App\Policies\SalePolicy;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
@@ -151,6 +155,69 @@ class DashboardData
             ->toBase()
             ->selectRaw('sale_items.medicine_id, medicines.name, SUM(sale_items.quantity) AS units')
             ->get();
+    }
+
+    /**
+     * Prescriptions awaiting dispensing in the branch: Pending AND Processing, as the frozen dashboard counts them.
+     * Processing still awaits dispensing (only the dispensing checkout makes one Dispensed), and both are exactly the
+     * statuses PrescriptionStatus::isOpen() calls open, so the rule is not written again. Equals the Prescriptions list
+     * with Status = Pending plus Status = Processing.
+     */
+    public function openPrescriptionCount(): int
+    {
+        return $this->openPrescriptionQuery()->count();
+    }
+
+    /**
+     * The newest open prescriptions in the Prescriptions list order (newest prescription_date, then id).
+     *
+     * @return Collection<int, Prescription>
+     */
+    public function openPrescriptions(int $limit = 4): Collection
+    {
+        return $this->openPrescriptionQuery()
+            ->with('customer:id,name')
+            ->orderByDesc('prescription_date')
+            ->orderByDesc('id')
+            ->limit($limit)
+            ->get();
+    }
+
+    /**
+     * The first rows of the Expiry Alerts page (CurrentStock::expiryAlerts(): Expired first, then by expiry date).
+     *
+     * @return Collection<int, MedicineBatch>
+     */
+    public function expiryAlertRows(int $limit = 4): Collection
+    {
+        return $this->stock->expiryAlerts()->with('medicine:id,name')->limit($limit)->get();
+    }
+
+    /**
+     * The first rows of the Low Stock Alerts page (CurrentStock::lowStockAlerts(): Out of Stock first), each with its
+     * saleable stock, reorder level and stock status.
+     *
+     * @return Collection<int, Medicine>
+     */
+    public function lowStockRows(int $limit = 4): Collection
+    {
+        return $this->stock->lowStockAlerts()->limit($limit)->get();
+    }
+
+    /**
+     * The open prescriptions this user may see in the active branch. PrescriptionPolicy::limitToVisible() decides who
+     * sees prescriptions at all (never the Cashier); it is organization-wide for the Administrator's customer page, so
+     * the branch is added here explicitly, as on the Prescriptions list (for the Pharmacist it is the same condition).
+     *
+     * @return Builder<Prescription>
+     */
+    private function openPrescriptionQuery(): Builder
+    {
+        $open = array_values(array_filter(PrescriptionStatus::cases(), fn (PrescriptionStatus $status): bool => $status->isOpen()));
+
+        return PrescriptionPolicy::limitToVisible(Prescription::query(), $this->user, $this->stock->branch)
+            ->inBranch($this->stock->branch)
+            ->whereIn('status', array_map(fn (PrescriptionStatus $status): string => $status->value, $open));
     }
 
     /**

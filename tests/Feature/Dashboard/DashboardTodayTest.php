@@ -20,6 +20,7 @@ test('"today" is the Kampala calendar day: 23:59:59 yesterday does not count, 00
         ->and(listFooterTotal($history))->toBe(1);
 })->with([
     'admin' => ['admin', "Today's Sales"],
+    'pharmacist' => ['pharmacist', "Today's Pharmacy Sales"],
 ]);
 
 test('one "today" per request: a dashboard built across midnight never mixes two days', function (string $role, string $card) {
@@ -49,10 +50,11 @@ test('one "today" per request: a dashboard built across midnight never mixes two
         ->and($dashboard)->toContain('Sunday, 14 June 2026')->not->toContain('Monday, 15 June 2026');
 })->with([
     'admin' => ['admin', "Today's Sales"],
+    'pharmacist' => ['pharmacist', "Today's Pharmacy Sales"],
 ]);
 
 test('the dashboard reads "today" only through its one CurrentStock, never from the clock', function (string $path) {
     $source = file_get_contents(base_path($path));
 
     expect($source)->not->toMatch('/\b(today|now)\s*\(/')->not->toContain('Carbon');
-})->with(['app/Support/DashboardData.php', 'app/Http/Controllers/DashboardController.php', 'resources/views/dashboard/admin.blade.php']);
+})->with(['app/Support/DashboardData.php', 'app/Http/Controllers/DashboardController.php', 'resources/views/dashboard/admin.blade.php', 'resources/views/dashboard/pharmacist.blade.php']);

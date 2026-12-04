@@ -29,7 +29,7 @@ test('the pharmacist\'s Expiry Alerts section, quick action and Low Stock sectio
         ->toContain('<a href="'.route('alerts.low-stock').'">View Low Stock<i data-lucide="arrow-up-right" aria-hidden="true"></i></a>')
         ->toMatch('#<a href="'.preg_quote(route('alerts.expiry'), '#').'" class="quick-action text-decoration-none ">\s*<span class="quick-action-icon"><i data-lucide="calendar-clock" aria-hidden="true"></i></span>\s*<span><strong>Expiry Alerts</strong>#')
         ->not->toContain('data-unavailable="Expiry Alerts"')->not->toContain('data-unavailable="Low Stock"')
-        ->toContain('<strong class="stat-value">—</strong>');
+        ->not->toContain('<strong class="stat-value">—</strong>')->toContain('<strong class="stat-value">0</strong>');
 });
 
 test('both of the cashier\'s Stock Awareness cards open Current Stock without a filter, as frozen', function () {

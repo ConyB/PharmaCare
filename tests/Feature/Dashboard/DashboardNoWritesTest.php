@@ -34,7 +34,7 @@ test('loading the dashboard writes nothing', function (string $role) {
 
     expect($snapshot())->toBe($before)
         ->and(collect($statements)->filter(fn (string $sql): bool => preg_match('/^\s*(insert|update|delete|replace)\b/i', $sql) === 1)->all())->toBe([]);
-})->with(['admin']);
+})->with(['admin', 'pharmacist']);
 
 test('the dashboard controller, data class, views and components never write or lock a record', function () {
     $paths = ['app/Http/Controllers/DashboardController.php', 'app/Support/DashboardData.php'];

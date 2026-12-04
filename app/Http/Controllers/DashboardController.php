@@ -29,7 +29,19 @@ class DashboardController extends Controller
                 'recentPurchases' => $data->recentReceivedPurchases(),
                 'topSelling' => $data->topSellingMedicines(),
             ]),
-            RoleCode::Pharmacist => view('dashboard.pharmacist'),
+            RoleCode::Pharmacist => view('dashboard.pharmacist', [
+                'today' => $data->stock->today,
+                'warningDays' => $data->stock->warningDays,
+                'stock' => $data->stock,
+                'summary' => $data->stockSummary(),
+                'activeMedicines' => $data->activeMedicines(),
+                'openPrescriptionCount' => $data->openPrescriptionCount(),
+                'todaysSales' => $data->todaysSales(),
+                'expiryAlerts' => $data->expiryAlertRows(),
+                'openPrescriptions' => $data->openPrescriptions(),
+                'lowStock' => $data->lowStockRows(),
+                'recentReceiving' => $data->recentReceivedPurchases(),
+            ]),
             RoleCode::Cashier => view('dashboard.cashier'),
         };
     }

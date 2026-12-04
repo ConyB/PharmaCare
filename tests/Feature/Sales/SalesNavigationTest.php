@@ -46,8 +46,8 @@ test('the dashboard shortcuts open the new pages', function (string $role, array
     foreach ($stillButtons as $page) {
         expect($html)->toContain('data-unavailable="'.$page.'"');
     }
-    // Dashboard figures are real since L16 (the Administrator's in L16 commit 1; the other roles follow in their commits).
-    if ($role === 'admin') {
+    // Dashboard figures are real since L16 (the Administrator's and the Pharmacist's so far; the Cashier's follow).
+    if ($role !== 'cashier') {
         expect($html)->not->toContain('<strong class="stat-value">—</strong>')->toContain('<strong class="stat-value">UGX 0</strong>');
     } else {
         expect($html)->toContain('<strong class="stat-value">—</strong>')->not->toContain('UGX');
