@@ -5,12 +5,12 @@ use App\Models\Organization;
 use App\Models\SystemSetting;
 use Illuminate\Support\Carbon;
 
-/** The frozen tabs in the frozen order (reports.js), with what L17A builds; the others are L17B. */
+/** The frozen tabs in the frozen order (reports.js), with their routes; a null route is not built yet. */
 function reportTabs(): array
 {
     return [
         'Overview' => null,
-        'Sales Report' => null,
+        'Sales Report' => 'reports.sales',
         'Inventory Report' => 'reports.inventory',
         'Purchases Report' => null,
         'Low Stock Report' => 'reports.low-stock',

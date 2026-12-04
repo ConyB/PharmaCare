@@ -1,8 +1,12 @@
 <?php
 
 use App\Models\Branch;
+use App\Models\Customer;
 use App\Models\Medicine;
 use App\Models\MedicineCategory;
+use App\Models\Organization;
+use App\Models\Sale;
+use App\Models\User;
 use Illuminate\Support\Carbon;
 
 beforeEach(function () {
@@ -28,3 +32,29 @@ test('names typed by users are printed as text in every report, in both scopes',
 
     expect($this->get(route($route, ['scope' => 'all']))->getContent())->toContain(e("<i>Kira</i> O'Hara"));
 })->with(['reports.inventory', 'reports.low-stock', 'reports.expiry']);
+
+/** The names a person can type that a period report prints, in the signed-in user's organization, and one more branch. */
+function typedPeriodNames(Organization $organization): array
+{
+    return [
+        'branch' => Branch::factory()->create(['organization_id' => $organization->id, 'name' => "<i>Kira</i> O'Hara"]),
+        'customer' => Customer::factory()->create(['organization_id' => $organization->id, 'name' => "<script>alert(1)</script> D'Arcy"]),
+        'user' => User::factory()->pharmacist()->create(['organization_id' => $organization->id, 'name' => "<b>Seller</b> O'Neil"]),
+    ];
+}
+
+test('the Sales Report prints the customer, seller and branch names as text, in both scopes and when searched', function () {
+    [, $organization, $main] = signedInAs('admin');
+    $names = typedPeriodNames($organization);
+    foreach ([$main, $names['branch']] as $branch) {
+        Sale::factory()->create(['organization_id' => $organization->id, 'branch_id' => $branch->id, 'user_id' => $names['user']->id, 'customer_id' => $names['customer']->id, 'sale_date' => '2026-06-15 09:00:00']);
+    }
+
+    foreach ([[], ['scope' => 'all'], ['scope' => 'all', 'search' => "D'Arcy"], ['scope' => 'all', 'search' => "O'Neil"]] as $query) {
+        $html = $this->get(route('reports.sales', $query))->assertOk()->getContent();
+
+        expect($html)->not->toContain('<script>alert(1)</script>')->not->toContain('<b>Seller</b>')->not->toContain('<i>Kira</i>')
+            ->toContain(e("<script>alert(1)</script> D'Arcy"))->toContain(e("<b>Seller</b> O'Neil"));
+    }
+    expect($this->get(route('reports.sales', ['scope' => 'all']))->getContent())->toContain(e("<i>Kira</i> O'Hara"));
+});

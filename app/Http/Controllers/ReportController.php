@@ -3,12 +3,16 @@
 namespace App\Http\Controllers;
 
 use App\Enums\ExpiryStatus;
+use App\Enums\PaymentMethod;
+use App\Enums\SaleStatus;
 use App\Enums\StockStatus;
 use App\Models\MedicineBatch;
 use App\Models\MedicineCategory;
+use App\Models\Sale;
 use App\Support\Brand;
 use App\Support\CurrentStock;
 use App\Support\ListFilter;
+use App\Support\PeriodReports;
 use App\Support\ReportPeriod;
 use App\Support\ReportScope;
 use App\Support\StockReports;
@@ -37,7 +41,7 @@ class ReportController extends Controller
     private const TABS = [
         'overview' => ['label' => 'Overview', 'icon' => 'chart-no-axes-combined', 'route' => null, 'period' => true,
             'description' => 'Review pharmacy performance, inventory and operational activity.'],
-        'sales' => ['label' => 'Sales Report', 'icon' => 'trending-up', 'route' => null, 'period' => true,
+        'sales' => ['label' => 'Sales Report', 'icon' => 'trending-up', 'route' => 'reports.sales', 'period' => true,
             'description' => 'Review completed sales using historical transaction totals.'],
         'inventory' => ['label' => 'Inventory Report', 'icon' => 'package', 'route' => 'reports.inventory', 'period' => false,
             'description' => 'Review physical and saleable inventory by branch.', 'statusLabel' => 'Stock Status', 'allStatuses' => 'All Statuses'],
@@ -55,6 +59,22 @@ class ReportController extends Controller
     public function index(): RedirectResponse
     {
         return redirect()->route('reports.inventory');
+    }
+
+    public function sales(Request $request): View|RedirectResponse
+    {
+        Gate::authorize('viewAny', Sale::class);
+
+        [$scope, $period] = $this->context($request);
+        // Read as Sales History reads them: a value that is not offered is no filter.
+        $filters = [
+            'search' => ListFilter::text('search'),
+            'payment' => PaymentMethod::tryFrom(ListFilter::text('payment')),
+            'status' => SaleStatus::tryFrom(ListFilter::text('status')),
+        ];
+        $report = (new PeriodReports($scope, $period, $request->user()))->sales($filters['search'], $filters['payment'], $filters['status']);
+
+        return $this->show($request, 'sales', $scope, $period, $filters, $report);
     }
 
     public function inventory(Request $request): View|RedirectResponse

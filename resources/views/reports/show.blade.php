@@ -90,6 +90,25 @@
             @endforeach
           </select>
         </div>
+      @elseif ($current === 'sales')
+        <div class="filter-control">
+          <label class="form-label" for="reportPayment">Payment Method</label>
+          <select id="reportPayment" class="form-select" name="payment" data-auto-submit>
+            <option value="all">All Payments</option>
+            @foreach (\App\Enums\PaymentMethod::cases() as $option)
+              <option value="{{ $option->value }}" @selected($payment === $option)>{{ $option->value }}</option>
+            @endforeach
+          </select>
+        </div>
+        <div class="filter-control">
+          <label class="form-label" for="reportStatus">Sale Status</label>
+          <select id="reportStatus" class="form-select" name="status" data-auto-submit>
+            <option value="all">All Statuses</option>
+            @foreach (\App\Enums\SaleStatus::cases() as $option)
+              <option value="{{ $option->value }}" @selected($status === $option)>{{ $option->value }}</option>
+            @endforeach
+          </select>
+        </div>
       @endif
       <div class="report-toolbar-actions">
         @if ($current !== 'overview')

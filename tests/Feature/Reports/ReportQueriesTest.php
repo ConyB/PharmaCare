@@ -1,7 +1,10 @@
 <?php
 
 use App\Models\Branch;
+use App\Models\Customer;
 use App\Models\Medicine;
+use App\Models\Sale;
+use App\Models\User;
 use Illuminate\Support\Carbon;
 
 beforeEach(function () {
@@ -44,4 +47,40 @@ test('a page of 9 rows runs the same number of queries as a page of 1 row, in bo
 })->with(['reports.inventory', 'reports.low-stock', 'reports.expiry'])->with([
     'current branch' => [[]],
     'all branches' => [['scope' => 'all']],
+]);
+
+/**
+ * One more row of a period report in each of the two branches, with every name the row shows (customer, seller, supplier,
+ * creator, receiver, medicine, batch, user) a different record, so a missing eager load would add a query per row.
+ */
+function addPeriodReportRow(string $route, Branch $main, Branch $second): void
+{
+    $organizationId = $main->organization_id;
+
+    foreach ([$main, $second] as $branch) {
+        $user = User::factory()->pharmacist()->create(['organization_id' => $organizationId, 'branch_id' => $branch->id]);
+
+        match ($route) {
+            'reports.sales' => Sale::factory()->create(['organization_id' => $organizationId, 'branch_id' => $branch->id, 'user_id' => $user->id,
+                'customer_id' => Customer::factory()->create(['organization_id' => $organizationId])->id, 'sale_date' => '2026-06-15 09:00:00']),
+        };
+    }
+}
+
+test('a period report page of 9 rows runs the same number of queries as a page of 1 row, in both scopes', function (string $route, array $query) {
+    [, $organization, $main] = signedInAs('admin');
+    $second = Branch::factory()->create(['organization_id' => $organization->id]);
+
+    addPeriodReportRow($route, $main, $second);
+    $this->get(route($route, $query));   // loads the user's role and organization once, as on every later request
+    $one = count(reportStatements($route, $query));
+    foreach (range(2, 9) as $ignored) {
+        addPeriodReportRow($route, $main, $second);
+    }
+
+    expect(count(reportStatements($route, $query)))->toBe($one);
+})->with(['reports.sales'])->with([
+    'current branch' => [[]],
+    'all branches' => [['scope' => 'all']],
+    'all branches, searched' => [['scope' => 'all', 'search' => 'a', 'period' => 'month']],
 ]);

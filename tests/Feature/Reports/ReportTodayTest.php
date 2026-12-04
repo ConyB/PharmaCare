@@ -49,7 +49,7 @@ test('the reports read "today" only through CurrentStock; the controller reads t
 
     // The L17B classes work with the CarbonImmutable "today" they are handed (the type appears), but never read the clock:
     // no today() / now() call and no static Carbon method (Carbon::today(), CarbonImmutable::now()...).
-    foreach (['app/Support/ReportPeriod.php'] as $path) {
+    foreach (['app/Support/ReportPeriod.php', 'app/Support/PeriodReports.php'] as $path) {
         expect(file_get_contents(base_path($path)))->not->toMatch('/\b(today|now)\s*\(/')->not->toMatch('/Carbon\w*::/');
     }
 });

@@ -12,6 +12,7 @@ dataset('report pages', [
     'inventory' => ['reports.inventory', [[], ['status' => 'Low Stock'], ['search' => 'x', 'page' => 1]]],
     'low stock' => ['reports.low-stock', [[], ['status' => 'Out of Stock'], ['search' => 'x', 'page' => 1]]],
     'expiry' => ['reports.expiry', [[], ['status' => 'Expired'], ['search' => 'x', 'page' => 1]]],
+    'sales' => ['reports.sales', [[], ['period' => 'today', 'status' => 'Cancelled'], ['period' => 'custom', 'from' => '2026-06-10', 'to' => '2026-06-01'], ['search' => 'x', 'payment' => 'Cash', 'page' => 1]]],
 ]);
 
 // The test environment keeps sessions and the cache in memory (phpunit.xml: SESSION_DRIVER and CACHE_STORE are `array`),
@@ -19,8 +20,9 @@ dataset('report pages', [
 test('a report writes nothing, in either scope, for both roles', function (string $route, array $queries, string $role) {
     [, $organization, $main] = signedInAs($role);
     reportFixture($organization, $main);
+    periodReportFixture($organization, $main);
 
-    $tables = ['branches', 'medicines', 'medicine_categories', 'medicine_batches', 'stock_movements', 'purchases', 'sales', 'receipts', 'prescriptions', 'system_settings'];
+    $tables = ['branches', 'medicines', 'medicine_categories', 'medicine_batches', 'stock_movements', 'purchases', 'sales', 'receipts', 'prescriptions', 'system_settings', 'customers', 'suppliers', 'users'];
     $snapshot = fn (): array => collect($tables)->mapWithKeys(fn (string $table): array => [$table => DB::table($table)->orderBy('id')->get()->map(fn ($row) => (array) $row)->all()])->all();
     $before = $snapshot();
 
@@ -47,6 +49,7 @@ test('the report classes and views never write, lock or cache', function (string
     'app/Support/ReportScope.php',
     'app/Support/StockReports.php',
     'app/Support/ReportPeriod.php',
+    'app/Support/PeriodReports.php',
     // Every report view (the dataset is built before the application boots, hence the plain path).
     ...array_map(fn (string $file): string => 'resources/views/reports/'.basename($file), glob(__DIR__.'/../../../resources/views/reports/*.blade.php')),
 ]);
