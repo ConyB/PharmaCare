@@ -13,11 +13,11 @@ test('the administrator\'s Operational Alerts cards open the alert pages with th
         'Low Stock Items' => route('alerts.low-stock', ['status' => 'Low Stock']),
         'Expiring Soon' => route('alerts.expiry', ['status' => 'Expiring Soon']),
     ] as $label => $url) {
-        expect($html)->toMatch('#<strong>— '.preg_quote($label, '#').'</strong>.*?</div>\s*<a href="'.preg_quote(e($url), '#').'" aria-label="View '.preg_quote($label, '#').'">View</a>#s');
+        expect($html)->toMatch('#<strong>0 '.preg_quote($label, '#').'</strong>.*?</div>\s*<a href="'.preg_quote(e($url), '#').'" aria-label="View '.preg_quote($label, '#').'">View</a>#s');
     }
-    // Figures stay dashes until L16, and no alert button is left "not available".
+    // Real figures since L16 (0 with no stock), and no alert button is left "not available".
     expect($html)->not->toContain('data-unavailable="Expiry Alerts"')->not->toContain('data-unavailable="Low Stock"')
-        ->toContain('<strong>— Expired Batches</strong>');
+        ->toContain('<strong>0 Expired Batches</strong>');
 });
 
 test('the pharmacist\'s Expiry Alerts section, quick action and Low Stock section open the alert pages', function () {

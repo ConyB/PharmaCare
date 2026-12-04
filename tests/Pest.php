@@ -506,3 +506,46 @@ function dispensePayload(Prescription $prescription, array $overrides = []): arr
         ...$overrides,
     ];
 }
+
+/**
+ * The value printed on a shared stat card or dashboard KPI tile (`<span class="stat-label">Label</span><strong
+ * class="stat-value">value</strong>`), as text ("12", "UGX 12,500.50"). L16 reconciliation tests.
+ */
+function statCardValue(string $html, string $label): string
+{
+    expect(preg_match('#<span class="stat-label">'.preg_quote(e($label), '#').'</span><strong class="stat-value">([^<]*)</strong>#', $html, $match))->toBe(1);
+
+    return $match[1];
+}
+
+/** The total of a list footer ("Showing a–b of N <label>"). L16 reconciliation tests. */
+function listFooterTotal(string $html): int
+{
+    expect(preg_match('#Showing \d+–\d+ of (\d+) #u', $html, $match))->toBe(1);
+
+    return (int) $match[1];
+}
+
+/**
+ * Every "UGX ..." amount printed as `<td class="numeric"><strong>UGX ...</strong></td>` (the Sales History Total
+ * column), added up in cents. L16 reconciliation tests.
+ */
+function listedMoneyCents(string $html): int
+{
+    preg_match_all('#<td class="numeric"><strong>UGX ([0-9,]+(?:\.[0-9]{2})?)</strong></td>#', $html, $matches);
+
+    return array_sum(array_map(fn (string $amount): int => Money::toCents(str_replace(',', '', $amount)), $matches[1]));
+}
+
+/**
+ * The reference numbers linked in the dashboard tables (`<a href="..." class="reference text-decoration-none">REF</a>`),
+ * in page order. L16 tests.
+ *
+ * @return list<string>
+ */
+function dashboardLinkedReferences(string $html, string $prefix): array
+{
+    preg_match_all('#class="reference text-decoration-none">('.preg_quote($prefix, '#').'-[0-9-]+)</a>#', $html, $matches);
+
+    return $matches[1];
+}

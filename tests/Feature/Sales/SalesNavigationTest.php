@@ -46,8 +46,12 @@ test('the dashboard shortcuts open the new pages', function (string $role, array
     foreach ($stillButtons as $page) {
         expect($html)->toContain('data-unavailable="'.$page.'"');
     }
-    // Dashboard figures stay empty until L16.
-    expect($html)->toContain('<strong class="stat-value">—</strong>')->not->toContain('UGX');
+    // Dashboard figures are real since L16 (the Administrator's in L16 commit 1; the other roles follow in their commits).
+    if ($role === 'admin') {
+        expect($html)->not->toContain('<strong class="stat-value">—</strong>')->toContain('<strong class="stat-value">UGX 0</strong>');
+    } else {
+        expect($html)->toContain('<strong class="stat-value">—</strong>')->not->toContain('UGX');
+    }
 })->with([
     'admin' => ['admin', ['Open POS' => 'pos.index', 'View All Sales' => 'sales.index'], ['Reports']],
     // The prescription links exist since L14, the alert links since L15 (AlertNavigationTest); Reports is still a button.

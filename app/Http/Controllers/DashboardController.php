@@ -3,23 +3,34 @@
 namespace App\Http\Controllers;
 
 use App\Enums\RoleCode;
+use App\Support\DashboardData;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
 
+/**
+ * One route, one view per role (L16, plan D25). The controller only picks the role's view and hands it the values that
+ * view shows; every figure and table comes from App\Support\DashboardData, which is read-only. Each role runs only the
+ * queries of its own dashboard.
+ */
 class DashboardController extends Controller
 {
-    /**
-     * One route, one view per role. The figures arrive with their modules; until
-     * then every value is empty.
-     */
     public function show(Request $request): View
     {
-        $view = match ($request->user()->roleCode()) {
-            RoleCode::Admin => 'dashboard.admin',
-            RoleCode::Pharmacist => 'dashboard.pharmacist',
-            RoleCode::Cashier => 'dashboard.cashier',
-        };
+        $data = DashboardData::forRequest($request);
 
-        return view($view);
+        return match ($request->user()->roleCode()) {
+            RoleCode::Admin => view('dashboard.admin', [
+                'today' => $data->stock->today,
+                'warningDays' => $data->stock->warningDays,
+                'summary' => $data->stockSummary(),
+                'activeMedicines' => $data->activeMedicines(),
+                'todaysSales' => $data->todaysSales(),
+                'recentSales' => $data->recentSales(),
+                'recentPurchases' => $data->recentReceivedPurchases(),
+                'topSelling' => $data->topSellingMedicines(),
+            ]),
+            RoleCode::Pharmacist => view('dashboard.pharmacist'),
+            RoleCode::Cashier => view('dashboard.cashier'),
+        };
     }
 }
