@@ -21,16 +21,34 @@ test('each role gets its own dashboard', function (string $role, string $heading
     ['cashier', 'Recent Receipts'],
 ]);
 
-test('dashboard values are empty: dashes and empty states, no figures', function (string $role) {
+// Replaces the L3 test "dashboard values are empty: dashes and empty states, no figures" (approved in L16): with no data
+// every figure is a real 0 or UGX 0 and every table shows its frozen empty state; a dash never appears.
+test('with no data, every figure is 0 or UGX 0 and every table shows its frozen empty state, never a dash', function (string $role, array $zeroCards, array $moneyCards, array $alertCards, array $emptyTitles) {
     [$organization, $branch] = organizationWithMainBranch();
 
-    $response = $this->actingAs(userWithRole($role, $organization, $branch))->get('/dashboard');
+    $html = $this->actingAs(userWithRole($role, $organization, $branch))->get('/dashboard')->getContent();
 
-    $response->assertSee('<strong class="stat-value">—</strong>', false)
-        ->assertSee('dashboard-empty', false)
-        ->assertDontSee('UGX')
-        ->assertDontSee('stat-value">0', false);
-})->with(['admin', 'pharmacist', 'cashier']);
+    expect($html)->not->toContain('<strong class="stat-value">—</strong>')->not->toContain('<strong>— ');
+    foreach ($zeroCards as $label) {
+        expect($html)->toContain('<span class="stat-label">'.e($label).'</span><strong class="stat-value">0</strong>');
+    }
+    foreach ($moneyCards as $label) {
+        expect($html)->toContain('<span class="stat-label">'.e($label).'</span><strong class="stat-value">UGX 0</strong>');
+    }
+    foreach ($alertCards as $label) {
+        expect($html)->toContain('<strong>0 '.$label.'</strong>');
+    }
+    foreach ($emptyTitles as $title) {
+        expect($html)->toContain('<div class="dashboard-empty"><strong>'.$title.'</strong>');
+    }
+})->with([
+    'admin' => ['admin', ['Active Medicines', 'Saleable Stock', 'Low Stock Medicines', 'Expiring Batches'], ["Today's Sales"],
+        ['Expired Batches', 'Out of Stock', 'Low Stock Items', 'Expiring Soon'], ['No recent sales.', 'No recent purchases.', 'No sales yet.']],
+    'pharmacist' => ['pharmacist', ['Active Medicines', 'Low Stock Medicines', 'Expiring Batches', 'Pending Prescriptions'], ["Today's Pharmacy Sales"],
+        [], ['No urgent expiry alerts.', 'No prescriptions need attention.', 'No stock warnings.', 'No receiving activity.']],
+    'cashier' => ['cashier', ['Transactions', 'Receipts Generated', 'Low Stock Awareness'], ["Today's Sales"],
+        ['Out of Stock', 'Low Stock Medicines'], ['No recent sales.', 'No recent receipts.']],
+]);
 
 test('the sidebar of each role contains exactly the approved items', function (string $role, array $present, array $absent) {
     [$organization, $branch] = organizationWithMainBranch();

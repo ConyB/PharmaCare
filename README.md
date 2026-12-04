@@ -37,6 +37,8 @@ A branch-aware Pharmacy Management System for Uganda, built with Laravel and a B
 
 **Low Stock and Expiry Alerts** (since L15): `/alerts/low-stock` lists the working branch's Active medicines that are Low Stock or Out of Stock (Out of Stock first), and `/alerts/expiry` lists its batches with stock left that have expired or expire within the warning period (expired first). Every card and row comes from `App\Support\CurrentStock`, so the alerts always agree with Current Stock and the Medicines list; nothing is stored and nothing on these pages writes. Every role sees them; the Cashier sees the same rows for awareness, without buttons or cost data. Expired stock leaves the list when the Administrator writes it off on Stock Details.
 
+**Dashboards** (since L16): each role's dashboard shows real figures and tables for its working branch, taken from the same code as the module pages, so a figure always equals its page: stock and alert counts from Current Stock, sales from Sales History (Completed sales of the Africa/Kampala day; the Cashier's own only), receipts from the Receipts list (valid receipts only), pending prescriptions (Pending and Processing) from the Prescriptions list, and the newest received purchases. Active Medicines counts the whole catalog. Top Selling ranks the units of Completed sales in the last 30 days. Reference numbers open their details pages. The Cashier sees no purchase, supplier, cost or prescription data. Nothing on the dashboard writes or is stored.
+
 ## Tech stack
 
 - Laravel 13, PHP 8.5, MySQL 8.4 (local databases `pharmacare` and `pharmacare_test`), hosted on Laravel Cloud

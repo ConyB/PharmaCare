@@ -1,3 +1,3 @@
-@props(['label', 'note', 'icon', 'tone' => 'primary'])
-{{-- Empty KPI tile: the shared stat card with its default dash, until the figure's module exists. --}}
-<x-stat-card :label="$label" :note="$note" :icon="$icon" :tone="$tone" />
+@props(['label', 'value', 'note', 'icon', 'tone' => 'primary'])
+{{-- One dashboard KPI tile: the shared stat card with the figure the controller passes (App\Support\DashboardData). --}}
+<x-stat-card :label="$label" :value="$value" :note="$note" :icon="$icon" :tone="$tone" />
