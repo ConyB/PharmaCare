@@ -388,7 +388,7 @@ Sales, Stock, Low Stock, Expiry, Purchase and Stock Movement reports. Read-only,
 - **L21 (hardening):** look at the All Branches cost again with real volumes: on the busy fixture (D26: 2,000 medicines, 35,000 batches over three branches) an All Branches page took about 250-680 ms and a Current Branch page 125-340 ms, the same queries as Current Stock and the alert pages once per branch.
 
 **Done when:** for one branch, each report's rows and cards equal Current Stock, Low Stock Alerts and Expiry Alerts for the same filters; All Branches equals the sum of the branch reports; the Cashier gets 403; tests pass.
-- [ ] L17A complete
+- [x] L17A complete
 
 ### L17B — Overview, Sales, Purchases and Stock Movement reports, periods and CSV export
 Decided in plan D26 (items 4 to 7 marked L17B), built after L17A merges: the period presets (Today, Last 7 Days, Last 30 Days by default, This Month, Custom Range; Kampala days bound as values from one "today"; "Start date cannot be after end date."; custom dates not after today and not before 1 Jan 2000; either date may be empty), the Sales, Purchases and Stock Movement reports and the Overview, and Export CSV on every tab (server-side GET of the same filtered, policy-limited query, streamed, every row, UTF-8 BOM, plain numbers, formula cells prefixed with `'`). The Pharmacist sees every tab for its branch, the Purchases Report included. No cost of goods sold, profit or stock valuation (D26 decision 6). The notes "L17B (reports)" in the L9, L11B, L12, L12B, L14 and L16 entries apply.
