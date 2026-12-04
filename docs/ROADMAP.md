@@ -360,7 +360,7 @@ Branch-aware, read-only views derived from stock and expiry. No alert tables. ~~
 - **L16 (dashboard):** the links are already live (the Administrator's four Operational Alerts cards open the alert pages with the frozen status filter; the Pharmacist's View All Expiry Alerts, Expiry Alerts quick action and View Low Stock; the Cashier's two Stock Awareness cards open Current Stock). The figures and tables are still dashes and empty states: fill the alert counts from `CurrentStock::summary()` (`lowStock`, `outOfStock`, `expiringBatches`, `expiredBatches`) and the Pharmacist's Expiry Alerts and Low Stock tables from `CurrentStock::expiryAlerts()` / `lowStockAlerts()` (the first rows), never a separate total. No sidebar badges (the prototype has none).
 - **L17 (reports):** the Low Stock and Expiry reports reuse `CurrentStock::lowStockAlerts()` / `expiryAlerts()` and `summary()` for a branch; `All Branches` is a reporting scope only (one `CurrentStock` per branch, never `branch_id = "all"`).
 - **L21 (hardening):** look at the Expiry list again with real volumes; D24 measured 39 ms (page) + 33 ms (count) at 20,000 batches in a branch without an `(organization_id, branch_id, expiry_date)` index, and why it was not added.
-- [ ] L15 complete
+- [x] L15 complete
 
 ### L16 — Dashboard
 Replace placeholder values with real aggregates from source modules. Never create independent totals. The alert links are already live since L15 (see its entry); the alert figures come from `CurrentStock::summary()`.
