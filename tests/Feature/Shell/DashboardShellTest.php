@@ -46,6 +46,8 @@ test('with no data, every figure is 0 or UGX 0 and every table shows its frozen 
         ['Expired Batches', 'Out of Stock', 'Low Stock Items', 'Expiring Soon'], ['No recent sales.', 'No recent purchases.', 'No sales yet.']],
     'pharmacist' => ['pharmacist', ['Active Medicines', 'Low Stock Medicines', 'Expiring Batches', 'Pending Prescriptions'], ["Today's Pharmacy Sales"],
         [], ['No urgent expiry alerts.', 'No prescriptions need attention.', 'No stock warnings.', 'No receiving activity.']],
+    'cashier' => ['cashier', ['Transactions', 'Receipts Generated', 'Low Stock Awareness'], ["Today's Sales"],
+        ['Out of Stock', 'Low Stock Medicines'], ['No recent sales.', 'No recent receipts.']],
 ]);
 
 test('the sidebar of each role contains exactly the approved items', function (string $role, array $present, array $absent) {

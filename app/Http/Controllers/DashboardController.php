@@ -42,7 +42,15 @@ class DashboardController extends Controller
                 'lowStock' => $data->lowStockRows(),
                 'recentReceiving' => $data->recentReceivedPurchases(),
             ]),
-            RoleCode::Cashier => view('dashboard.cashier'),
+            // The Cashier never sees purchase, supplier, cost or prescription data: none of those queries run here.
+            RoleCode::Cashier => view('dashboard.cashier', [
+                'today' => $data->stock->today,
+                'summary' => $data->stockSummary(),
+                'todaysSales' => $data->todaysSales(),
+                'receiptsToday' => $data->receiptsIssuedToday(),
+                'recentSales' => $data->recentSales(),
+                'recentReceipts' => $data->recentReceipts(),
+            ]),
         };
     }
 }

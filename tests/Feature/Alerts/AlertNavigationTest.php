@@ -38,7 +38,7 @@ test('both of the cashier\'s Stock Awareness cards open Current Stock without a 
     $html = $this->get(route('dashboard'))->getContent();
 
     foreach (['Out of Stock', 'Low Stock Medicines'] as $label) {
-        expect($html)->toMatch('#<strong>— '.preg_quote($label, '#').'</strong>.*?</div>\s*<a href="'.preg_quote(route('stock.index'), '#').'" aria-label="View '.preg_quote($label, '#').'">View</a>#s');
+        expect($html)->toMatch('#<strong>0 '.preg_quote($label, '#').'</strong>.*?</div>\s*<a href="'.preg_quote(route('stock.index'), '#').'" aria-label="View '.preg_quote($label, '#').'">View</a>#s');
     }
     expect($html)->not->toContain('data-unavailable="Current Stock"')->not->toContain(route('alerts.low-stock').'?');
 });

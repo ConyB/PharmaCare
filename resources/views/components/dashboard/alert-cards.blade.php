@@ -6,7 +6,7 @@
   @foreach ($alerts as $alert)
     <article class="dashboard-alert {{ $alert['tone'] }}">
       <span class="dashboard-alert-icon"><i data-lucide="{{ $alert['icon'] }}" aria-hidden="true"></i></span>
-      <div><strong>{{ $alert['count'] ?? '—' }} {{ $alert['label'] }}</strong><p>{{ $alert['description'] }}</p></div>
+      <div><strong>{{ $alert['count'] }} {{ $alert['label'] }}</strong><p>{{ $alert['description'] }}</p></div>
       @if (! empty($alert['url']))
         <a href="{{ $alert['url'] }}" aria-label="View {{ $alert['label'] }}">View</a>
       @else

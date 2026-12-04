@@ -10,10 +10,12 @@ use App\Models\Medicine;
 use App\Models\MedicineBatch;
 use App\Models\Prescription;
 use App\Models\Purchase;
+use App\Models\Receipt;
 use App\Models\Sale;
 use App\Models\SaleItem;
 use App\Models\User;
 use App\Policies\PrescriptionPolicy;
+use App\Policies\ReceiptPolicy;
 use App\Policies\SalePolicy;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
@@ -98,9 +100,50 @@ class DashboardData
      */
     public function recentSales(int $limit = 5): Collection
     {
+        $seesOthers = $this->user->can('viewOthersSales', Sale::class);
+
         return $this->completedSales()
-            ->with(['customer:id,name', 'user:id,name'])
+            // The Cashier's own newest sales are read through (organization, branch, user, sale_date), as in Sales History
+            // (plan D20): without the hint MySQL walks the whole branch's sales_history_index backwards and filters by user,
+            // so the cost grows with the other cashiers' sales since this one's last (EXPLAIN ANALYZE, plan D25).
+            ->when(! $seesOthers, fn (Builder $query) => $query->forceIndex('sales_user_history_index'))
+            ->with('customer:id,name')
+            // The Cashier column (Processed By) is shown only to those who see others' sales (the Cashier's own table has none).
+            ->when($seesOthers, fn (Builder $query) => $query->with('user:id,name'))
             ->orderByDesc('sale_date')
+            ->orderByDesc('id')
+            ->limit($limit)
+            ->get();
+    }
+
+    /**
+     * The valid receipts issued today that the user may see (ReceiptPolicy::limitToVisible(): through the linked sale,
+     * so the Cashier's own only): the Receipts list with Date = Today and Status = Valid.
+     *
+     * A voided receipt is left out: the frozen dashboard takes receipts only from Completed sales, and a receipt is
+     * voided exactly when its sale is cancelled (L12B), so "valid" and "of a Completed sale" are the same receipts.
+     */
+    public function receiptsIssuedToday(): int
+    {
+        return $this->validReceipts()
+            ->where('issued_at', '>=', $this->todayStart())
+            ->where('issued_at', '<', $this->tomorrowStart())
+            ->count();
+    }
+
+    /**
+     * The newest valid receipts the user may see, in the Receipts list order (newest issued_at, then id).
+     *
+     * The sale is loaded with organization_id and user_id because the row's links ask ReceiptPolicy::view(), which asks
+     * SalePolicy::view() on this sale: without them both links would silently disappear.
+     *
+     * @return Collection<int, Receipt>
+     */
+    public function recentReceipts(int $limit = 5): Collection
+    {
+        return $this->validReceipts()
+            ->with(['sale:id,organization_id,branch_id,user_id,customer_id,sale_reference,total_amount,status', 'sale.customer:id,name'])
+            ->orderByDesc('issued_at')
             ->orderByDesc('id')
             ->limit($limit)
             ->get();
@@ -229,6 +272,16 @@ class DashboardData
     {
         return SalePolicy::limitToVisible(Sale::query(), $this->user, $this->stock->branch)
             ->where('status', SaleStatus::Completed->value);
+    }
+
+    /**
+     * The receipts this user may see in the active branch that are not void.
+     *
+     * @return Builder<Receipt>
+     */
+    private function validReceipts(): Builder
+    {
+        return ReceiptPolicy::limitToVisible(Receipt::query(), $this->user, $this->stock->branch)->whereNull('voided_at');
     }
 
     /** Today 00:00 in Africa/Kampala, as Sales History binds its Date = Today preset. */
