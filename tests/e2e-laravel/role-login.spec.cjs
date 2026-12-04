@@ -36,9 +36,11 @@ for (const role of roles) {
         await expect(page.locator('#appSidebar .nav-link-label', { hasText: new RegExp(`^${label}$`) })).toHaveCount(0);
       }
 
-      // An item without a page says so (Receipts has a page since L13, Low Stock since L15; Profile comes in L18).
+      // An item without a page says so (Receipts has a page since L13, Low Stock since L15, Reports since L17A; Profile
+      // comes in L18).
       await expect(page.locator('#appSidebar [data-unavailable="Receipts"]')).toHaveCount(0);
       await expect(page.locator('#appSidebar [data-unavailable="Low Stock"]')).toHaveCount(0);
+      await expect(page.locator('#appSidebar [data-unavailable="Reports"]')).toHaveCount(0);
       await page.locator('#appSidebar [data-unavailable="Profile"]').click();
       await expect(page.locator('.app-toast', { hasText: 'Profile is not available yet.' })).toBeVisible();
 

@@ -4652,6 +4652,174 @@ Frontend:   the three dashboard views (frozen markup, real values), components/d
 SaaS:       None. Every query is scoped to the organization (and the active branch); nothing is stored.
 ```
 
+**D26 — L17 Reports (approved; L17A built, L17B to add to it)**
+
+```text
+Decision:   Each item says which part it belongs to.
+            1. ACCESS (L17A): the Cashier has NO Reports page: every /reports/* route is role:ADMIN,PHARMACIST (403
+               before anything is read; no sidebar item); Sales History and Receipts remain its sales views (answers
+               FRONTEND_INVENTORY question 2). The Pharmacist sees all seven tabs, the Purchases Report included (it
+               already sees purchase totals on /purchases), for its branch only (answers question 4). The Administrator
+               sees all seven. Each action also calls Gate::authorize('viewAny', MedicineBatch::class), as Current
+               Stock and the alert pages do. Nothing on the three stock reports is a cost, supplier or receiving value.
+            2. SPLIT (L17A / L17B): L17A = the shell (heading, toolbar, the seven tabs, print), the scope, Inventory,
+               Low Stock and Expiry ("As of today"); L17B = the periods, Sales, Purchases, Stock Movement, the Overview
+               and CSV export on every tab. One route per tab, filters in the query string, server-rendered.
+            3. SCOPE (L17A, L17B follows it): Administrator: Current Branch (the active branch, default) or All
+               Branches on every tab; Pharmacist: its branch only, the frozen disabled "Assigned Branch (<name>)", and a
+               scope=all it sends is ignored like any unknown filter value (ReportScope::fromRequest, commented). All
+               Branches = every branch of the organization, Active AND Inactive (an inactive branch may still hold
+               stock), ordered by name then id, "(Inactive)" after an inactive branch's name; one CurrentStock per
+               branch (L17B: one branch-scoped query per branch); the frozen Branch column (first); it never changes the
+               active branch in the top bar. View (Inventory) links to Stock Details only on the ACTIVE branch's rows
+               (Stock Details is an active-branch page); other rows show the frozen muted "Branch-aware". Answers
+               question 26.
+            4. PERIODS (L17B): the frozen presets Today, Last 7 Days, Last 30 Days (default), This Month, Custom Range;
+               Kampala days bound as values from one "today"; "Start date cannot be after end date."; custom dates not
+               after today and not before 1 Jan 2000; either date may be empty; purchases filtered by purchase_date,
+               Purchase Value from Received purchases only.
+            5. FILTERS (L17A for the stock reports; L17B for the rest): as frozen, read on the server through
+               ListFilter (an unknown category id or status value is no filter); Stock Movement lists all 7 real types
+               and shows "In" / "Out" instead of the frozen "In Stock" / "Out of Stock" badges (L17B); 8 rows per page
+               (frozen PAGE_SIZE) with the numbered pager and "N results"; a page past the end goes to the last page;
+               the cards ignore the filters (as L15; DELIBERATE DIFFERENCE: the frozen cards counted the filtered rows).
+               Inventory: search name and generic name (Current Stock's), Category, Stock Status (In Stock, Low Stock,
+               Out of Stock). Low Stock: search name, generic name and strength (Low Stock Alerts'), Category, Stock
+               Status with Low Stock and Out of Stock only (DELIBERATE DIFFERENCE: the frozen report also offered In
+               Stock, which can never match a low-stock row). Expiry: search name, generic name and batch number (Expiry
+               Alerts'), Category, Expiry Status (Expired, Expiring Soon). The toolbar form sends scope, category and
+               status with the value "all" for "no filter" (frozen option values).
+            6. NO COST (L17): no cost of goods sold, profit, stock valuation or write-off value in L17; the movement
+               report keeps the frozen columns (no reason or value column). The recorded rules stay in ROADMAP.md (L11B,
+               L12) for a later approved report.
+            7. CSV EXPORT (L17B): a server-side GET of the same filtered, policy-limited query, streamed, every row,
+               UTF-8 with BOM, plain numbers, a cell starting with =, +, -, @, a tab or a carriage return prefixed with
+               '; the frozen toasts ("There are no filtered report rows to export." / "Filtered report CSV prepared.").
+               Answers question 25. In L17A Export CSV is shown disabled (item 11).
+            8. RECONCILIATION (L17A for the stock reports): every report figure equals its module page (Current Stock,
+               Low Stock Alerts, Expiry Alerts; in L17B Sales History, Purchases, Stock Movements); All Branches equals
+               the sum of the branch reports, and its rows are exactly the union of the branch reports' rows.
+            9. INDEXES (L17A): only where EXPLAIN on the busy fixture shows a need. None needed: no index, no migration
+               (measured below).
+           10. READ-ONLY (L17): no table, write, lock or cache; no new concurrency round (the next letter stays AQ);
+               scripts/concurrency-check.php was not run (no locking class changed). ReportNoWritesTest snapshots the
+               stock, sale, receipt, purchase, prescription and branch tables and the query log around each report in
+               both scopes, and scans ReportController, ReportScope, StockReports and views/reports for writes.
+           11. ALSO DECIDED IN L17A (left open by the prompt):
+               - Classes: App\Http\Controllers\ReportController (index(), inventory(), lowStock(), expiry(); the seven
+                 tabs in its TABS constant), App\Support\ReportScope (fromRequest(), stocks(), label(), branchLabel(),
+                 isActiveBranch(), query()), App\Support\StockReports (inventory(), lowStock(), expiry(); summary()
+                 memoized per branch id; combine()). CurrentStock gained forBranch(Branch) (the same organization,
+                 today and warning days for another branch of the organization; another organization's branch throws),
+                 physicalUnits() and the FIGURE_CASTS constant (addTo()'s casts, named once so a wrapped row reads
+                 back exactly like a Current Stock row). CurrentStockRuleTest proves forBranch() and physicalUnits();
+                 the existing CurrentStock tests are unchanged and pass.
+               - Routes: reports.index (/reports, redirects to reports.inventory until the Overview exists),
+                 reports.inventory, reports.low-stock, reports.expiry; GET only.
+               - The disabled L17B tabs and Export CSV: <button type="button" data-unavailable="<label>"
+                 aria-disabled="true">, the shell's existing "<label> is not available yet." toast (as the sidebar's
+                 future pages); in L17B they become links. The browser spec clicks them with force: true (Playwright
+                 refuses aria-disabled elements), commented.
+               - PHYSICAL UNITS: CurrentStock::physicalUnits() = summary()'s medicine query WITHOUT the Active filter,
+                 adding up addTo()'s physical_stock: every remaining unit of the branch's batches, expired included,
+                 every medicine (Active and Inactive), so it equals the sum of the Physical column with no filter.
+                 Saleable Units, Low Stock and Out of Stock are summary()'s figures, which count ACTIVE medicines only,
+                 while the rows list Inactive ones too (Current Stock has the same difference); why-comment in
+                 StockReports::inventory().
+               - ALL BRANCHES IN SQL: each branch's own CurrentStock query (addTo(), lowStockAlerts(), expiryAlerts(),
+                 plus the filters) gets reorder() and SELECT ? AS report_branch_id, ? AS report_branch_position; the
+                 parts are joined with UNION ALL inside FROM (...) AS report_rows, and the outer query sorts and
+                 paginates (8 rows, withQueryString); the count is SELECT count(*) FROM (...) AS report_rows. PHP
+                 receives one page and the total, never every row. Current Branch goes through the same wrapper: with
+                 one part MySQL merges report_rows into the outer query (EXPLAIN below), so the plan is the module
+                 page's own.
+               - CROSS-BRANCH ORDER: the module page's order, then the branch position (name, then id). Inventory: name,
+                 id (Current Stock's); Low Stock: saleable_stock, name, id (lowStockAlerts()'s: Out of Stock first);
+                 Expiry: expiry_date, id (expiryAlerts()'s). Each outer orderBy has a why-comment naming the
+                 CurrentStock method it copies (an ORDER BY inside a UNION part has no effect); the order tests (9+
+                 rows with ties) compare with the module pages row for row on pages 1 and 2.
+               - DATES: 'd M Y' (the module pages' format) for As of, Nearest Valid Expiry and Expiry Date; Generated
+                 'd M Y g:i A' (now(), the one clock read; As of is CurrentStock's today, so across midnight the two may
+                 name different days, commented).
+               - PHARMACY NAME: Brand::forOrganization() (the name of the page title and the top bar), not
+                 ReceiptBranding.
+               - SEARCH BUTTON (DELIBERATE ADDITION): the frozen search filtered as you typed; a submit button also
+                 makes Enter work (a form with two text fields, Search and the disabled Report Date, does not submit on
+                 Enter without one). One phone rule in reports.css: below 768 px the four toolbar buttons sit two by
+                 two (390 px overflowed sideways without it).
+               - DAYS TO EXPIRY: CurrentStock::expiryDaysLabel() ("Expired N days ago", "Expires today", "Expires in N
+                 days"), the Expiry Alerts wording (DELIBERATE DIFFERENCE: frozen "N days").
+               - PRINT: Print Report calls window.print() (report-print.js) and prints the page on screen, the current
+                 page of 8 rows, as frozen; the print header "<pharmacy name> · <report>", "Operational reporting for
+                 one pharmacy organization.", Scope ("All Branches" or the branch name), As of, Generated; the footer
+                 "<pharmacy name> · Generated operational report".
+               - The Overview's "Reports Overview" heading button is left out until L17B.
+               - Tests that expected Reports to be "not available yet" keep their intent with another future page:
+                 DashboardShellTest (the sidebar button) and SalesNavigationTest's Pharmacist case use Profile, its
+                 Administrator case System Settings, and also checks that View Reports links to reports.index;
+                 role-login.spec.cjs checks that no Reports button is left and still clicks Profile.
+               - Routes reports.* sit in the auth, active, no-store group, with role:ADMIN,PHARMACIST.
+               - INDEX OUTCOME: none (item 9).
+            MEASURED on MySQL 8.4.13, pharmacare_test (busy fixture, stock data only, built after migrate:fresh +
+            RoleSeeder, not committed; run when Pest and Playwright were not running): one organization with Main,
+            Second and Third Branch (Third Inactive) and another organization. 2,050 medicines (2,000 ours, every tenth
+            Inactive; 50 the other organization's), 21 categories (20 ours); 35,500 batches (20,000 Main, 10,000 Second,
+            5,000 Third, 500 other; expiries two years back to two years ahead, one in five depleted); today 2026-12-04.
+            One report request through the HTTP kernel, signed-in Administrator, median ms (queries, summary() runs,
+            rows in the report):
+               - Inventory Current: page 1 306.5 (15 q, summary x1, 2,000 rows); page 249 318.2; search + category +
+                 status 311.8 (2 rows). All Branches: page 1 675.6 (22 q, summary x3, 6,000 rows); page 749 672.1;
+                 filtered 643.4 (27 rows), its page 2 555.9.
+               - Low Stock Current: page 1 124.8 (14 q, 169 rows); page 20 133.2; filtered 128.0 (1 row). All Branches:
+                 489.6 (19 q, 1,846 rows); page 229 500.8; filtered 468.9 (24 rows), page 2 458.9.
+               - Expiry Current: page 1 220.1 (14 q, 8,264 rows); page 1032 230.3; filtered 152.1 (207 rows), page 2
+                 146.4. All Branches: 448.4 (19 q, 14,524 rows); page 1814 443.3; filtered 252.4 (363 rows), page 2
+                 306.4.
+               - A Pharmacist's scope=all: 15 q, summary x1, 305.8 ms (the current branch).
+               - The module pages for comparison (13 q each), page 1 / later / filtered: /stock 306.8 / 175.4 / 130.0;
+                 /alerts/low-stock 275.2 / 261.7 / 254.0; /alerts/expiry 215.6 / 222.4 / 144.5.
+               summary() runs once per branch per request (counted). The counts include the shell's own queries; the
+               tests prove the count does not grow with the rows.
+            EXPLAIN:
+               - Inventory Current, rows: medicines index medicines_name_index + <derived3> <auto_key0> (the stock
+                 totals through medicine_batches_stock_index, 17,701 rows); NO derived table for report_rows, so MySQL
+                 merged the wrapper: the same plan as Current Stock. Rows 57 ms, count 62 ms. Cards: summary()'s
+                 medicine query 60 ms (medicines_status_index), its batch query 43 ms, physicalUnits() 56.5 ms
+                 (organization key, Using index).
+               - All Branches: <derived2> ALL + filesort over about 60,019 estimated rows; inside, each union part runs
+                 its branch's own plan. Inventory rows 145 / count 160 ms (filtered 115 / 124); Low Stock 128 / 129
+                 (filtered 112 / 111); Expiry 100 / 93 (medicine_batches_branch_id_foreign; filtered 11 / 10).
+               - Expiry Current: 45 / 33 ms through medicine_batches_branch_id_foreign + filesort, the Expiry Alerts
+                 plan (D24 decided no index).
+            A/B of the wrapper (change B), median of 25 alternating runs, the plain CurrentStock query vs the fromSub
+            wrapper, rows / count ms: Inventory p1 58.1 / 57.5 and 58.2 / 60.2, p249 70.3 / 70.0 and 59.0 / 60.4,
+            filtered 60.8 / 62.0 and 56.9 / 57.4; Low Stock p1 64.9 / 65.8 and 62.3 / 64.1, p20 64.0 / 65.5,
+            filtered 59.0 / 59.0 and 58.3 / 58.3; Expiry p1 43.4 / 43.4 and 34.1 / 34.3, p1032 50.9 / 50.3, filtered
+            5.8 / 6.0, filtered p24 6.1 / 6.3. The same rows in every case. Page level, median of 15 alternating runs,
+            report vs module page: Inventory 309.9 vs 249.3 (filtered 336.3 vs 263.0), Low Stock 268.9 vs 287.8
+            (249.0 vs 246.8), Expiry 210.0 vs 211.7 (141.8 vs 143.8). CHOSEN: the fromSub path for Current Branch
+            too; the Inventory difference is the Physical Units card (physicalUnits(), about 57-60 ms), not the
+            wrapper.
+Reason:     A report must never disagree with the page it reports on, so each branch is measured by the same
+            CurrentStock as Current Stock and the alert pages (a stock status is a per-branch fact: adding quantities
+            across branches first would invent a status no branch has), and All Branches only combines the branch
+            results; MySQL sorts and pages them, so no request loads every row. The Cashier's sales views already
+            exist; the Pharmacist runs its branch and already sees its purchase totals.
+Affected:   L17A; L11A / L15 (CurrentStock: forBranch(), physicalUnits(), FIGURE_CASTS; summary(), addTo(),
+            lowStockAlerts(), expiryAlerts() unchanged), L16 (View Reports link), the sidebar (Navigation), L17B
+            (items 2-8 and the notes in ROADMAP.md L9, L11B, L12, L12B, L14, L16), L20 (report reconciliation), L21
+            (the All Branches cost with real volumes). Documents: ROADMAP.md (L17 split into L17A and L17B),
+            ROLE_PERMISSION_MATRIX.md sections 23-25 and 35, FRONTEND_INVENTORY.md (screen map, questions 2, 4, 25,
+            26, mismatches 1 and 3), INFORMATION_ARCHITECTURE.md sections 39 and 41-43, CLAUDE.md, README.md.
+Migration:  none.
+Frontend:   reports/show (shell) and the three report partials with the frozen markup; report-print.js; one phone
+            rule in reports.css. Deliberate differences: the cards ignore the filters, the Days to Expiry label, Low
+            Stock's two statuses, View only on the active branch's rows. Deliberate addition: the Search button. Until
+            L17B: four tabs and Export CSV disabled with the "not available yet" toast; the Overview button left out.
+SaaS:       None. Every query is scoped to the organization; All Branches lists only the organization's own branches
+            and stays a reporting scope, never a branch.
+```
+
 ---
 
 # 136. Recommended Git Strategy

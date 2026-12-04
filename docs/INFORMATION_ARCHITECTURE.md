@@ -1700,6 +1700,18 @@ Provide a centralized report selection workspace.
 
 Role permissions determine which cards are visible.
 
+## As Built in L17A (plan D26)
+
+This section was written before the frontend was frozen. The built page follows the frozen `reports.js` and `ROLE_PERMISSION_MATRIX.md` §25 and §35 (as decided in D26), which win here:
+
+- **Seven tabs, not report cards**, in the frozen order: Overview, Sales Report, Inventory Report (this document's "Stock Report"), Purchases Report, Low Stock Report, Expiry Report, Stock Movement Report. The same seven for the Administrator and the Pharmacist; the **Cashier has no Reports page** (403, no sidebar item).
+- **One route per tab**, GET only, `role:ADMIN,PHARMACIST`: `/reports` (`reports.index`; until the Overview is built in L17B it redirects to the Inventory Report), `/reports/inventory` (`reports.inventory`), `/reports/low-stock` (`reports.low-stock`), `/reports/expiry` (`reports.expiry`). Scope, filters and page travel in the query string; nothing is kept in the session.
+- **Built in L17A:** the shell, Inventory, Low Stock and Expiry ("As of today": the Report Date field is the frozen disabled "As of today"). **L17B:** Overview, Sales, Purchases and Stock Movement, the periods and Export CSV; until then those four tabs and Export CSV are shown disabled with the shell's "… is not available yet." toast.
+- **Toolbar** (every tab): Report Scope · Report Date · Search · the tab's filters · Search (button, a deliberate addition) · Reset · Export CSV · Print Report. Print Report calls `window.print()` and prints the page on screen (the current page of rows) with the frozen print header ("<pharmacy name> · <report>", Scope, As of, Generated) and footer.
+- **Report Scope:** the Administrator chooses Current Branch (the active branch, the default) or All Branches (every branch of the organization, Inactive included and marked "(Inactive)"; a Branch column is added; the active branch in the top bar never changes). The Pharmacist sees the disabled "Assigned Branch (<name>)"; `scope=all` is ignored for it.
+- **Tables:** 8 rows per page with the numbered pager and "N results" in the table heading; a page past the end goes to the last page; the frozen empty states. The summary cards ignore the filters (as the L15 alert cards).
+- Every figure comes from `App\Support\CurrentStock` (one per branch of the scope), so each report equals Current Stock and the alert pages for the same branch and filters, and All Branches equals the sum of the branch reports.
+
 ---
 
 # 40. Sales Report
@@ -1746,6 +1758,16 @@ Role permissions determine which cards are visible.
 - Stock Status
 - Nearest Expiry
 
+## As Built in L17A (plan D26)
+
+The frozen screen calls it the **Inventory Report** (`/reports/inventory`, `reports.inventory`); it wins here:
+
+- Rows: every medicine of the organization, Active and Inactive, as Current Stock lists them (one row per medicine, or per medicine and branch with All Branches), ordered by name, then id, then branch.
+- Search: medicine name and generic name (as Current Stock). Filters: Category and Stock Status (In Stock, Low Stock, Out of Stock).
+- Summary cards: Physical Units (every remaining unit of the scope's batches, expired included and Inactive medicines included: the sum of the Physical column with no filter), Saleable Units, Low Stock and Out of Stock (Current Stock's cards: Active medicines only).
+- Columns: [Branch] · Medicine (name, strength below) · Category ("Unassigned" if none) · Physical · Saleable · Reorder Level · Status · Nearest Valid Expiry ("No valid batch" if none) · Action. The single "Quantity" column above is split into Physical and Saleable, as frozen.
+- Action: View opens Stock Details for a row of the active branch; another branch's row shows "Branch-aware".
+
 ---
 
 # 42. Low Stock Report
@@ -1762,6 +1784,15 @@ Role permissions determine which cards are visible.
 - Reorder Level
 - Shortage
 - Status
+
+## As Built in L17A (plan D26)
+
+The built report follows the frozen `reports.js` and the Low Stock Alerts page (L15), which win here:
+
+- Route `reports.low-stock` (`/reports/low-stock`). Rows: `CurrentStock::lowStockAlerts()` per branch of the scope (Active medicines that are Low Stock or Out of Stock), in its order (Out of Stock first: saleable stock, name, id), then branch.
+- Search: medicine name, generic name and strength. Filters: Category and Stock Status (Low Stock, Out of Stock only).
+- Summary cards: Low Stock, Out of Stock, Affected Branches (branches of the scope with at least one), Calculation ("Shared": the same helper as Low Stock Alerts).
+- Columns: [Branch] · Medicine · Category · Saleable Stock · Reorder Level · Status · Nearest Valid Expiry. There is **no Shortage column** (the frozen report has none) and no row action.
 
 ---
 
@@ -1780,6 +1811,15 @@ Role permissions determine which cards are visible.
 - Quantity
 - Expiry Date
 - Status
+
+## As Built in L17A (plan D26)
+
+The built report follows the frozen `reports.js` and the Expiry Alerts page (L15), which win here:
+
+- Route `reports.expiry` (`/reports/expiry`). Rows: `CurrentStock::expiryAlerts()` per branch of the scope (batches with stock left that are Expired or Expiring Soon, of every medicine), in its order (expiry date, id), then branch.
+- Search: medicine name, generic name and batch number. Filters: Category and Expiry Status (Expired, Expiring Soon). There is **no Date Range filter** (the report is "As of today", as frozen).
+- Summary cards: Expired Batches, Expiring Soon, Units at Risk, Affected Batches (Expired + Expiring Soon).
+- Columns: [Branch] · Medicine · Batch Number · Quantity Remaining · Expiry Date · Days to Expiry (the Expiry Alerts label, a deliberate difference) · Status. No row action and no Batch Details modal.
 
 ---
 
