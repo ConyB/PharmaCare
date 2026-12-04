@@ -165,6 +165,8 @@ class StockReports
             $union = $union === null ? $part : $union->unionAll($part);
         }
 
+        // Current Branch goes through the same wrapper on purpose: with one part MySQL merges report_rows into the outer
+        // query, so the plan is the module page's own (EXPLAIN and a timed comparison with the plain query in plan D26).
         $outer->fromSub($union, 'report_rows');
 
         foreach ([...$order, 'report_branch_position'] as $column) {

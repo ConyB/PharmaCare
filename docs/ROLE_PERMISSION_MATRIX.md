@@ -1130,7 +1130,7 @@ Allowed:
 
 The Cashier should not receive procurement controls.
 
-**Built in L15 (plan D24):** `/alerts/low-stock`, every role, the active branch only (the Administrator's selected branch). Administrator: Go to Purchases (the procurement follow-up) plus the Medicine and Stock buttons; Pharmacist: Medicine and Stock; Cashier: the same cards, search, filters and rows, with "Awareness only" in place of the buttons and no Go to Purchases. Reports are L17.
+**Built in L15 (plan D24):** `/alerts/low-stock`, every role, the active branch only (the Administrator's selected branch). Administrator: Go to Purchases (the procurement follow-up) plus the Medicine and Stock buttons; Pharmacist: Medicine and Stock; Cashier: the same cards, search, filters and rows, with "Awareness only" in place of the buttons and no Go to Purchases. Reports are L17 (the Low Stock Report since L17A, plan D26: Administrator and Pharmacist only).
 
 ---
 
@@ -1179,7 +1179,7 @@ Not allowed:
 - Manage expiry records
 - Adjust expired stock
 
-**Built in L15 (plan D24):** `/alerts/expiry`, every role, the active branch only, read-only. Administrator and Pharmacist: Batch (the Batch Details modal with receiving and cost data), Medicine and Stock buttons; the Administrator's stock actions (write-off of expired stock) stay on Stock Details (L11B). Cashier: the same cards, search, filters and rows (status, quantity, expiry date, days), with "Awareness only" in place of the buttons, no Batch modal and no cost, supplier or receiving data. Reports are L17.
+**Built in L15 (plan D24):** `/alerts/expiry`, every role, the active branch only, read-only. Administrator and Pharmacist: Batch (the Batch Details modal with receiving and cost data), Medicine and Stock buttons; the Administrator's stock actions (write-off of expired stock) stay on Stock Details (L11B). Cashier: the same cards, search, filters and rows (status, quantity, expiry date, days), with "Awareness only" in place of the buttons, no Batch modal and no cost, supplier or receiving data. Reports are L17 (the Expiry Report since L17A, plan D26: Administrator and Pharmacist only).
 
 ---
 
@@ -1233,6 +1233,13 @@ Cashier should not access:
 - purchase costs;
 - organization-wide stock valuation;
 - user activity administration.
+
+**Built in L17A (plan D26), as decided:**
+
+- **Cashier:** no Reports page at all. Every `/reports/*` route is `role:ADMIN,PHARMACIST` and answers 403 before anything is read; the sidebar has no Reports item. Sales History and Receipts stay the Cashier's sales views.
+- **Pharmacist:** all seven frozen tabs (Overview, Sales, Inventory, Purchases, Low Stock, Expiry, Stock Movement), the Purchases Report included (it already sees purchase totals on `/purchases`), for its **assigned branch only**. The Report Scope select is the frozen disabled "Assigned Branch (<name>)"; a `scope=all` in the address is ignored, and the report shows the branch.
+- **Administrator:** all seven tabs, with **Current Branch** (the active branch, the default) or **All Branches** (every branch of the organization, Inactive ones included and marked "(Inactive)"). All Branches is a reporting scope only: it never changes the active branch in the top bar. On All Branches, View (Inventory) opens Stock Details only for the active branch's rows; other rows show "Branch-aware".
+- Built in L17A: the Inventory, Low Stock and Expiry reports ("As of today"), filters and Print Report. Overview, Sales, Purchases and Stock Movement, the periods and Export CSV are **L17B** (shown disabled until then). No cost of goods sold, profit or stock valuation in L17 (D26 decision 6). Nothing on a report page shows a cost, supplier or receiving value.
 
 ---
 
@@ -1678,6 +1685,8 @@ This distinction should later be reflected in Laravel queries and policies.
 | Expiry Report | Full | View | Limited |
 | Purchase Report | Full | View where relevant | No |
 | Stock Movement Report | Full | View | No / Limited |
+
+**As built (L17A, plan D26):** the **Cashier has none of these reports** (403 on every `/reports/*` route, no sidebar item; the "Own / Limited" and "Limited" cells above are served by Sales History, Receipts, Current Stock and the alert pages instead). The **Pharmacist** sees every report, the Purchase Report included, for its assigned branch only (`scope=all` ignored). The **Administrator** sees every report for the active branch or All Branches. In L17A the Stock (Inventory), Low Stock and Expiry reports are built; Sales, Purchase, Stock Movement and the Overview follow in L17B.
 
 ---
 
