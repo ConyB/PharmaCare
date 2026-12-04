@@ -4,6 +4,8 @@ namespace App\Support;
 
 use App\Enums\RecordStatus;
 use App\Models\Branch;
+use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
 
@@ -14,6 +16,9 @@ use Illuminate\Support\Collection;
  */
 class ReportScope
 {
+    /** The frozen reports.js PAGE_SIZE. */
+    public const PER_PAGE = 8;
+
     /**
      * @param  Collection<int, Branch>  $branches  the branches of the scope, ordered by name then id
      */
@@ -81,5 +86,55 @@ class ReportScope
     public function query(): array
     {
         return $this->allBranches ? ['scope' => 'all'] : [];
+    }
+
+    /**
+     * One page of the scope's rows, sorted and paged by MySQL (8 rows, the query string kept). See combined().
+     *
+     * @param  Collection<int, Builder>  $parts  one query per branch, in the order of the scope's branches
+     * @param  Builder  $outer  an empty query of the rows' model, with its casts and eager loads
+     * @param  list<string>  $order  the columns of the module page's order
+     * @param  'asc'|'desc'  $direction  the direction of those columns
+     */
+    public function combine(Collection $parts, Builder $outer, array $order, string $direction = 'asc'): LengthAwarePaginator
+    {
+        return $this->combined($parts, $outer, $order, $direction)->paginate(self::PER_PAGE)->withQueryString();
+    }
+
+    /**
+     * Every row of the scope as ONE sorted query, not paged (the reports' pages use combine(); L17C's CSV export reads
+     * every row). Each branch's query is marked with its branch and the branch's place in the scope (name, then id), the
+     * queries are combined with UNION ALL inside FROM (...) AS report_rows, and the outer query sorts by $order, then the
+     * branch. PHP never receives more than it asks for.
+     *
+     * Combining drops each branch query's own ORDER BY (an ORDER BY inside a UNION part has no effect), so $order must
+     * repeat the module page's order; each caller names the method or page it copies, and the reports' order tests compare
+     * with the module pages row for row.
+     *
+     * @param  Collection<int, Builder>  $parts  one query per branch, in the order of the scope's branches
+     * @param  Builder  $outer  an empty query of the rows' model, with its casts and eager loads
+     * @param  list<string>  $order  the columns of the module page's order
+     * @param  'asc'|'desc'  $direction  the direction of those columns
+     */
+    public function combined(Collection $parts, Builder $outer, array $order, string $direction = 'asc'): Builder
+    {
+        $union = null;
+
+        foreach ($parts->values() as $position => $part) {
+            $part->reorder()->selectRaw('? AS report_branch_id, ? AS report_branch_position', [$this->branches[$position]->id, $position]);
+            $union = $union === null ? $part : $union->unionAll($part);
+        }
+
+        // Current Branch goes through the same wrapper on purpose: with one part MySQL merges report_rows into the outer
+        // query, so the plan is the module page's own (EXPLAIN in plan D26).
+        $outer->fromSub($union, 'report_rows');
+
+        foreach ($order as $column) {
+            $outer->orderBy($column, $direction);
+        }
+
+        // The branch position is ALWAYS ascending, whatever $direction is: it only puts equal rows of different branches in
+        // the scope's branch order (name, then id), the order of the Branch column everywhere else.
+        return $outer->orderBy('report_branch_position');
     }
 }

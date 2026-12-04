@@ -46,6 +46,7 @@ test('the report classes and views never write, lock or cache', function (string
     'app/Http/Controllers/ReportController.php',
     'app/Support/ReportScope.php',
     'app/Support/StockReports.php',
+    'app/Support/ReportPeriod.php',
     // Every report view (the dataset is built before the application boots, hence the plain path).
     ...array_map(fn (string $file): string => 'resources/views/reports/'.basename($file), glob(__DIR__.'/../../../resources/views/reports/*.blade.php')),
 ]);

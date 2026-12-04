@@ -24,9 +24,6 @@ use Illuminate\Support\Collection;
  */
 class StockReports
 {
-    /** The frozen reports.js PAGE_SIZE. */
-    public const PER_PAGE = 8;
-
     /** @var array<int, array<string, int>> CurrentStock::summary() per branch id, so it runs once per branch per request. */
     private array $summaries = [];
 
@@ -50,7 +47,7 @@ class StockReports
         // The wrapped rows are read back with addTo()'s own casts (saleable_stock as an integer, stock_status as a
         // StockStatus...), so a row reads exactly like a Current Stock row.
         // Order: Current Stock's order (StockController@index: name, then id), then the branch.
-        $rows = $this->combine($parts, Medicine::query()->withCasts(CurrentStock::FIGURE_CASTS)->with('category:id,name'), ['name', 'id']);
+        $rows = $this->scope->combine($parts, Medicine::query()->withCasts(CurrentStock::FIGURE_CASTS)->with('category:id,name'), ['name', 'id']);
 
         // The cards ignore the filters, as the alert cards do (L15; the frozen screen counted the filtered rows). Saleable
         // Units, Low Stock and Out of Stock are summary()'s figures, so they equal the Current Stock cards: they count ACTIVE
@@ -85,7 +82,7 @@ class StockReports
         // Order: CurrentStock::lowStockAlerts()'s order (saleable stock, name, id; Out of Stock first), then the branch.
         // combine() drops each branch's own ORDER BY, so this list must stay a copy of lowStockAlerts()'s; the report's order
         // test fails if the two ever differ.
-        $rows = $this->combine($parts, Medicine::query()->withCasts(CurrentStock::FIGURE_CASTS)->with('category:id,name'), ['saleable_stock', 'name', 'id']);
+        $rows = $this->scope->combine($parts, Medicine::query()->withCasts(CurrentStock::FIGURE_CASTS)->with('category:id,name'), ['saleable_stock', 'name', 'id']);
 
         // The cards ignore the filters, as the Low Stock Alerts cards do: summary()'s Active-medicine counts per branch.
         $summaries = $this->summaries();
@@ -118,7 +115,7 @@ class StockReports
         // Order: CurrentStock::expiryAlerts()'s order (expiry date, id; Expired first), then the branch. combine() drops
         // each branch's own ORDER BY, so this list must stay a copy of expiryAlerts()'s; the report's order test fails if
         // the two ever differ. A batch id is unique, so the branch never decides between two rows here.
-        $rows = $this->combine($parts, MedicineBatch::query()->with('medicine:id,name'), ['expiry_date', 'id']);
+        $rows = $this->scope->combine($parts, MedicineBatch::query()->with('medicine:id,name'), ['expiry_date', 'id']);
 
         // The cards ignore the filters, as the Expiry Alerts cards do: summary()'s batch figures per branch (every batch with
         // stock, whatever its medicine's status, so they always count the same batches as the unfiltered rows).
@@ -134,45 +131,12 @@ class StockReports
 
     /**
      * CurrentStock::summary() of every branch of the scope, each computed once per request (several cards of one report
-     * read it).
+     * read it, and the Overview's Low Stock and Expiry Alerts cards read it too, L17B).
      *
      * @return Collection<int, array<string, int>>
      */
-    private function summaries(): Collection
+    public function summaries(): Collection
     {
         return $this->scope->stocks()->map(fn (CurrentStock $stock): array => $this->summaries[$stock->branch->id] ??= $stock->summary());
-    }
-
-    /**
-     * One page of the scope's rows, sorted and paged by MySQL. Each branch's query is marked with its branch and the
-     * branch's place in the scope (name, then id), the queries are combined with UNION ALL, and the outer query sorts by
-     * $order, then the branch, and takes 8 rows. PHP only ever receives one page and the total.
-     *
-     * Combining drops each branch query's own ORDER BY (an ORDER BY inside a UNION part has no effect), so $order must
-     * repeat it; each caller names the CurrentStock method it copies, and the reports' order tests compare with the
-     * module pages row for row.
-     *
-     * @param  Collection<int, Builder>  $parts  one query per branch, in the order of the scope's branches
-     * @param  Builder  $outer  an empty query of the rows' model, with its casts and eager loads
-     * @param  list<string>  $order  the columns of the module page's order
-     */
-    private function combine(Collection $parts, Builder $outer, array $order): LengthAwarePaginator
-    {
-        $union = null;
-
-        foreach ($parts->values() as $position => $part) {
-            $part->reorder()->selectRaw('? AS report_branch_id, ? AS report_branch_position', [$this->scope->branches[$position]->id, $position]);
-            $union = $union === null ? $part : $union->unionAll($part);
-        }
-
-        // Current Branch goes through the same wrapper on purpose: with one part MySQL merges report_rows into the outer
-        // query, so the plan is the module page's own (EXPLAIN and a timed comparison with the plain query in plan D26).
-        $outer->fromSub($union, 'report_rows');
-
-        foreach ([...$order, 'report_branch_position'] as $column) {
-            $outer->orderBy($column);
-        }
-
-        return $outer->paginate(self::PER_PAGE)->withQueryString();
     }
 }
