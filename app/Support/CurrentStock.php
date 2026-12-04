@@ -39,6 +39,19 @@ class CurrentStock
      *  batches through the branch_id foreign-key index and a temporary table (EXPLAIN, plan D18). */
     private const STOCK_INDEX = 'medicine_batches_stock_index';
 
+    /**
+     * The casts of the figures addTo() adds. Named once so a query that wraps addTo() rows (the L17 reports combine one
+     * addTo() query per branch in a subquery) reads them back exactly as addTo() does.
+     */
+    public const FIGURE_CASTS = [
+        'saleable_stock' => 'integer',
+        'physical_stock' => 'integer',
+        'batch_count' => 'integer',
+        'nearest_expiry' => 'date',
+        'stock_status' => StockStatus::class,
+        'expiry_risk' => ExpiryRisk::class,
+    ];
+
     public function __construct(
         public readonly int $organizationId,
         public readonly Branch $branch,
@@ -54,6 +67,20 @@ class CurrentStock
         $organizationId = $request->user()->organization_id;
 
         return new self($organizationId, $branch, CarbonImmutable::today(), ExpiryWarning::days($organizationId));
+    }
+
+    /**
+     * The same organization, "today" and warning days for another branch of the organization (the L17 "All Branches"
+     * report scope: one CurrentStock per branch, so every branch is measured on the same day). Never a way to read a branch
+     * from the browser: the caller lists the organization's branches itself.
+     */
+    public function forBranch(Branch $branch): self
+    {
+        if ((int) $branch->organization_id !== $this->organizationId) {
+            throw new \InvalidArgumentException('The branch belongs to another organization.');
+        }
+
+        return new self($this->organizationId, $branch, $this->today, $this->warningDays);
     }
 
     /** The last day that is still "Expiring Soon": exactly today + the warning days, as ExpiryStatus::of() decides it. */
@@ -82,14 +109,7 @@ class CurrentStock
             ->selectRaw('stock.nearest_expiry AS nearest_expiry')
             ->selectRaw(self::statusSql().' AS stock_status')
             ->selectRaw(self::riskSql().' AS expiry_risk')
-            ->withCasts([
-                'saleable_stock' => 'integer',
-                'physical_stock' => 'integer',
-                'batch_count' => 'integer',
-                'nearest_expiry' => 'date',
-                'stock_status' => StockStatus::class,
-                'expiry_risk' => ExpiryRisk::class,
-            ]);
+            ->withCasts(self::FIGURE_CASTS);
     }
 
     /**
@@ -230,6 +250,19 @@ class CurrentStock
             'expiredBatches' => (int) $batches->expired_batches,
             'unitsAtRisk' => (int) $batches->units_at_risk,
         ];
+    }
+
+    /**
+     * Every remaining unit of the branch's batches, expired included, of every medicine of the organization, Active or
+     * Inactive (the Inventory Report's Physical Units card, L17A). It is summary()'s medicine query without the Active
+     * filter, adding up the same physical_stock as addTo(), so it always equals the Physical column of every medicine.
+     */
+    public function physicalUnits(): int
+    {
+        return (int) Medicine::forOrganization($this->organizationId)
+            ->leftJoinSub($this->batchTotals(null), 'stock', 'stock.medicine_id', '=', 'medicines.id')
+            ->toBase()
+            ->sum('stock.physical_stock');
     }
 
     /** A batch's Expiry Status for this request's today (section 30). */

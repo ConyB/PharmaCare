@@ -47,7 +47,7 @@ class Navigation
                 ['id' => 'low-stock', 'label' => 'Low Stock', 'icon' => 'package-minus', 'route' => 'alerts.low-stock', 'roles' => $all],
                 ['id' => 'expiry-alerts', 'label' => 'Expiry Alerts', 'icon' => 'calendar-clock', 'route' => 'alerts.expiry', 'roles' => $all],
             ]],
-            ['id' => 'reports', 'label' => 'Reports', 'icon' => 'chart-no-axes-combined', 'section' => 'Management', 'route' => null, 'roles' => $staff],
+            ['id' => 'reports', 'label' => 'Reports', 'icon' => 'chart-no-axes-combined', 'section' => 'Management', 'route' => 'reports.index', 'roles' => $staff],
             ['id' => 'administration', 'label' => 'Administration', 'icon' => 'shield-check', 'roles' => $admin, 'children' => [
                 ['id' => 'branches', 'label' => 'Branches', 'icon' => 'building-2', 'route' => 'branches.index', 'roles' => $admin],
                 ['id' => 'users', 'label' => 'Users', 'icon' => 'user-cog', 'route' => 'users.index', 'roles' => $admin],

@@ -17,6 +17,7 @@ use App\Http\Controllers\PrescriptionDispensingController;
 use App\Http\Controllers\PurchaseController;
 use App\Http\Controllers\PurchaseReceivingController;
 use App\Http\Controllers\ReceiptController;
+use App\Http\Controllers\ReportController;
 use App\Http\Controllers\SaleCancellationController;
 use App\Http\Controllers\SaleController;
 use App\Http\Controllers\StockAdjustmentController;
@@ -116,6 +117,14 @@ Route::middleware(['auth', 'active', 'no-store'])->group(function () {
     Route::controller(AlertController::class)->prefix('alerts')->name('alerts.')->group(function () {
         Route::get('/low-stock', 'lowStock')->name('low-stock');
         Route::get('/expiry', 'expiry')->name('expiry');
+    });
+
+    // Reports (L17A, plan D26): read-only GET pages for the Administrator and the Pharmacist. The Cashier has no Reports
+    // page at all: the role middleware answers 403 before anything is read. One route per tab, the filters and the report
+    // scope in the query string; nothing is looked up by id and nothing is written.
+    Route::middleware('role:ADMIN,PHARMACIST')->controller(ReportController::class)->prefix('reports')->name('reports.')->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::get('/inventory', 'inventory')->name('inventory');
     });
 
     // Suppliers. The Pharmacist may look (index only); everything that writes is Administrator only. There is no delete

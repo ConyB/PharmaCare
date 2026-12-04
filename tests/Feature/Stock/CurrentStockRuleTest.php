@@ -215,6 +215,45 @@ test('saleability needs stock, no expiry and an active medicine; availability ne
         ->and($stock->isAvailable($depleted))->toBeFalse();
 });
 
+test('forBranch() measures another branch of the organization on the same day with the same warning days (L17A)', function () {
+    $this->travelTo(Carbon::parse('2026-06-15 23:59:59'));
+    $other = Branch::factory()->inactive()->create(['organization_id' => $this->organization->id]);
+    stockBatch($this->medicine, $other, 8, '2026-06-15');   // its last day
+    stockBatch($this->medicine, $this->branch, 2, '2026-06-15');
+    $stock = stockFor($this, 45);
+
+    $this->travelTo(Carbon::parse('2026-06-16 00:00:01'));
+    $branchStock = $stock->forBranch($other);
+
+    expect($branchStock->branch->is($other))->toBeTrue()
+        ->and($branchStock->organizationId)->toBe($this->organization->id)
+        ->and($branchStock->today->toDateString())->toBe('2026-06-15')
+        ->and($branchStock->warningDays)->toBe(45)
+        ->and(figuresOf($branchStock, $this->medicine)->saleable_stock)->toBe(8)
+        ->and(figuresOf($stock, $this->medicine)->saleable_stock)->toBe(2);
+});
+
+test('forBranch() refuses another organization\'s branch (L17A)', function () {
+    stockFor($this)->forBranch(Branch::factory()->create());
+})->throws(InvalidArgumentException::class);
+
+test('physicalUnits() is every remaining unit of the branch, expired and inactive included, equal to the Physical figures (L17A)', function () {
+    $inactive = Medicine::factory()->create(['organization_id' => $this->organization->id, 'status' => 'Inactive']);
+    $other = Branch::factory()->create(['organization_id' => $this->organization->id]);
+    stockBatch($this->medicine, $this->branch, 5, '2026-06-14');   // expired
+    stockBatch($this->medicine, $this->branch, 7, '2027-01-01');
+    stockBatch($this->medicine, $this->branch, 0, '2027-01-01');   // depleted
+    stockBatch($inactive, $this->branch, 3, '2027-01-01');         // an inactive medicine
+    stockBatch($this->medicine, $other, 100, '2027-01-01');        // another branch
+    MedicineBatch::factory()->create(['quantity_remaining' => 50]);   // another organization
+    $stock = stockFor($this);
+
+    $column = $stock->addTo(Medicine::forOrganization($this->organization->id))->get()->sum('physical_stock');
+
+    expect($stock->physicalUnits())->toBe(15)->toBe($column)
+        ->and(stockFor($this)->forBranch(Branch::factory()->create(['organization_id' => $this->organization->id]))->physicalUnits())->toBe(0);
+});
+
 test('the batch totals read through the stock index', function () {
     $sql = statementsOf(fn () => stockFor($this)->forMedicine($this->medicine));
 
