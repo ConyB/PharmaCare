@@ -5,11 +5,11 @@ use App\Models\Organization;
 use App\Models\SystemSetting;
 use Illuminate\Support\Carbon;
 
-/** The frozen tabs in the frozen order (reports.js), with their routes; a null route is not built yet. */
+/** The frozen tabs in the frozen order (reports.js), with their routes. */
 function reportTabs(): array
 {
     return [
-        'Overview' => null,
+        'Overview' => 'reports.index',
         'Sales Report' => 'reports.sales',
         'Inventory Report' => 'reports.inventory',
         'Purchases Report' => 'reports.purchases',
@@ -19,19 +19,18 @@ function reportTabs(): array
     ];
 }
 
-test('both roles see the seven frozen tabs in order; the L17B tabs say they are not available yet', function (string $role) {
+test('both roles see the seven frozen tabs in order, every one a link to its report (L17B)', function (string $role) {
     signedInAs($role);
 
     $html = $this->get(route('reports.inventory'))->assertOk()->getContent();
 
     preg_match('#<nav class="report-tabs" aria-label="Report type">(.*?)</nav>#s', $html, $nav);
     preg_match_all('#<(?:a|button)[^>]*class="report-tab[^"]*"[^>]*>\s*<i[^>]*></i>([^<]+)</(?:a|button)>#', $nav[1], $labels);
-    expect($labels[1])->toBe(array_keys(reportTabs()));
+    expect($labels[1])->toBe(array_keys(reportTabs()))
+        ->and($nav[1])->not->toContain('data-unavailable')->not->toContain('<button');
 
-    foreach (reportTabs() as $label => $route) {
-        $route === null
-            ? expect($nav[1])->toContain('<button type="button" class="report-tab" data-unavailable="'.$label.'" aria-disabled="true">')
-            : expect($nav[1])->toContain('href="'.route($route).'"')->not->toContain('data-unavailable="'.$label.'"');
+    foreach (reportTabs() as $route) {
+        expect($nav[1])->toContain('href="'.route($route).'"');
     }
     expect($nav[1])->toMatch('#<a class="report-tab text-decoration-none is-active" href="'.preg_quote(route('reports.inventory'), '#').'" aria-current="page">#');
 })->with(['admin', 'pharmacist']);
@@ -44,7 +43,8 @@ test('the heading, the page title and the toolbar are the frozen ones; Export CS
 
     expect($html)->toContain('<title>Reports | Kampala Care Pharmacy</title>')
         ->toContain('<div><h1>Inventory Report</h1><p>Review physical and saleable inventory by branch.</p></div>')
-        ->not->toContain('Reports Overview')
+        // The frozen heading button back to the Overview (a link since L17B).
+        ->toContain('<a class="btn btn-outline-primary" href="'.route('reports.index').'"><i data-lucide="layout-grid" aria-hidden="true"></i>Reports Overview</a>')
         ->toContain('<form class="report-toolbar" method="GET" action="'.route('reports.inventory').'" aria-label="Inventory Report filters">')
         ->toContain('<label class="form-label">Report Date</label><input class="form-control" value="As of today" disabled>')
         ->toContain('placeholder="Search this report"')

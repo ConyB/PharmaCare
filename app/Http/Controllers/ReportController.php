@@ -44,7 +44,7 @@ class ReportController extends Controller
      * is not built yet and shows the shell's "… is not available yet." toast.
      */
     private const TABS = [
-        'overview' => ['label' => 'Overview', 'icon' => 'chart-no-axes-combined', 'route' => null, 'period' => true,
+        'overview' => ['label' => 'Overview', 'icon' => 'chart-no-axes-combined', 'route' => 'reports.index', 'period' => true,
             'description' => 'Review pharmacy performance, inventory and operational activity.'],
         'sales' => ['label' => 'Sales Report', 'icon' => 'trending-up', 'route' => 'reports.sales', 'period' => true,
             'description' => 'Review completed sales using historical transaction totals.'],
@@ -60,10 +60,21 @@ class ReportController extends Controller
             'description' => 'Review the immutable inventory movement ledger.'],
     ];
 
-    /** The Overview is L17B; until then /reports opens the first stock report. */
-    public function index(): RedirectResponse
+    /**
+     * The Overview (L17B): four cards from the reports' own card methods and links to the six reports. Its figures are
+     * sales, purchases and stock, so it asks the three abilities those reports ask.
+     */
+    public function index(Request $request): View|RedirectResponse
     {
-        return redirect()->route('reports.inventory');
+        Gate::authorize('viewAny', Sale::class);
+        Gate::authorize('viewAny', Purchase::class);
+        Gate::authorize('viewAny', MedicineBatch::class);
+
+        [$scope, $period] = $this->context($request);
+        $report = (new PeriodReports($scope, $period, $request->user()))->overview(new StockReports($scope));
+
+        // No Search on the Overview (deliberate difference, D26): its cards follow the scope and the period only.
+        return $this->show($request, 'overview', $scope, $period, ['search' => ''], $report);
     }
 
     public function sales(Request $request): View|RedirectResponse

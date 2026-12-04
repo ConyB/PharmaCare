@@ -84,14 +84,24 @@ class StockReports
         // test fails if the two ever differ.
         $rows = $this->scope->combine($parts, Medicine::query()->withCasts(CurrentStock::FIGURE_CASTS)->with('category:id,name'), ['saleable_stock', 'name', 'id']);
 
-        // The cards ignore the filters, as the Low Stock Alerts cards do: summary()'s Active-medicine counts per branch.
+        return ['rows' => $rows, 'cards' => $this->lowStockCards()];
+    }
+
+    /**
+     * The Low Stock cards (and the Overview's Low Stock card, L17B). They ignore the filters, as the Low Stock Alerts cards
+     * do: summary()'s Active-medicine counts per branch.
+     *
+     * @return array{lowStock: int, outOfStock: int, affectedBranches: int}
+     */
+    public function lowStockCards(): array
+    {
         $summaries = $this->summaries();
 
-        return ['rows' => $rows, 'cards' => [
+        return [
             'lowStock' => $summaries->sum('lowStock'),
             'outOfStock' => $summaries->sum('outOfStock'),
             'affectedBranches' => $summaries->filter(fn (array $summary): bool => $summary['lowStock'] + $summary['outOfStock'] > 0)->count(),
-        ]];
+        ];
     }
 
     /**
@@ -117,25 +127,35 @@ class StockReports
         // the two ever differ. A batch id is unique, so the branch never decides between two rows here.
         $rows = $this->scope->combine($parts, MedicineBatch::query()->with('medicine:id,name'), ['expiry_date', 'id']);
 
-        // The cards ignore the filters, as the Expiry Alerts cards do: summary()'s batch figures per branch (every batch with
-        // stock, whatever its medicine's status, so they always count the same batches as the unfiltered rows).
+        return ['rows' => $rows, 'cards' => $this->expiryCards()];
+    }
+
+    /**
+     * The Expiry cards (and the Overview's Expiry Alerts card, L17B). They ignore the filters, as the Expiry Alerts cards
+     * do: summary()'s batch figures per branch (every batch with stock, whatever its medicine's status, so they always count
+     * the same batches as the unfiltered rows).
+     *
+     * @return array{expiredBatches: int, expiringBatches: int, unitsAtRisk: int, affectedBatches: int}
+     */
+    public function expiryCards(): array
+    {
         $summaries = $this->summaries();
 
-        return ['rows' => $rows, 'cards' => [
+        return [
             'expiredBatches' => $summaries->sum('expiredBatches'),
             'expiringBatches' => $summaries->sum('expiringBatches'),
             'unitsAtRisk' => $summaries->sum('unitsAtRisk'),
             'affectedBatches' => $summaries->sum('expiredBatches') + $summaries->sum('expiringBatches'),
-        ]];
+        ];
     }
 
     /**
      * CurrentStock::summary() of every branch of the scope, each computed once per request (several cards of one report
-     * read it, and the Overview's Low Stock and Expiry Alerts cards read it too, L17B).
+     * read it, and the Overview's Low Stock and Expiry Alerts cards read it twice).
      *
      * @return Collection<int, array<string, int>>
      */
-    public function summaries(): Collection
+    private function summaries(): Collection
     {
         return $this->scope->stocks()->map(fn (CurrentStock $stock): array => $this->summaries[$stock->branch->id] ??= $stock->summary());
     }

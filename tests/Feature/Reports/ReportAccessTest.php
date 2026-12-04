@@ -19,10 +19,12 @@ test('a guest is sent to the sign-in page', function (string $route) {
     $this->get(route($route))->assertRedirect(route('login'));
 })->with('report routes');
 
-test('/reports opens the Inventory report (the Overview is L17B)', function (string $role) {
+test('/reports shows the Overview, no longer a redirect (L17B)', function (string $role) {
     signedInAs($role);
 
-    $this->get(route('reports.index'))->assertRedirect(route('reports.inventory'));
+    expect($this->get(route('reports.index'))->assertOk()->getContent())
+        ->toContain('<div><h1>Reports</h1><p>Review pharmacy performance, inventory and operational activity.</p></div>')
+        ->toContain('<span class="stat-label">Sales Revenue</span>');
 })->with(['admin', 'pharmacist']);
 
 test('the sidebar Reports item is a link for the administrator and the pharmacist and absent for the cashier', function (string $role, bool $sees) {

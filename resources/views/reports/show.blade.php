@@ -22,9 +22,13 @@
      $report: the report's rows and cards. $pharmacyName (Brand), $generatedAt: the print header. --}}
 @section('content')
   <section class="reports-page">
-    {{-- The frozen "Reports Overview" button belongs to the Overview tab (L17B). --}}
+    {{-- The frozen reportContent(): the Overview's heading is "Reports"; every other tab has the "Reports Overview" button
+         (a link here, keeping the scope and the period, as the tabs do). --}}
     <header class="reports-heading">
-      <div><h1>{{ $tab['label'] }}</h1><p>{{ $tab['description'] }}</p></div>
+      <div><h1>{{ $current === 'overview' ? 'Reports' : $tab['label'] }}</h1><p>{{ $tab['description'] }}</p></div>
+      @if ($current !== 'overview')
+        <a class="btn btn-outline-primary" href="{{ route('reports.index', [...$scope->query(), ...$period->query()]) }}"><i data-lucide="layout-grid" aria-hidden="true"></i>Reports Overview</a>
+      @endif
     </header>
 
     <form class="report-toolbar" method="GET" action="{{ route($tab['route']) }}" aria-label="{{ $tab['label'] }} filters">
@@ -176,7 +180,7 @@
     </nav>
 
     <section class="report-print-header">
-      <div><h2>{{ $pharmacyName }} · {{ $tab['label'] }}</h2><p>Operational reporting for one pharmacy organization.</p></div>
+      <div><h2>{{ $pharmacyName }} · {{ $current === 'overview' ? 'Reports Overview' : $tab['label'] }}</h2><p>Operational reporting for one pharmacy organization.</p></div>
       <div class="report-meta">
         <span><strong>Scope:</strong> {{ $scope->label() }}</span>
         @if ($tab['period'])

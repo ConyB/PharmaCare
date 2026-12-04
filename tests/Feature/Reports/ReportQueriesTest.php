@@ -29,7 +29,25 @@ test('summary() runs once per branch of the scope, however many cards read it', 
 
     expect($summaries(reportStatements($route)))->toBe(1)
         ->and($summaries(reportStatements($route, ['scope' => 'all'])))->toBe(3);
-})->with(['reports.inventory', 'reports.low-stock', 'reports.expiry']);
+})->with(['reports.inventory', 'reports.low-stock', 'reports.expiry', 'reports.index']);
+
+test('each period report\'s cards are ONE query over the union of the branches; the Overview runs each of them once', function (string $route, array $markers) {
+    [, $organization] = signedInAs('admin');
+    Branch::factory()->count(2)->create(['organization_id' => $organization->id]);
+
+    foreach ([[], ['scope' => 'all']] as $query) {
+        $statements = collect(reportStatements($route, $query));
+
+        foreach ($markers as $marker) {
+            expect($statements->filter(fn (string $sql): bool => str_contains($sql, $marker))->values()->all())->toHaveCount(1);
+        }
+    }
+})->with([
+    'sales' => ['reports.sales', ['AS transactions']],
+    'purchases' => ['reports.purchases', ['AS drafts']],
+    'movements' => ['reports.movements', ['AS units_out']],
+    'overview' => ['reports.index', ['AS transactions', 'AS drafts']],
+]);
 
 test('a page of 9 rows runs the same number of queries as a page of 1 row, in both scopes', function (string $route, array $query) {
     [, $organization, $main] = signedInAs('admin');

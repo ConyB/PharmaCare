@@ -43,6 +43,23 @@ class PeriodReports
     ) {}
 
     /**
+     * The Overview's four cards, each from the method of the report it summarizes (no query of its own): the Sales and
+     * Purchases cards follow the scope and the period; Low Stock and Expiry Alerts are "As of today" figures of the scope
+     * (CurrentStock::summary(), once per branch), so they ignore the period and still show when the period is invalid.
+     *
+     * @return array{cards: array{sales: array{revenue: string, transactions: int, average: string, mobileMoney: string}, purchases: array{total: int, received: int, value: string, drafts: int}, lowStock: array{lowStock: int, outOfStock: int, affectedBranches: int}, expiry: array{expiredBatches: int, expiringBatches: int, unitsAtRisk: int, affectedBatches: int}}}
+     */
+    public function overview(StockReports $stock): array
+    {
+        return ['cards' => [
+            'sales' => $this->salesCards(),
+            'purchases' => $this->purchaseCards(),
+            'lowStock' => $stock->lowStockCards(),
+            'expiry' => $stock->expiryCards(),
+        ]];
+    }
+
+    /**
      * Sales: every sale of the scope's branches in the period, Completed and Cancelled (a Cancelled sale keeps its original
      * total, ROADMAP L12B; a dispensing sale is a sale like any other, L14).
      *
