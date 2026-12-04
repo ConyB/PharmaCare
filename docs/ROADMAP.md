@@ -373,7 +373,7 @@ Replace placeholder values with real aggregates from source modules. Never creat
 - **L18 / L19:** the dashboard header greets the user by first name and shows the active branch's day; Profile and System Settings stay buttons until their phases.
 - **L20 (audit):** the dashboard figures must equal their module pages (the `tests/Feature/Dashboard/` reconciliation tests are the reference).
 - **L21 (hardening):** look at the dashboard cost again with real volumes: on the busy fixture (D25) a load took about 135-330 ms (two runs), most of it `CurrentStock::summary()` and the Pharmacist's two alert tables, the same queries as Current Stock and the alert pages.
-- [ ] L16 complete
+- [x] L16 complete
 
 ### L17 — Reports
 Sales, Stock, Low Stock, Expiry, Purchase and Stock Movement reports. Read-only, role-restricted, branch-scoped; `All Branches` is a reporting scope only. The Low Stock and Expiry reports reuse the L15 queries (`CurrentStock::lowStockAlerts()` / `expiryAlerts()`, see the L15 entry).
