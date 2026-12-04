@@ -25,7 +25,8 @@ for (const role of roles) {
 
       await expect(page).toHaveURL(/\/dashboard$/);
       await expect(page.locator('.dashboard-header h1')).toContainText('Welcome back');
-      await expect(page.locator('.stat-value').first()).toHaveText('—');
+      // Real figures since L16 (a count or UGX), never a dash.
+      await expect(page.locator('.stat-value').first()).toHaveText(/^(UGX )?[\d,]+(\.\d{2})?$/);
       await expect(page.locator('#activeBranch')).toHaveCount(role.switcher ? 1 : 0);
 
       for (const label of role.present) {
