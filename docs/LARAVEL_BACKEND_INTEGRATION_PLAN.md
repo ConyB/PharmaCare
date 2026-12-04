@@ -4506,6 +4506,152 @@ Frontend:   the two alert pages (alerts.css as frozen, medicines.css for .medici
 SaaS:       None. Every query is scoped to the organization and the active branch.
 ```
 
+**D25 — L16 Dashboard (approved)**
+
+```text
+Decision:   1. SCOPE: every figure and table of the three dashboards is for the ACTIVE branch, for every role, the
+               Administrator included (the scope of Current Stock, the alert pages, Sales History, Receipts, Purchases
+               and Prescriptions); organization-wide ("All Branches") figures belong to L17 Reports. The one exception
+               is Active Medicines: the organization's Active medicines, exactly the Medicines page card (the catalog
+               is organization-wide). ONE "today" per request: DashboardData takes the Kampala date of its CurrentStock
+               (CurrentStock::forRequest() reads it once) for the stock summary, the sales and receipt windows and the
+               header date (x-dashboard.header takes :today, so the date shown cannot belong to another day than the
+               figures). Sales "today" is Sales History's Today window, [today 00:00, tomorrow 00:00); the 30-day
+               window is its Last 30 Days preset (>= today - 29 days, 00:00). All bound as values, never CURDATE() or
+               NOW(). The header copy stays as frozen.
+            2. FIGURES, all from existing sources, never an independent total; sales figures Completed only.
+               Administrator: Active Medicines (Medicine::forOrganization + Active, the Medicines card query); Saleable
+               Stock, Low Stock Medicines (lowStock only, frozen), Expiring Batches ("Within N days", N from the
+               expiry warning days) and the four Operational Alerts (expiredBatches, outOfStock, lowStock,
+               expiringBatches) from CurrentStock::summary(); Today's Sales (UGX total) and "N completed
+               transactions" through SalePolicy::limitToVisible(). Pharmacist: Active Medicines, Low Stock Medicines,
+               Expiring Batches, Pending Prescriptions (decision 3), Today's Pharmacy Sales (every seller's sales in
+               the branch, as Sales History shows the Pharmacist). Cashier: Today's Sales and Transactions (own
+               Completed sales: SalePolicy::limitToVisible() already limits it), Receipts Generated (decision 4), Low
+               Stock Awareness = lowStock + outOfStock (frozen), the Stock Awareness cards outOfStock / lowStock. The
+               SUM(total_amount) is passed to Money::ugx() as the DECIMAL string MySQL returns, never a float.
+               summary() runs ONCE per request (DashboardData::stockSummary() memoizes it; the tests count it).
+            3. PENDING PRESCRIPTIONS = Pending + Processing (PrescriptionStatus::isOpen(): a Processing prescription is
+               still awaiting dispensing, as in the frozen code), through PrescriptionPolicy::limitToVisible() plus
+               inBranch() (the Administrator's limitToVisible() is organization-wide). The table: the 4 newest in the
+               Prescriptions list order (prescription_date, then id, descending). A prescription returned to Pending by
+               a sale cancellation counts again (tested through the real dispense and cancellation services). No status
+               index (decision 9).
+            4. RECEIPTS GENERATED AND RECENT RECEIPTS count VALID receipts only (voided_at NULL) through
+               ReceiptPolicy::limitToVisible(): the frozen code takes receipts from Completed sales, and a receipt is
+               voided exactly when its sale is cancelled (L12B), so the two are the same receipts. Receipts Generated =
+               the Receipts list with Date = Today and Status = Valid; Recent Receipts = the 5 newest by issued_at,
+               then id.
+            5. RECENT PURCHASES AND RECENT RECEIVING = the branch's 3 RECEIVED purchases with the newest received_at,
+               then id (frozen), through the Purchases list's own scopes and status (forOrganization, inBranch, Status
+               = Received), one method for both panels. THIS REPLACES THE D16 NOTE ("the same query as the Purchases
+               list, newest purchase date first"); ROADMAP.md says so. Only PurchaseService::receive() makes a purchase
+               Received and it sets received_at in the same save, so a Received purchase always has it; the order needs
+               no fallback (the time shown falls back to the purchase date only defensively). Draft and Cancelled never
+               show. Recent Receiving is the frozen compact list: reference, "Supplier · N medicine line(s)" (items
+               counted by withCount, no N+1), the received time.
+            6. TOP SELLING = Completed sales of the active branch in the last 30 days (decision 1), summed by
+               sale_items.quantity, top 4, ties by medicine name then id; the current medicine name; "N unit(s)"; the
+               frozen empty state. The visible sales are a whereIn subquery (SalePolicy::limitToVisible() + Completed
+               + the window, select id) under one grouped sale_items join, so the visibility rule is not written a
+               second time as a join condition. DELIBERATE DIFFERENCE: the line reads "Units sold, last 30 days"
+               (frozen "Completed sale units", which counted all time). A cancelled sale never counts.
+            7. ROWS: Recent Sales 5, Recent Receipts 5, Recent Purchases 3, Recent Receiving 3, Expiry Alerts 4 (the
+               first rows of CurrentStock::expiryAlerts(), Expired first), Low Stock 4 (lowStockAlerts(), Out of Stock
+               first), Pending Prescriptions 4, Top Selling 4. Recent Sales: the Sales History order (sale_date, then
+               id, descending), Completed only; the Administrator's has the Cashier column (Processed By), the
+               Cashier's has none (always their own). TIMES: ONE date-and-time format, "j M, g:i A" (e.g. "3 Dec, 4:10
+               PM", Kampala, no year), through the component x-dashboard.time (a <time datetime="ISO-8601">); DELIBERATE
+               DIFFERENCE (frozen: the time alone, ambiguous once rows come from earlier days). Expiry Date and
+               Prescription Date keep the module pages' date format, Recent Purchases' Date the purchase date as on the
+               Purchases list. LINKS (DELIBERATE ADDITION): the sale, receipt, purchase and prescription reference
+               numbers link to Sale Details, the receipt page, Purchase details and Prescription details, each under
+               @can('view', $record), so only a link the user may open is drawn (the target pages keep their own
+               checks); the Cashier's Recent Receipts links both the receipt and its sale (the eager-loaded sale carries
+               organization_id, branch_id, user_id, customer_id, sale_reference, total_amount and status, the columns
+               SalePolicy::view and the row need). Medicine names stay plain text. Every value is escaped by Blade
+               (the frozen dashboard.js was not).
+            8. READ-ONLY: no table, no write, no lock, no cache, no new concurrency round (the next round letter stays
+               AQ); scripts/concurrency-check.php was not run (no locking class changed). DashboardNoWritesTest
+               snapshots medicines, medicine_batches, stock_movements, sales, receipts, purchases and prescriptions and
+               the query log around each role's dashboard, and scans the controller, DashboardData, views/dashboard and
+               components/dashboard for writes and locks.
+            9. INDEXES: none added, no migration. One index hint: the Cashier's Recent Sales forces
+               sales_user_history_index, as Sales History does (D20). Measured below.
+           10. ALSO DECIDED (left open by the prompt): the class App\Support\DashboardData (forRequest(), stockSummary(),
+               activeMedicines(), todaysSales(), recentSales(), receiptsIssuedToday(), recentReceipts(),
+               recentReceivedPurchases(), topSellingMedicines(), openPrescriptionCount(), openPrescriptions(),
+               expiryAlertRows(), lowStockRows()), built once per request by DashboardController::show(Request), which
+               passes each role's view only that role's values (the Cashier's: no purchase, supplier, cost or
+               prescription value; no prescription query runs for it). The component x-dashboard.time ("j M, g:i A",
+               no year) and x-dashboard.recent-sales (show-cashier). Singular wordings: "1 completed transaction",
+               "Within 1 day", "1 unit", "1 medicine line". The header date comes from the same "today". The kpi
+               `value` and the alert-card `count` are required props now (no dashboard shows a dash). DashboardShellTest's
+               "dashboard values are empty" test was replaced (approved) by "with no data, every figure is 0 or UGX 0
+               and every table shows its frozen empty state, never a dash", for the three roles.
+            MEASURED on MySQL 8.4.13, pharmacare_test (busy fixture, built after migrate:fresh + RoleSeeder, not
+            committed): one organization with Main and Second Branch and another organization. 2,050 medicines (2,000
+            ours, every tenth Inactive; 50 the other organization's), 20 categories; 30,500 batches (20,000 Main,
+            10,000 Second, 500 other; expiries two years back to two years ahead, one in five depleted); 500
+            customers, 50 suppliers; 10,300 sales with 30,967 sale items and 10,300 receipts (Main 7,000 with 60
+            today; Second 3,000 with 20 today; other 300 with 5 today; one sale in ten Cancelled, so 1,033 voided
+            receipts). Main sellers: cashier1 40%, cashier2 20%, cashier3 20%, cashier4 10%, the Administrator and the
+            Pharmacist 5% each, cashier5 none (2,794 / 1,377 / 1,396 / 728 / 0 sales). 2,000 purchases (1,400 Main,
+            600 Second; 70% Received, 20% Draft, 10% Cancelled; 3 items each); 2,000 prescriptions (1,400 Main, 600
+            Second; 10% Pending, 5% Processing, 75% Dispensed, 10% Cancelled; 2 items each).
+            One dashboard request through the HTTP kernel (signed-in user set on the guard; warm runs):
+               - Administrator: 16 queries, 154-157 ms, SQL 128 ms.
+               - Pharmacist: 18 queries, 253-270 ms, SQL 225 ms.
+               - Cashier with 2,794 sales (cashier1): 15 queries, 142-144 ms, SQL 116 ms.
+               - Cashier with no sale (cashier5): 12 queries (no receipt or customer eager load), 133-137 ms, SQL 118 ms.
+               These four were measured before the Cashier hint (decision 9). After adding it, the fixture was rebuilt
+               (same seed) and measured again: Administrator 16 queries, 185-198 ms; Pharmacist 18, 288-326 ms;
+               cashier1 15, 175-182 ms; cashier5 12, 167-186 ms; the hinted Recent Sales query 0.56 / 0.71 ms. Every
+               role was about 20% slower in that run, the Administrator's unchanged code included, so the difference
+               is the machine, not the hint; the query counts are the same.
+               The counts include the shell's own queries (role, organization, branch, settings). summary() runs once
+               in every role (one stock query and one batch query: 60 ms + 45 ms, the same as on Current Stock); the
+               Pharmacist's Expiry Alerts (42 ms) and Low Stock (63 ms) tables are the alert pages' queries. Everything
+               else is under 14 ms. The tests prove the count does not grow with the rows (1 row = 5 rows).
+            EXPLAIN (median of 7 runs):
+               - Today's Sales, Administrator / Pharmacist: sales range sales_history_index, 60 rows, 0.5 ms. Cashier:
+                 range sales_user_history_index (chosen without a hint), 24 rows, 0.5 ms; cashier5: ref
+                 sales_user_id_foreign, 1 row.
+               - Recent Sales, Administrator: ref sales_history_index backward index scan, LIMIT 5 stops early, 0.4 ms.
+                 Cashier WITHOUT a hint: sales_history_index backward scan filtered by user (EXPLAIN ANALYZE: the scan
+                 walks the branch's sales until five of this cashier's are found, so the cost grows with the other
+                 cashiers' sales since this one's last; 0.57-0.71 ms here, unbounded for a cashier whose last sale is
+                 old); WITH force index (sales_user_history_index): index lookup on this cashier's rows, 5 rows read,
+                 0.39-0.55 ms for cashier1-4 and 0.45 ms for cashier5. The same need as D20, so the hint is used.
+               - Receipts Generated (Cashier): receipts range receipts_list_index (60 rows) + sales eq_ref PRIMARY,
+                 0.8 ms; cashier5: sales ref sales_user_id_foreign first, then receipts_sale_unique, 0.6 ms.
+               - Recent Receipts (Cashier): receipts_list_index backward + sales eq_ref, 1.3 ms; cashier5 0.7 ms. The
+                 same plan as the Receipts list, which D22 left without a hint; no hint here either.
+               - Recent Purchases / Recent Receiving: purchases ref purchases_status_index (1,395 rows) + filesort, the
+                 items count by purchase_items_purchase_id_foreign, 4 ms. Not worth an index at this size.
+               - Pending Prescriptions count: prescriptions ref prescriptions_branch_id_foreign, 1,400 rows, 2.5 ms;
+                 rows: range prescriptions_list_index backward, 0.4 ms. No (organization_id, branch_id, status) index.
+               - Top Selling: sales range sales_history_index (670 rows in the window) + sale_items ref
+                 sale_items_sale_id_foreign + medicines eq_ref, temporary + filesort of the grouped rows, 13.7 ms.
+               - Active Medicines: index_merge of medicines_status_index and the organization key, 1.9 ms.
+Reason:     The dashboard is the first page after sign-in and must never disagree with the pages it summarizes, so it
+            calls the module pages' own queries and policies with the same "today", for the active branch, and writes
+            nothing; organization-wide figures are reports.
+Affected:   L16; L11A / L15 (CurrentStock summary(), lowStockAlerts(), expiryAlerts()), L12 / L12B (SalePolicy,
+            Completed only), L13 (ReceiptPolicy, valid receipts), L14 (PrescriptionPolicy, Pending + Processing), L9 /
+            L10 (Received purchases by received_at; the D16 note replaced), L17 (organization-wide figures and the Top
+            Selling rule), L20 (dashboard reconciliation), L21 (the dashboard cost with real volumes). Documents:
+            ROADMAP.md, ROLE_PERMISSION_MATRIX.md sections 7 and 34, FRONTEND_INVENTORY.md (screen map, question 24,
+            the escaping note), CLAUDE.md, README.md.
+Migration:  none.
+Frontend:   the three dashboard views (frozen markup, real values), components/dashboard (time and recent-sales new;
+            kpi and alert-cards without the dash fallback; header with the shared date). No CSS or JavaScript change.
+            Deliberate differences: the Top Selling line and the date-and-time format ("Within N days" is the frozen
+            note, replacing the placeholder "Within the expiry warning period"). Deliberate addition: the
+            reference links.
+SaaS:       None. Every query is scoped to the organization (and the active branch); nothing is stored.
+```
+
 ---
 
 # 136. Recommended Git Strategy

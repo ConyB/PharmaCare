@@ -337,6 +337,14 @@ The Cashier should not see:
 - system configuration;
 - sensitive inventory management controls.
 
+## As built in L16 (plan D25)
+
+- **Scope:** every dashboard figure and table is for the **active branch**, for all three roles, the Administrator included (organization-wide "All Branches" figures belong to L17 Reports). The one exception is **Active Medicines** (Administrator and Pharmacist), the organization's Active medicines, as on the Medicines page.
+- **Administrator:** Active Medicines, Saleable Stock, Low Stock Medicines, Expiring Batches, Today's Sales (every seller's Completed sales in the branch); Recent Sales (with the Cashier column), Recent Purchases (Received only), Operational Alerts, Top Selling Medicines (last 30 days). No purchase totals and no user or supplier counts (not on the frozen dashboard).
+- **Pharmacist:** Active Medicines, Low Stock Medicines, Expiring Batches, Pending Prescriptions (Pending + Processing), Today's Pharmacy Sales (every seller's Completed sales in the branch, as in Sales History); Expiry Alerts, Pending Prescriptions, Low Stock and Recent Receiving (Received purchases) tables. No user-management or settings widget.
+- **Cashier:** Today's Sales and Transactions (**own** Completed sales only), Receipts Generated (**own** valid receipts only), Low Stock Awareness (Low Stock + Out of Stock counts), own Recent Sales and Recent Receipts, the two Stock Awareness cards. **No supplier, purchase, cost or prescription data**, and no prescription query runs for the Cashier.
+- Reference numbers on the dashboards link to their details pages only when the user may open them (the target pages keep their own policy checks). Hidden values are not passed to the view at all.
+
 ---
 
 # 8. Medicine Categories Permissions
@@ -1643,7 +1651,7 @@ This distinction should later be reflected in Laravel queries and policies.
 
 | Metric | Administrator | Pharmacist | Cashier |
 |---|---|---|---|
-| Total Medicines | Yes | Yes | Optional |
+| Total Medicines | Yes | Yes | Optional (L16: not shown) |
 | Current Stock Summary | Yes | Yes | Limited |
 | Low Stock Count | Yes | Yes | Yes |
 | Expiring Soon Count | Yes | Yes | Limited |
@@ -1655,6 +1663,8 @@ This distinction should later be reflected in Laravel queries and policies.
 | User Count | Yes | No | No |
 | Supplier Count | Yes | Optional | No |
 | Prescription Activity | Yes | Yes | No (L14, plan D23: the Cashier has no prescription access) |
+
+**As built in L16 (plan D25):** every metric is for the **active branch** (Total Medicines, shown as Active Medicines, is the organization's catalog); organization-wide figures are L17 reports. Administrator: Active Medicines, Saleable Stock, Low Stock, Expiring Batches, the Expired / Out of Stock / Low Stock / Expiring Soon alert counts, Today's Sales, Recent Sales, Recent Purchases (Received), Top Selling (no purchase totals, user or supplier counts: not on the frozen dashboard; Prescription Activity is the Pharmacist's dashboard only). Pharmacist: Active Medicines, Low Stock, Expiring Batches, Pending Prescriptions (Pending + Processing), Today's Pharmacy Sales (every seller in the branch), the Expiry Alerts, Low Stock, Pending Prescriptions and Recent Receiving tables. Cashier: **own** Today's Sales, Transactions, Receipts Generated (valid only), Recent Sales and Recent Receipts; Low Stock Awareness and the Out of Stock / Low Stock counts; no purchase, supplier, cost or prescription data.
 
 ---
 
