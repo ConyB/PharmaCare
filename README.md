@@ -35,6 +35,8 @@ A branch-aware Pharmacy Management System for Uganda, built with Laravel and a B
 
 **Prescriptions and dispensing** (since L14): the Administrator and the Pharmacist record, edit, process and cancel prescriptions (`/prescriptions`, `PRE-<year>-<number>`) in their working branch; the Cashier has no access to prescriptions. Recording or editing a prescription never changes stock. Dispense opens a locked checkout page (`/prescriptions/{id}/dispense`) with the prescription's customer and items; Complete Sale makes a normal sale through the same `SaleCheckoutService` as the Point of Sale (FEFO batches, movements, receipt), which also locks the prescription and refuses a second Completed sale for it, so a prescription is dispensed at most once. Cancelling that sale returns the prescription to Pending, so it can be dispensed again.
 
+**Low Stock and Expiry Alerts** (since L15): `/alerts/low-stock` lists the working branch's Active medicines that are Low Stock or Out of Stock (Out of Stock first), and `/alerts/expiry` lists its batches with stock left that have expired or expire within the warning period (expired first). Every card and row comes from `App\Support\CurrentStock`, so the alerts always agree with Current Stock and the Medicines list; nothing is stored and nothing on these pages writes. Every role sees them; the Cashier sees the same rows for awareness, without buttons or cost data. Expired stock leaves the list when the Administrator writes it off on Stock Details.
+
 ## Tech stack
 
 - Laravel 13, PHP 8.5, MySQL 8.4 (local databases `pharmacare` and `pharmacare_test`), hosted on Laravel Cloud

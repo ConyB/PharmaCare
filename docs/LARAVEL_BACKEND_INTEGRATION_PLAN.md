@@ -1698,6 +1698,8 @@ vs
 central expiryWarningDays
 ```
 
+**Built in L15 (decision D24):** no service and no alert records: Low Stock rows are `CurrentStock::lowStockAlerts()` (`addTo()` + Active + `whereStatus()`), Expiry rows are `CurrentStock::expiryAlerts()` (the branch's batches with stock left whose expiry is on or before `today + warning days`), and every card comes from `CurrentStock::summary()` (which gained `expiredBatches` and `unitsAtRisk`), with one "today" per request. All three roles, the active branch only; the Cashier gets "Awareness only". No index (EXPLAIN in D24).
+
 ---
 
 # 56. Expiry Rules
@@ -4400,6 +4402,108 @@ Frontend:   Prescriptions list, details, Add / Edit, the dispensing page (prescr
             the dispensing page has its own route instead of /pos, the list's SAL- line shows only the Completed sale.
 SaaS:       None. Every query is scoped to the organization and the active branch; the reference sequence is per
             organization.
+```
+
+**D24 — L15 Alerts (approved)**
+
+```text
+Decision:   1. ROLES: Low Stock Alerts (/alerts/low-stock, alerts.low-stock) and Expiry Alerts (/alerts/expiry,
+               alerts.expiry) for all three roles, GET only, the ACTIVE branch only (CurrentStock::forRequest; a branch id
+               from the browser is ignored; no "All Branches", which is a reporting scope for L17). Middleware auth,
+               active, no-store and NO role middleware (as /stock); MedicineBatchPolicy::viewAny in the controller. No
+               route binding: nothing is looked up by id. The sidebar's Low Stock and Expiry Alerts are links for every
+               role. Browser and topbar titles "Low Stock Alerts" and "Expiry Alerts". One thin AlertController
+               (lowStock(), expiry()); views resources/views/alerts/{low-stock,expiry,_card}.blade.php.
+            2. CASHIER: the same cards and rows; no row buttons, only the frozen "Awareness only"; no Batch Details
+               modals (and their receiving relations are not even loaded); no Go to Purchases; no cost or receiving
+               field anywhere in the HTML. $showActions (Gate::any is-admin / is-pharmacist) decides the buttons and the
+               modals only; it is not a permission.
+            3. INACTIVE MEDICINES: excluded from Low Stock (frozen getLowStockAlerts, summary()'s lowStock / outOfStock);
+               included in Expiry Alerts (frozen getExpiryAlertBatches, summary()'s batch figures): an inactive
+               medicine's expired stock still has to be written off.
+            4. FIGURES: CurrentStock::summary() gained expiredBatches (batches with stock, expiry_date < today) and
+               unitsAtRisk (remaining units of batches with stock and expiry_date <= today + warning days) in its batch
+               query (same bound dates, same forced index); existing callers unchanged. Cards: Low Stock Medicines =
+               lowStock, Out of Stock Medicines = outOfStock, Expired Batches = expiredBatches, Expiring Soon =
+               expiringBatches (the Current Stock card), Units at Risk = unitsAtRisk. Rows: CurrentStock::lowStockAlerts()
+               (addTo() + Active + whereStatus(Low Stock, Out of Stock); whereStatus() now takes one or more statuses)
+               and CurrentStock::expiryAlerts() (the branch's batches with quantity_remaining > 0 and expiry_date <=
+               warningUntil(); Expired adds expiry_date < today, Expiring Soon expiry_date >= today, all bound values,
+               never CURDATE()). ONE CurrentStock per request: the cards, rows, badges, days labels
+               (CurrentStock::daysToExpiry() / expiryDaysLabel()) and modals share one "today" even across midnight
+               (AlertFiguresTest moves the clock past midnight during the request). Tests prove: the cards equal the
+               list totals per status, Units at Risk equals the sum of Quantity Remaining over all expiry rows, and the
+               alert cards equal the Current Stock and Medicines cards, with and without filters.
+            5. ACTIONS: Low Stock rows (Administrator, Pharmacist): Medicine (pill) and Stock (boxes), frozen. Expiry
+               rows: Batch (boxes; opens the shared inventory/stock/_batch-modal, one per row, at most 4), Medicine
+               (pill), and a DELIBERATE ADDITION, Stock (boxes, the same label and icon as on Low Stock) to Stock
+               Details, where the Administrator writes an expired batch off. Order Batch · Medicine · Stock.
+            6. GO TO PURCHASES: Administrator only (@can is-admin), links to purchases.index.
+            7. DOUBLED DAYS LABEL: the frozen Expiry screen shows the days label under the date and again in Days to
+               Expiry; kept as frozen.
+            8. FILTERS: GET parameters search, category, status and page through ListFilter. Status values are exactly
+               the frozen labels (Low Stock, Out of Stock; Expired, Expiring Soon); anything else ("In Stock", "Safe",
+               junk, an array) and a category that is not the organization's are no filter, never an error. Low Stock
+               searches name, generic name and strength; Expiry searches medicine name, generic name and batch number.
+               Category lists every category of the organization (as Current Stock). 4 per page, the numbered pager,
+               "Showing a–b of n alerts", the "N alert(s)" count of the filtered rows; paging keeps the filters; a page
+               past the end redirects to the last page (as Current Stock). Sorts: Low Stock by saleable stock, name, id
+               (Out of Stock always has saleable 0, so it sorts first: the frozen order without a CASE); Expiry by
+               expiry date, id (every Expired date is before today and every Expiring Soon date is today or later, so
+               Expired sorts first: the frozen order without a CASE). Deliberate differences from the frozen screen:
+               search submits on Enter or the Search button (frozen: as you type) and Reset Filters shows only while a
+               filter is active (frozen: always), both as on Current Stock (the shared x-filter-bar and forms.js
+               data-auto-submit; no new JavaScript).
+            9. DASHBOARD: links only, figures stay dashes until L16; no sidebar badges. Administrator: Expired Batches →
+               alerts.expiry?status=Expired, Out of Stock → alerts.low-stock?status=Out of Stock, Low Stock Items →
+               alerts.low-stock?status=Low Stock, Expiring Soon → alerts.expiry?status=Expiring Soon (the frozen
+               data-dashboard-alert-filter values). Pharmacist: View All Expiry Alerts, the Expiry Alerts quick action,
+               View Low Stock. Cashier: BOTH Stock Awareness cards (Out of Stock, Low Stock Medicines) → Current Stock
+               without a filter, as frozen (they were still "not available" after L11A). x-dashboard.alert-cards takes
+               an optional url (with an aria-label "View <label>"); dashboard.css styles `.dashboard-alert a` like the
+               frozen button.
+           10. INDEX: none, and no index hint. EXPLAIN on MySQL 8.4.13, pharmacare_test, after ANALYZE: 2,000 medicines
+               (10% inactive), 20 categories, 20,000 batches in the branch (10,000 in another), expiries 2 years back to
+               2 years ahead (1,785 alert rows: 1,479 Expired, 306 Expiring Soon).
+               - Low Stock (unchanged addTo() plan): medicines ref medicines_status_index (temporary, filesort) + derived
+                 batch totals through the forced medicine_batches_stock_index (15,042 rows): page 61 ms, count 60 ms;
+                 Out of Stock 59 / 64 ms; Low Stock + search 59 / 59 ms; category 53 / 54 ms. The same per-medicine
+                 branch total Current Stock and summary() already compute (summary() 103 ms); no index changes it.
+               - Expiry, as built: medicine_batches ref medicine_batches_branch_id_foreign (15,042 rows, filesort of
+                 the ~1,800 matches): all 39 ms / count 33 ms; Expired 41 / 33; Expiring Soon 40 / 34; search (+ eq_ref
+                 medicines subquery) 49 / 40; category (medicines category index first, then the stock index) 2.3 /
+                 1.8 ms. With FORCE INDEX medicine_batches_stock_index: 29 / 30 / 9 / 37 ms.
+               - With a temporary (organization_id, branch_id, expiry_date) index (created, measured, dropped): range
+                 scan without filesort, page 0.85 / 0.92 / 0.69 / 1.19 ms, but the counts stay 27 / 33 / 1.6 / 43 ms
+                 (the range reads every expired batch the branch ever had and checks quantity_remaining row by row).
+               Not added: the page cost is dominated by summary() (already paid by every stock page) and the count,
+               which the index does not help; it would add a migration and an index on every batch insert. Look again
+               in L21 with real volumes.
+           11. NO WRITES, NO LOCKS: no alert table or stored alert, no lock, no new concurrency round (the next round
+               letter stays AQ); scripts/concurrency-check.php was not run (no locking class changed). AlertNoWritesTest
+               snapshots medicines, medicine_batches, stock_movements, sales, receipts and prescriptions and the query
+               log (no INSERT, UPDATE, DELETE or REPLACE; sessions and cache are `array` in tests, so nothing is
+               excluded) around both pages for each role, and scans the controller and views.
+           12. ALSO DECIDED: x-table-card gained an optional `heading` slot (drawn inside the card above the table, the
+               frozen .alerts-table-heading); the frozen alerts-summary-card markup is the partial alerts/_card; the
+               "strength · dosage form" line drops an empty part on both pages (the frozen Expiry row would print
+               "undefined"); the header uses x-page-header class="alerts-header" (breadcrumbs class as on every other
+               page). INFORMATION_ARCHITECTURE.md sections 37 and 38 (Shortage column, Expiry Date Range filter, View
+               Stock for the Cashier) are older than the frozen alerts.js and ROLE_PERMISSION_MATRIX.md sections 23 and
+               24; the frozen screen and the matrix are followed and the IA corrected.
+Reason:     Alerts must never disagree with Current Stock or the Medicines list, so they are the same CurrentStock queries
+            with the same "today", read-only, for the active branch; the Cashier needs awareness, not actions.
+Affected:   L15; L11A (CurrentStock: summary() keys, whereStatus(), lowStockAlerts(), expiryAlerts(), daysToExpiry(),
+            expiryDaysLabel()), the dashboards (links), x-table-card, x-dashboard.alert-cards; L16 (dashboard figures and
+            tables from summary() and the same two queries), L17 (alert reports reuse the same queries), L21 (look at
+            the expiry index again with real volumes). Documents: ROADMAP.md, ROLE_PERMISSION_MATRIX.md sections 23
+            and 24, FRONTEND_INVENTORY.md (screen map, role notes, page titles), INFORMATION_ARCHITECTURE.md (sections
+            36-38, the route list), CLAUDE.md, README.md.
+Migration:  none.
+Frontend:   the two alert pages (alerts.css as frozen, medicines.css for .medicine-secondary), the sidebar links, the
+            dashboard links (dashboard.css: one selector). Deliberate addition: the Stock button on expiry rows.
+            Deliberate differences: search on Enter / Search, Reset Filters only while a filter is active.
+SaaS:       None. Every query is scoped to the organization and the active branch.
 ```
 
 ---

@@ -93,14 +93,34 @@ class CurrentStock
     }
 
     /**
-     * Only medicines with this stock status. Call it after addTo().
+     * Only medicines with this stock status, or with any of several (one or more statuses). Call it after addTo().
      *
      * @param  Builder<Medicine>  $medicines
      * @return Builder<Medicine>
      */
-    public function whereStatus(Builder $medicines, StockStatus $status): Builder
+    public function whereStatus(Builder $medicines, StockStatus ...$statuses): Builder
     {
-        return $medicines->whereRaw(self::statusSql().' = ?', [$status->value]);
+        return $medicines->whereRaw(self::statusSql().' IN ('.implode(', ', array_fill(0, count($statuses), '?')).')', array_map(fn (StockStatus $status): string => $status->value, $statuses));
+    }
+
+    /**
+     * The Low Stock Alerts rows (frozen getLowStockAlerts): ACTIVE medicines whose status is Low Stock or Out of Stock, or
+     * only the one status given, with their figures. The same rule as summary()'s lowStock and outOfStock cards.
+     *
+     * Order: saleable stock (lowest first), then name, then id. That is the frozen "Out of Stock first" order without a
+     * CASE: Out of Stock always has saleable = 0 and Low Stock always has saleable > 0, so Out of Stock sorts first.
+     *
+     * @return Builder<Medicine>
+     */
+    public function lowStockAlerts(?StockStatus $only = null): Builder
+    {
+        $medicines = $this->addTo(Medicine::forOrganization($this->organizationId))
+            ->where('medicines.status', RecordStatus::Active->value);
+
+        return $this->whereStatus($medicines, ...($only ? [$only] : [StockStatus::LowStock, StockStatus::OutOfStock]))
+            ->orderBy('saleable_stock')
+            ->orderBy('medicines.name')
+            ->orderBy('medicines.id');
     }
 
     /**
@@ -114,6 +134,51 @@ class CurrentStock
         return $medicines->whereRaw(self::riskSql().' = ?', [$risk->value]);
     }
 
+    /**
+     * The Expiry Alerts rows (frozen getExpiryAlertBatches): the ACTIVE branch's batches with stock left whose ExpiryStatus
+     * is Expired or Expiring Soon (or only the one status given), of every medicine, Active or Inactive (an inactive
+     * medicine's expired stock still has to be written off). The same bound dates and comparisons as ExpiryStatus::of()
+     * and summary()'s expiredBatches, expiringBatches and unitsAtRisk. A sold-out or written-off batch (0 left) is not one.
+     *
+     * Order: expiry date, then id. That is the frozen "Expired first" order without a CASE: every Expired date is before
+     * today, and every Expiring Soon date is today or later, so all Expired batches sort first.
+     *
+     * @return Builder<MedicineBatch>
+     */
+    public function expiryAlerts(?ExpiryStatus $only = null): Builder
+    {
+        $today = $this->today->toDateString();
+
+        return MedicineBatch::forOrganization($this->organizationId)
+            ->inBranch($this->branch)
+            ->where('quantity_remaining', '>', 0)
+            ->where('expiry_date', '<=', $this->warningUntil()->toDateString())
+            ->when($only === ExpiryStatus::Expired, fn (Builder $query) => $query->where('expiry_date', '<', $today))
+            ->when($only === ExpiryStatus::ExpiringSoon, fn (Builder $query) => $query->where('expiry_date', '>=', $today))
+            ->when($only === ExpiryStatus::Safe, fn (Builder $query) => $query->whereRaw('1 = 0'))
+            ->orderBy('expiry_date')
+            ->orderBy('id');
+    }
+
+    /** Whole days from this request's today to the batch's expiry date: negative once expired, 0 on its last day. */
+    public function daysToExpiry(MedicineBatch $batch): int
+    {
+        return (int) round($this->today->diffInDays($batch->expiry_date->toDateString()));
+    }
+
+    /** The frozen alerts.js daysLabel(): "Expired 3 days ago", "Expires today", "Expires in 1 day" (singular for 1). */
+    public function expiryDaysLabel(MedicineBatch $batch): string
+    {
+        $days = $this->daysToExpiry($batch);
+        $count = fn (int $number): string => $number.' '.($number === 1 ? 'day' : 'days');
+
+        return match (true) {
+            $days < 0 => 'Expired '.$count(-$days).' ago',
+            $days === 0 => 'Expires today',
+            default => 'Expires in '.$count($days),
+        };
+    }
+
     /** One medicine with its figures (Stock Details, Medicine Details): the same SQL as the lists. */
     public function forMedicine(Medicine $medicine): Medicine
     {
@@ -123,10 +188,16 @@ class CurrentStock
     }
 
     /**
-     * The Current Stock cards (frozen stock.js listing()). The three medicine figures count ACTIVE medicines only; the two
-     * batch figures count every batch with stock in the branch. Filters never change them.
+     * The Current Stock cards (frozen stock.js listing()) and the alert cards (alerts.js, L15). The three medicine figures
+     * count ACTIVE medicines only; the batch figures count every batch with stock in the branch, whatever its medicine's
+     * status. Filters never change them.
      *
-     * @return array{saleableUnits: int, lowStock: int, outOfStock: int, expiringBatches: int, expiredQuantity: int}
+     *   expiringBatches   batches with stock that are Expiring Soon
+     *   expiredQuantity   remaining units of batches that are Expired
+     *   expiredBatches    batches with stock that are Expired (the Expiry Alerts card)
+     *   unitsAtRisk       remaining units of every Expired or Expiring Soon batch (the Expiry Alerts card)
+     *
+     * @return array{saleableUnits: int, lowStock: int, outOfStock: int, expiringBatches: int, expiredQuantity: int, expiredBatches: int, unitsAtRisk: int}
      */
     public function summary(): array
     {
@@ -146,6 +217,8 @@ class CurrentStock
             ->where('quantity_remaining', '>', 0)
             ->selectRaw('COALESCE(SUM(expiry_date >= ? AND expiry_date <= ?), 0) AS expiring_batches', [$this->today->toDateString(), $this->warningUntil()->toDateString()])
             ->selectRaw('COALESCE(SUM(CASE WHEN expiry_date < ? THEN quantity_remaining ELSE 0 END), 0) AS expired_quantity', [$this->today->toDateString()])
+            ->selectRaw('COALESCE(SUM(expiry_date < ?), 0) AS expired_batches', [$this->today->toDateString()])
+            ->selectRaw('COALESCE(SUM(CASE WHEN expiry_date <= ? THEN quantity_remaining ELSE 0 END), 0) AS units_at_risk', [$this->warningUntil()->toDateString()])
             ->first();
 
         return [
@@ -154,6 +227,8 @@ class CurrentStock
             'outOfStock' => (int) $medicines->out_of_stock,
             'expiringBatches' => (int) $batches->expiring_batches,
             'expiredQuantity' => (int) $batches->expired_quantity,
+            'expiredBatches' => (int) $batches->expired_batches,
+            'unitsAtRisk' => (int) $batches->units_at_risk,
         ];
     }
 

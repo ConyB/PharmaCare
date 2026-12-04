@@ -1122,6 +1122,8 @@ Allowed:
 
 The Cashier should not receive procurement controls.
 
+**Built in L15 (plan D24):** `/alerts/low-stock`, every role, the active branch only (the Administrator's selected branch). Administrator: Go to Purchases (the procurement follow-up) plus the Medicine and Stock buttons; Pharmacist: Medicine and Stock; Cashier: the same cards, search, filters and rows, with "Awareness only" in place of the buttons and no Go to Purchases. Reports are L17.
+
 ---
 
 # 24. Expiry Alerts Permissions
@@ -1168,6 +1170,8 @@ Not allowed:
 
 - Manage expiry records
 - Adjust expired stock
+
+**Built in L15 (plan D24):** `/alerts/expiry`, every role, the active branch only, read-only. Administrator and Pharmacist: Batch (the Batch Details modal with receiving and cost data), Medicine and Stock buttons; the Administrator's stock actions (write-off of expired stock) stay on Stock Details (L11B). Cashier: the same cards, search, filters and rows (status, quantity, expiry date, days), with "Awareness only" in place of the buttons, no Batch modal and no cost, supplier or receiving data. Reports are L17.
 
 ---
 
