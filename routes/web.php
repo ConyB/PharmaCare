@@ -129,6 +129,7 @@ Route::middleware(['auth', 'active', 'no-store'])->group(function () {
         Route::get('/purchases', 'purchases')->name('purchases');
         Route::get('/low-stock', 'lowStock')->name('low-stock');
         Route::get('/expiry', 'expiry')->name('expiry');
+        Route::get('/movements', 'movements')->name('movements');
     });
 
     // Suppliers. The Pharmacist may look (index only); everything that writes is Administrator only. There is no delete

@@ -15,7 +15,7 @@ function reportTabs(): array
         'Purchases Report' => 'reports.purchases',
         'Low Stock Report' => 'reports.low-stock',
         'Expiry Report' => 'reports.expiry',
-        'Stock Movement Report' => null,
+        'Stock Movement Report' => 'reports.movements',
     ];
 }
 

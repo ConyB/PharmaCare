@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Enums\ExpiryStatus;
+use App\Enums\MovementType;
 use App\Enums\PaymentMethod;
 use App\Enums\PurchaseStatus;
 use App\Enums\SaleStatus;
@@ -11,6 +12,7 @@ use App\Models\MedicineBatch;
 use App\Models\MedicineCategory;
 use App\Models\Purchase;
 use App\Models\Sale;
+use App\Models\StockMovement;
 use App\Models\Supplier;
 use App\Support\Brand;
 use App\Support\CurrentStock;
@@ -54,7 +56,7 @@ class ReportController extends Controller
             'description' => 'Review medicines requiring replenishment by branch.', 'statusLabel' => 'Stock Status', 'allStatuses' => 'All Statuses'],
         'expiry' => ['label' => 'Expiry Report', 'icon' => 'calendar-clock', 'route' => 'reports.expiry', 'period' => false,
             'description' => 'Review batch-level expiry risk and remaining units.', 'statusLabel' => 'Expiry Status', 'allStatuses' => 'All Alerts'],
-        'movements' => ['label' => 'Stock Movement Report', 'icon' => 'arrow-left-right', 'route' => null, 'period' => true,
+        'movements' => ['label' => 'Stock Movement Report', 'icon' => 'arrow-left-right', 'route' => 'reports.movements', 'period' => true,
             'description' => 'Review the immutable inventory movement ledger.'],
     ];
 
@@ -98,6 +100,22 @@ class ReportController extends Controller
         $report = (new PeriodReports($scope, $period, $request->user()))->purchases($filters['search'], $filters['supplierId'], $filters['status']);
 
         return $this->show($request, 'purchases', $scope, $period, $filters, $report);
+    }
+
+    public function movements(Request $request): View|RedirectResponse
+    {
+        Gate::authorize('viewAny', StockMovement::class);
+
+        [$scope, $period] = $this->context($request);
+        // All seven types are offered (D26), not only those present as on the Stock Movements page: a type is a fact of the
+        // ledger, not of one branch. A value that is not a type is no filter.
+        $filters = [
+            'search' => ListFilter::text('search'),
+            'type' => MovementType::tryFrom(ListFilter::text('type')),
+        ];
+        $report = (new PeriodReports($scope, $period, $request->user()))->movements($filters['search'], $filters['type']);
+
+        return $this->show($request, 'movements', $scope, $period, $filters, $report);
     }
 
     public function inventory(Request $request): View|RedirectResponse

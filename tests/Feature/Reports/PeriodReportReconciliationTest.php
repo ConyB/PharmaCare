@@ -1,9 +1,11 @@
 <?php
 
+use App\Enums\MovementDirection;
 use App\Enums\SaleStatus;
 use App\Models\Branch;
 use App\Models\Purchase;
 use App\Models\Sale;
+use App\Models\StockMovement;
 use App\Support\ActiveBranch;
 use App\Support\Money;
 use Illuminate\Support\Carbon;
@@ -220,6 +222,84 @@ test('All Branches Purchases is exactly the branch reports put together; its car
         ->and(statCardValue($html, 'Purchase Value'))->toBe(Money::ugx(Money::fromCents(rowsMoneyCents($rows->where(4, 'Received')->all(), 3))))
         ->and(statCardValue($html, 'Draft Purchases'))->toBe((string) $rows->where(4, 'Draft')->count());
 })->with('purchase windows');
+
+/**
+ * A Stock Movement Report row as the Stock Movements page's columns: date, medicine, batch, type, direction, quantity,
+ * reference, user (the page's Date cell reads "15 Jun 2026", its time is a second element).
+ */
+function movementReportAsLedgerRow(array $row): array
+{
+    return [substr($row[0], 0, 11), ...array_slice($row, 1, 7)];
+}
+
+/** A Stock Movements page row in the report's words: its missing batch and user texts and its IN / OUT. */
+function ledgerAsMovementReportRow(array $row): array
+{
+    return [$row[0], $row[1], $row[2] === 'Unavailable batch' ? '—' : $row[2], $row[3], MovementDirection::from($row[4])->shortLabel(), $row[5], $row[6], $row[7] === 'Unattributed' ? 'Unavailable' : $row[7]];
+}
+
+/** The units of some report-shaped rows (direction at $direction, quantity next to it) moved in one direction. */
+function rowsUnits(array $rows, string $wanted, int $direction): int
+{
+    return array_sum(array_map(fn (array $row): int => $row[$direction] === $wanted ? (int) $row[$direction + 1] : 0, $rows));
+}
+
+// The Stock Movements page takes the same Date select, From and To as Sales History, so the sales windows apply.
+test('Current Branch Stock Movement equals the Stock Movements page row for row, for every window, with and without filters', function (string $role, array $period, array $window) {
+    [, $organization, $main] = signedInAs($role);
+    periodReportFixture($organization, $main);
+
+    foreach ([[], ['search' => 'Rec Cashier'], ['search' => 'REF-SALE'], ['type' => 'SALE'], ['search' => 'MV-', 'type' => 'ADJUSTMENT_IN']] as $filters) {
+        $report = array_map('movementReportAsLedgerRow', rowsOfEveryPage('reports.movements', [...$period, ...$filters]));
+        $ledger = array_map('ledgerAsMovementReportRow', rowsOfEveryPage('stock-movements.index', [...$window, ...$filters]));
+
+        expect($report)->toBe($ledger);
+    }
+    expect(rowsOfEveryPage('reports.movements', $period))->not->toBe([]);
+})->with(['admin', 'pharmacist'])->with('sales windows');
+
+test('the Stock Movement cards equal the Stock Movements page\'s rows for the same window', function (array $period, array $window) {
+    [, $organization, $main] = signedInAs('pharmacist');
+    periodReportFixture($organization, $main);
+
+    $html = $this->get(route('reports.movements', $period))->getContent();
+    $ledger = array_map('ledgerAsMovementReportRow', rowsOfEveryPage('stock-movements.index', $window));
+
+    expect(statCardValue($html, 'Stock In'))->toBe((string) rowsUnits($ledger, 'In', 4))
+        ->and(statCardValue($html, 'Stock Out'))->toBe((string) rowsUnits($ledger, 'Out', 4))
+        ->and(statCardValue($html, 'Movement Records'))->toBe((string) count($ledger));
+})->with('sales windows');
+
+test('All Branches Stock Movement is exactly the branch reports put together; its cards are their sum', function (array $period, array $window) {
+    [, $organization, $main] = signedInAs('admin');
+    $fixture = periodReportFixture($organization, $main);
+
+    $all = rowsOfEveryPage('reports.movements', ['scope' => 'all', ...$period]);
+    $byBranch = collect($all)->groupBy(1)->map(fn ($rows) => $rows->map(fn (array $row): array => movementReportAsLedgerRow([$row[0], ...array_slice($row, 2)]))->all());
+
+    $ledger = function (Branch $branch) use ($window): array {
+        $this->withSession([ActiveBranch::SESSION_KEY => $branch->id]);
+
+        return array_map('ledgerAsMovementReportRow', rowsOfEveryPage('stock-movements.index', $window));
+    };
+    // The Inactive Third branch cannot be the active branch: its rows are its movements of the window, newest first.
+    $expected = array_filter([
+        'Main Branch' => $ledger($main),
+        'Second Branch' => $ledger($fixture['second']),
+        'Third Branch (Inactive)' => StockMovement::forOrganization($organization)->inBranch($fixture['third'])->with(['medicine', 'batch', 'user'])->orderByDesc('occurred_at')->orderByDesc('id')->get()
+            ->filter(fn (StockMovement $movement): bool => periodContains($period, $movement->occurred_at))
+            ->map(fn (StockMovement $movement): array => [$movement->occurred_at->format('d M Y'), $movement->medicine->name, $movement->batch?->batch_number ?? '—', $movement->movement_type->label(),
+                $movement->direction->shortLabel(), (string) $movement->quantity, $movement->reference_number ?? '—', $movement->user?->name ?? 'Unavailable'])->values()->all(),
+    ]);
+    expect($byBranch->sortKeys()->all())->toBe($expected);
+
+    $this->withSession([ActiveBranch::SESSION_KEY => $main->id]);
+    $html = $this->get(route('reports.movements', ['scope' => 'all', ...$period]))->getContent();
+    $rows = collect($expected)->flatten(1)->all();
+    expect(statCardValue($html, 'Stock In'))->toBe((string) rowsUnits($rows, 'In', 4))
+        ->and(statCardValue($html, 'Stock Out'))->toBe((string) rowsUnits($rows, 'Out', 4))
+        ->and(statCardValue($html, 'Movement Records'))->toBe((string) count($rows));
+})->with('sales windows');
 
 /** Whether a date-time is inside a report window of the fixture's clock (2026-06-15), for rows read without a page. */
 function periodContains(array $period, Carbon $at): bool

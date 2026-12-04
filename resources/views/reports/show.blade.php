@@ -129,6 +129,19 @@
             @endforeach
           </select>
         </div>
+      @elseif ($current === 'movements')
+        <div class="filter-control">
+          <label class="form-label" for="reportMovement">Movement Type</label>
+          <select id="reportMovement" class="form-select" name="type" data-auto-submit>
+            <option value="all">All Movement Types</option>
+            {{-- All seven types in MovementType's declared order (D26): the frozen four keep their order, Sale Cancelled
+                 follows Sale and the two write-offs come last (Purchase Receipt, Sale, Sale Cancelled, Adjustment In,
+                 Adjustment Out, Expired Stock, Damaged Stock). --}}
+            @foreach (\App\Enums\MovementType::cases() as $option)
+              <option value="{{ $option->value }}" @selected($type === $option)>{{ $option->label() }}</option>
+            @endforeach
+          </select>
+        </div>
       @endif
       <div class="report-toolbar-actions">
         @if ($current !== 'overview')

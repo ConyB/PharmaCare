@@ -7,6 +7,7 @@ use App\Models\MedicineCategory;
 use App\Models\Organization;
 use App\Models\Purchase;
 use App\Models\Sale;
+use App\Models\StockMovement;
 use App\Models\Supplier;
 use App\Models\User;
 use Illuminate\Support\Carbon;
@@ -77,4 +78,22 @@ test('the Purchases Report prints the supplier, invoice number, user and branch 
             ->toContain(e('<b>Supply</b> & "Co"'))->toContain(e('<em>INV-1</em>'))->toContain(e("<b>Seller</b> O'Neil"));
     }
     expect($this->get(route('reports.purchases', ['scope' => 'all']))->getContent())->toContain(e("<i>Kira</i> O'Hara"));
+});
+
+test('the Stock Movement Report prints the medicine, batch, reference, user and branch names as text, in both scopes and when searched', function () {
+    [, $organization, $main] = signedInAs('admin');
+    $names = typedPeriodNames($organization);
+    $medicine = Medicine::factory()->create(['organization_id' => $organization->id, 'name' => '<u>Med</u> & "Co"']);
+    foreach ([$main, $names['branch']] as $branch) {
+        StockMovement::factory()->create(['medicine_batch_id' => stockBatch($medicine, $branch, 5, '2027-01-01', ['batch_number' => '<em>B-1</em>'])->id,
+            'user_id' => $names['user']->id, 'reference_number' => '<s>REF</s>', 'occurred_at' => '2026-06-15 09:00:00']);
+    }
+
+    foreach ([[], ['scope' => 'all'], ['scope' => 'all', 'search' => 'B-1'], ['scope' => 'all', 'search' => "O'Neil"]] as $query) {
+        $html = $this->get(route('reports.movements', $query))->assertOk()->getContent();
+
+        expect($html)->not->toContain('<u>Med</u>')->not->toContain('<em>B-1</em>')->not->toContain('<s>REF</s>')->not->toContain('<b>Seller</b>')->not->toContain('<i>Kira</i>')
+            ->toContain(e('<u>Med</u> & "Co"'))->toContain(e('<em>B-1</em>'))->toContain(e('<s>REF</s>'))->toContain(e("<b>Seller</b> O'Neil"));
+    }
+    expect($this->get(route('reports.movements', ['scope' => 'all']))->getContent())->toContain(e("<i>Kira</i> O'Hara"));
 });

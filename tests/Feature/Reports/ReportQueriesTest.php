@@ -6,6 +6,7 @@ use App\Models\Customer;
 use App\Models\Medicine;
 use App\Models\Purchase;
 use App\Models\Sale;
+use App\Models\StockMovement;
 use App\Models\Supplier;
 use App\Models\User;
 use Illuminate\Support\Carbon;
@@ -71,6 +72,8 @@ function addPeriodReportRow(string $route, Branch $main, Branch $second): void
                 'received_by' => User::factory()->pharmacist()->create(['organization_id' => $organizationId, 'branch_id' => $branch->id])->id, 'received_at' => '2026-06-15 09:30:00'])
                 ->create(['organization_id' => $organizationId, 'branch_id' => $branch->id, 'created_by' => $user->id, 'purchase_date' => '2026-06-15',
                     'supplier_id' => Supplier::factory()->create(['organization_id' => $organizationId])->id]),
+            'reports.movements' => StockMovement::factory()->create(['user_id' => $user->id, 'occurred_at' => '2026-06-15 09:00:00',
+                'medicine_batch_id' => stockBatch(Medicine::factory()->create(['organization_id' => $organizationId]), $branch, 5, '2027-01-01')->id]),
         };
     }
 }
@@ -87,7 +90,7 @@ test('a period report page of 9 rows runs the same number of queries as a page o
     }
 
     expect(count(reportStatements($route, $query)))->toBe($one);
-})->with(['reports.sales', 'reports.purchases'])->with([
+})->with(['reports.sales', 'reports.purchases', 'reports.movements'])->with([
     'current branch' => [[]],
     'all branches' => [['scope' => 'all']],
     'all branches, searched' => [['scope' => 'all', 'search' => 'a', 'period' => 'month']],

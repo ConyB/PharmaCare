@@ -2,12 +2,15 @@
 
 namespace App\Support;
 
+use App\Enums\MovementDirection;
+use App\Enums\MovementType;
 use App\Enums\PaymentMethod;
 use App\Enums\PurchaseStatus;
 use App\Enums\SaleStatus;
 use App\Models\Branch;
 use App\Models\Purchase;
 use App\Models\Sale;
+use App\Models\StockMovement;
 use App\Models\User;
 use App\Policies\SalePolicy;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
@@ -146,6 +149,73 @@ class PeriodReports
             ->first();
 
         return ['total' => (int) $row->total, 'received' => (int) $row->received, 'value' => (string) $row->value, 'drafts' => (int) $row->drafts];
+    }
+
+    /**
+     * Stock Movement: every ledger row of the scope's branches that occurred in the period, all seven movement types
+     * (SALE_CANCELLED included, ROADMAP L12B).
+     *
+     * @return array{rows: LengthAwarePaginator<int, StockMovement>, cards: array{unitsIn: int, unitsOut: int, records: int}}
+     */
+    public function movements(string $search, ?MovementType $type): array
+    {
+        $organizationId = $this->scope->stock->organizationId;
+        $parts = $this->scope->branches->map(fn (Branch $branch): Builder => $this->movementsOf($branch)
+            // combine() adds the branch columns with selectRaw(), which would otherwise replace the default `*`.
+            ->select('stock_movements.*')
+            // The Stock Movements page's search (StockMovementController@index): medicine name or generic name, batch
+            // number, reference number and user name.
+            ->when($search !== '', function (Builder $query) use ($search) {
+                $like = ListFilter::like($search);
+                $query->where(fn (Builder $match) => $match
+                    ->whereHas('medicine', fn (Builder $medicine) => $medicine->where(fn (Builder $name) => $name->where('name', 'like', $like)->orWhere('generic_name', 'like', $like)))
+                    ->orWhereHas('batch', fn (Builder $batch) => $batch->where('batch_number', 'like', $like))
+                    ->orWhere('reference_number', 'like', $like)
+                    ->orWhereHas('user', fn (Builder $user) => $user->where('name', 'like', $like)));
+            })
+            ->when($type, fn (Builder $query, MovementType $wanted) => $query->where('movement_type', $wanted->value)));
+
+        // Order: the Stock Movements page's (newest occurred_at, then id), then the branch. combine() drops each branch's
+        // own ORDER BY, so this list must stay a copy of it; the order test compares with the ledger page.
+        $rows = $this->scope->combine($parts, StockMovement::query()->with([
+            'medicine:id,name',
+            // A movement's batch is in the movement's own branch by construction (every writer takes both from one
+            // batch row); with All Branches the rows span branches, so the load is limited to the organization.
+            'batch' => fn ($query) => $query->forOrganization($organizationId)->select('id', 'batch_number'),
+            'user:id,name',
+        ]), ['occurred_at', 'id'], 'desc');
+
+        return ['rows' => $rows, 'cards' => $this->movementCards()];
+    }
+
+    /**
+     * The Stock Movement cards: the units moved In and Out and the number of movements of the scope in the period,
+     * filters ignored. The Stock Movements page's own cards add up every movement of the branch the same way.
+     *
+     * @return array{unitsIn: int, unitsOut: int, records: int}
+     */
+    public function movementCards(): array
+    {
+        $parts = $this->scope->branches->map(fn (Branch $branch): Builder => $this->movementsOf($branch)->select('direction', 'quantity'));
+
+        $row = $this->aggregate($parts)
+            ->selectRaw('COUNT(*) AS records')
+            ->selectRaw('COALESCE(SUM(CASE WHEN direction = ? THEN quantity ELSE 0 END), 0) AS units_in', [MovementDirection::In->value])
+            ->selectRaw('COALESCE(SUM(CASE WHEN direction = ? THEN quantity ELSE 0 END), 0) AS units_out', [MovementDirection::Out->value])
+            ->first();
+
+        return ['unitsIn' => (int) $row->units_in, 'unitsOut' => (int) $row->units_out, 'records' => (int) $row->records];
+    }
+
+    /**
+     * One branch's ledger in the period, with the Stock Movements page's own scopes; occurred_at is a timestamp, so the
+     * period is the Kampala days from 00:00 (ReportPeriod::limitTimestamps()), as the page's presets and From / To.
+     *
+     * @return Builder<StockMovement>
+     */
+    private function movementsOf(Branch $branch): Builder
+    {
+        return $this->period->limitTimestamps(StockMovement::forOrganization($this->scope->stock->organizationId)->inBranch($branch), 'occurred_at');
     }
 
     /**
