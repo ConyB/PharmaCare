@@ -4652,7 +4652,7 @@ Frontend:   the three dashboard views (frozen markup, real values), components/d
 SaaS:       None. Every query is scoped to the organization (and the active branch); nothing is stored.
 ```
 
-**D26 — L17 Reports (approved; L17A built, L17B to add to it)**
+**D26 — L17 Reports (approved; L17A built and signed off, L17B built and awaiting sign-off, L17C to add Export CSV)**
 
 ```text
 Decision:   Each item says which part it belongs to.
@@ -4665,6 +4665,8 @@ Decision:   Each item says which part it belongs to.
             2. SPLIT (L17A / L17B): L17A = the shell (heading, toolbar, the seven tabs, print), the scope, Inventory,
                Low Stock and Expiry ("As of today"); L17B = the periods, Sales, Purchases, Stock Movement, the Overview
                and CSV export on every tab. One route per tab, filters in the query string, server-rendered.
+               SPLIT AGAIN (L17B / L17C, decided at L17B planning): L17B = the periods, the Overview and the three period
+               reports; L17C = Export CSV on the six report tabs (item 7), which stays the disabled button until then.
             3. SCOPE (L17A, L17B follows it): Administrator: Current Branch (the active branch, default) or All
                Branches on every tab; Pharmacist: its branch only, the frozen disabled "Assigned Branch (<name>)", and a
                scope=all it sends is ignored like any unknown filter value (ReportScope::fromRequest, commented). All
@@ -4692,10 +4694,11 @@ Decision:   Each item says which part it belongs to.
             6. NO COST (L17): no cost of goods sold, profit, stock valuation or write-off value in L17; the movement
                report keeps the frozen columns (no reason or value column). The recorded rules stay in ROADMAP.md (L11B,
                L12) for a later approved report.
-            7. CSV EXPORT (L17B): a server-side GET of the same filtered, policy-limited query, streamed, every row,
+            7. CSV EXPORT (L17C; was L17B): a server-side GET of the same filtered, policy-limited query, streamed, every row,
                UTF-8 with BOM, plain numbers, a cell starting with =, +, -, @, a tab or a carriage return prefixed with
                '; the frozen toasts ("There are no filtered report rows to export." / "Filtered report CSV prepared.").
-               Answers question 25. In L17A Export CSV is shown disabled (item 11).
+               Answers question 25. In L17A and L17B Export CSV is shown disabled (item 11). The Overview has no
+               Export (frozen).
             8. RECONCILIATION (L17A for the stock reports): every report figure equals its module page (Current Stock,
                Low Stock Alerts, Expiry Alerts; in L17B Sales History, Purchases, Stock Movements); All Branches equals
                the sum of the branch reports, and its rows are exactly the union of the branch reports' rows.
@@ -4800,6 +4803,107 @@ Decision:   Each item says which part it belongs to.
             (249.0 vs 246.8), Expiry 210.0 vs 211.7 (141.8 vs 143.8). CHOSEN: the fromSub path for Current Branch
             too; the Inventory difference is the Physical Units card (physicalUnits(), about 57-60 ms), not the
             wrapper.
+           12. DECIDED IN L17B (built; awaiting sign-off):
+               - Classes: App\Support\ReportPeriod (the ONE place of a period: PRESETS, DEFAULT 'last30', EARLIEST
+                 '2000-01-01'; fromRequest($stock->today), isValid(), isCustom(), firstDay(), lastDay(),
+                 limitTimestamps(), limitDates(), label(), query()); App\Support\PeriodReports (overview(), sales() /
+                 salesCards(), purchases() / purchaseCards(), movements() / movementCards(); one short method per
+                 report and one per report's cards); ReportScope::combine() / combined() (moved from StockReports,
+                 which now calls them); StockReports::lowStockCards() / expiryCards() (public, read by the Overview);
+                 Money::averageToShilling() (half up to a whole shilling, string maths, never a float);
+                 MovementDirection::shortLabel() ("In" / "Out").
+               - Routes: reports.index now shows the Overview (no redirect); reports.sales (/reports/sales),
+                 reports.purchases (/reports/purchases), reports.movements (/reports/movements); GET only, the same
+                 group and role middleware. Each action also asks its module's viewAny (Sale, Purchase,
+                 StockMovement); the Overview asks Sale, Purchase and MedicineBatch.
+               - PERIODS: every day from CurrentStock's one "today" (never today() / now()). ONLY TODAY AND A CUSTOM
+                 END DATE HAVE AN END: Last 7 Days (today and the six days before), Last 30 Days (today and the 29
+                 before) and This Month (from the 1st) have a start and no end, exactly as Sales History's and Stock
+                 Movements' presets, so a report and its module page run the same SQL; no workflow dates anything
+                 after today, so "no end" and "up to today" give the same rows. A custom range may leave either date
+                 empty.
+                 limitTimestamps() (sale_date, occurred_at) binds ">= first day 00:00" and "< the day after the last
+                 day, 00:00", exclusive, as Sales History and Stock Movements bind it ("<= 23:59:59" would miss a
+                 fraction of a second); limitDates() (purchase_date) compares dates with dates, both ends inclusive, as
+                 the Purchases list's From / To. VALIDATION ORDER (custom range only; the first failing check wins):
+                 "Dates cannot be after today.", "Dates cannot be before 1 Jan 2000.", "Start date cannot be after end
+                 date."; an invalid period shows the message, matches no row (whereRaw('1=0')) and gives zero cards.
+                 The date fields carry min 2000-01-01 and max today. label() names the period in the print header (the
+                 preset label, or "From <d M Y>", "Up to <d M Y>", "<a> – <b>", "All dates"; DELIBERATE DIFFERENCE:
+                 frozen printed "Custom Range" unless both dates were set); query() returns only non-default values,
+                 so the tabs, the Overview's links and the "Reports Overview" link keep scope and period.
+               - ROWS: each branch's part comes from the module page's OWN scope and filters: Sales =
+                 SalePolicy::limitToVisible() by sale_date, Sales History's search (reference, customer, Processed By,
+                 Walk-in Customer), Payment Method and Sale Status; Purchases = Purchase::forOrganization()->inBranch()
+                 by purchase_date, the frozen search over reference, supplier invoice number and supplier name
+                 (DELIBERATE DIFFERENCE: the Purchases list does not search the invoice number), Supplier (Inactive
+                 suppliers included), Purchase Status in the frozen order; Stock Movement =
+                 StockMovement::forOrganization()->inBranch() by occurred_at, the Stock Movements page's search
+                 (medicine name or generic name, batch number, reference, user name) and type. The parts select the
+                 WHOLE row (sales.*, purchases.*, stock_movements.*; why-comment): combine() adds the branch columns
+                 with selectRaw(), which would replace the default *, and SalePolicy::view() / PurchasePolicy::view()
+                 (the View links' bindings) read organization_id and user_id. The outer ORDER BY REPEATS the module
+                 page's order (sale_date, id desc; purchase_date, id desc; occurred_at, id desc), because an ORDER BY
+                 inside a UNION part has no effect; then report_branch_position, ALWAYS ASCENDING (even when the
+                 module order is descending), so All Branches lists tied rows branch by branch in the scope's order.
+                 8 per page, numbered pager, "N results".
+               - MOVEMENT TYPES: the Movement Type filter lists MovementType::cases() in their enum order
+                 (Purchase Receipt, Sale, Sale Cancelled, Adjustment In, Adjustment Out, Expired Stock, Damaged Stock:
+                 the frozen four keep their order, Sale Cancelled follows Sale, the two write-offs come last), labelled
+                 with label(); every type is offered, not only those present (DELIBERATE DIFFERENCE from the Stock
+                 Movements page, which lists the types present in the branch sorted by label; the report's list must
+                 not depend on the scope). The direction badge shows "In" / "Out" (shortLabel()); the reference is plain text.
+               - CARDS: they follow scope and period, never the filters. Each report's cards are ONE aggregate query
+                 over the UNION ALL of the branch parts (PeriodReports::aggregate(), DB::query()->fromSub(...,
+                 'report_rows')): never one query per branch per card. DECIMAL sums stay text into Money. Sales:
+                 Revenue, Transactions, Average (averageToShilling, half up) and Mobile Money from COMPLETED sales
+                 only; Cancelled rows are listed with their original totals. Purchases: total, Received, Purchase
+                 Value (Received purchases only, ROADMAP L9) and Drafts. Stock Movement: units In and units Out (every
+                 type by its direction, SALE and SALE_CANCELLED included) and the record count; Ledger Status
+                 "Read-only".
+               - OVERVIEW: Sales Revenue (salesCards()) and Purchases (purchaseCards()) follow scope and period; Low
+                 Stock (lowStockCards(): Low + Out of Stock) and Expiry Alerts (expiryCards(): affected batches, units
+                 at risk) are "As of today" figures, as frozen, so THEY STILL SHOW ON AN INVALID PERIOD (only the two
+                 period cards drop to zero). The six report cards are links keeping scope and period; the frozen note
+                 follows. Toolbar: scope, period, Reset (no Search: there is no search field; no Export or Print, as
+                 frozen); one reports.css phone rule keeps the lone Reset full width. The six report tabs gain the
+                 frozen "Reports Overview" heading button (a link).
+               - PURCHASES STATUS BADGE: PurchaseStatus::badgeClass() (Draft = info), as the Purchases page and as the
+                 Sales report uses SaleStatus::badgeClass(); DELIBERATE DIFFERENCE from the frozen report (Draft =
+                 warning).
+               - VIEW: a sale's or a purchase's details open only from the active branch's rows (Sale Details and
+                 Purchase Details are active-branch pages); others show "Branch-aware", as Inventory.
+               - DATES: sale and movement times 'd M Y g:i A'; purchase dates 'd M Y'.
+               - Export CSV stays <button data-unavailable aria-disabled="true"> until L17C.
+               - Test support: NavigationActiveTest's two test routes renamed widgets.sales / widgets.stock
+                 (/_test/widgets/...), so they no longer shadow the real reports.sales route (same intent: only an
+                 index route widens to its module).
+               - INDEX OUTCOME: none (measured below).
+            MEASURED (L17B) on MySQL 8.4.13, pharmacare_test, the L17A busy fixture plus period data (built after
+            migrate:fresh + RoleSeeder, not committed; Pest and Playwright not running; today 2026-12-04): sales Main
+            7,000 / Second 2,000 / Third (Inactive) 1,000 / other organization 300; purchases 1,400 / 400 / 200 / 1;
+            stock movements 27,705 / 7,940 / 3,963 / 979 (sale 30,861, cancelled 3,183, receipt 4,293, adjustments
+            2,250). One request through the HTTP kernel, signed-in Administrator, median ms (queries):
+               - Sales Current (13 q): Last 30 Days page 1 27.9, later page 27.4, search 34.6; a year 52.3 / 72.1 /
+                 107.3. All Branches (14 q): Last 30 Days 40.9-51.0; a year 198-273.
+               - Purchases Current (15 q): 28-41. All Branches (16 q): 38-69.
+               - Stock Movement Current (14 q): Last 30 Days 36.5 / 41.9 / 67.0 (search); a year 136.5 / 245.8 /
+                 431.8. All Branches (15 q): Last 30 Days 79-139; a year 521 / 560 / 1,203 (search).
+               - Overview: Current 133-156 (12 q); All Branches 232-263 (17 q).
+               - The module pages for comparison: Sales History 23-82 (10 q); Purchases 23-32 (10 q); Stock Movements
+                 240 / 289 / 574 (17 q). A Pharmacist's scope=all: the current branch only.
+            EXPLAIN (L17B):
+               - Sales: sales_history_index (range, backward index scan) for 30 days; for a year the optimizer picks
+                 sales_reference_unique or sales_branch_id_foreign (reads the branch), still at most about 107 ms for
+                 one branch.
+               - Purchases: purchases_purchase_date_index (range) for 30 days, purchases_branch_id_foreign for a year;
+                 at most about 15 ms; EXPLAIN ANALYZE of the All Branches year count 10.8 ms.
+               - Stock Movement: stock_movements_ledger_index (range) for 30 days; stock_movements_branch_id_foreign /
+                 stock_movements_type_index for a year. The search cost is the dependent name subqueries (the
+                 Stock Movements page's own search; a year's search count 341 ms), which an index on stock_movements
+                 would not remove. The slowest case, All Branches over a year with a search (1.2 s), is the L21 item
+                 in ROADMAP.md.
+               CHOSEN: no index, no migration.
 Reason:     A report must never disagree with the page it reports on, so each branch is measured by the same
             CurrentStock as Current Stock and the alert pages (a stock status is a per-branch fact: adding quantities
             across branches first would invent a status no branch has), and All Branches only combines the branch
@@ -4811,11 +4915,24 @@ Affected:   L17A; L11A / L15 (CurrentStock: forBranch(), physicalUnits(), FIGURE
             (the All Branches cost with real volumes). Documents: ROADMAP.md (L17 split into L17A and L17B),
             ROLE_PERMISSION_MATRIX.md sections 23-25 and 35, FRONTEND_INVENTORY.md (screen map, questions 2, 4, 25,
             26, mismatches 1 and 3), INFORMATION_ARCHITECTURE.md sections 39 and 41-43, CLAUDE.md, README.md.
+            L17B: ReportScope (combine() moved in), StockReports (lowStockCards() / expiryCards()), Money,
+            MovementDirection, ReportController, routes/web.php, views/reports; read-only consumers of L12, L12B
+            (Cancelled sales and SALE_CANCELLED rows), L9 / L10 (purchases) and L11A / L11B (the ledger); L17C
+            (Export CSV of the same queries), L20 (report reconciliation), L21 (the All Branches year-long search).
+            Documents: ROADMAP.md (L17B entry, the L17C entry, the fulfilled notes in L9, L11B, L12, L12B, L14,
+            L16), ROLE_PERMISSION_MATRIX.md sections 25 and 35, FRONTEND_INVENTORY.md (screen map, questions 4 and
+            25), CLAUDE.md, README.md.
 Migration:  none.
 Frontend:   reports/show (shell) and the three report partials with the frozen markup; report-print.js; one phone
             rule in reports.css. Deliberate differences: the cards ignore the filters, the Days to Expiry label, Low
             Stock's two statuses, View only on the active branch's rows. Deliberate addition: the Search button. Until
             L17B: four tabs and Export CSV disabled with the "not available yet" toast; the Overview button left out.
+            L17B: reports/_overview, _sales, _purchases, _movements with the frozen markup; every tab is a link; the
+            "Reports Overview" button; no new script (Custom Range reuses stock-movement-filters.js); one more
+            reports.css phone rule (the Overview's lone Reset). Deliberate differences: the cards ignore the filters,
+            the Overview has no Search, the period print labels, the Purchases invoice-number search, Draft = info,
+            "In" / "Out", every movement type offered, View only on the active branch's rows. Export CSV disabled
+            until L17C.
 SaaS:       None. Every query is scoped to the organization; All Branches lists only the organization's own branches
             and stays a reporting scope, never a branch.
 ```

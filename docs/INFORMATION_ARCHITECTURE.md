@@ -1705,12 +1705,14 @@ Role permissions determine which cards are visible.
 This section was written before the frontend was frozen. The built page follows the frozen `reports.js` and `ROLE_PERMISSION_MATRIX.md` §25 and §35 (as decided in D26), which win here:
 
 - **Seven tabs, not report cards**, in the frozen order: Overview, Sales Report, Inventory Report (this document's "Stock Report"), Purchases Report, Low Stock Report, Expiry Report, Stock Movement Report. The same seven for the Administrator and the Pharmacist; the **Cashier has no Reports page** (403, no sidebar item).
-- **One route per tab**, GET only, `role:ADMIN,PHARMACIST`: `/reports` (`reports.index`; until the Overview is built in L17B it redirects to the Inventory Report), `/reports/inventory` (`reports.inventory`), `/reports/low-stock` (`reports.low-stock`), `/reports/expiry` (`reports.expiry`). Scope, filters and page travel in the query string; nothing is kept in the session.
-- **Built in L17A:** the shell, Inventory, Low Stock and Expiry ("As of today": the Report Date field is the frozen disabled "As of today"). **L17B:** Overview, Sales, Purchases and Stock Movement, the periods and Export CSV; until then those four tabs and Export CSV are shown disabled with the shell's "… is not available yet." toast.
+- **One route per tab**, GET only, `role:ADMIN,PHARMACIST`: `/reports` (`reports.index`, the Overview since L17B; in L17A it redirected to the Inventory Report), `/reports/sales` (`reports.sales`), `/reports/inventory` (`reports.inventory`), `/reports/purchases` (`reports.purchases`), `/reports/low-stock` (`reports.low-stock`), `/reports/expiry` (`reports.expiry`), `/reports/movements` (`reports.movements`). Scope, period, filters and page travel in the query string; nothing is kept in the session.
+- **Built in L17A:** the shell, Inventory, Low Stock and Expiry ("As of today": the Report Date field is the frozen disabled "As of today"). **Built in L17B:** the Overview, Sales, Purchases and Stock Movement, and the periods; every tab is a link. **L17C:** Export CSV, until then the disabled button with the shell's "… is not available yet." toast.
+- **Period (L17B, the Sales, Purchases and Stock Movement tabs and the Overview):** Today, Last 7 Days, Last 30 Days (default), This Month or Custom Range (Start Date / End Date, from 1 Jan 2000, not after today), in Kampala days. A wrong custom range shows its message ("Dates cannot be after today.", "Dates cannot be before 1 Jan 2000.", "Start date cannot be after end date.", checked in that order), no rows and zero cards. The print header names the period.
+- **Overview (L17B):** Sales Revenue and Purchases for the scope and period; Low Stock and Expiry Alerts as of today (they stay on an invalid period); the six report cards link to their tabs keeping scope and period; toolbar Report Scope · Period · Reset only. Every other tab has the frozen "Reports Overview" button.
 - **Toolbar** (every tab): Report Scope · Report Date · Search · the tab's filters · Search (button, a deliberate addition) · Reset · Export CSV · Print Report. Print Report calls `window.print()` and prints the page on screen (the current page of rows) with the frozen print header ("<pharmacy name> · <report>", Scope, As of, Generated) and footer.
 - **Report Scope:** the Administrator chooses Current Branch (the active branch, the default) or All Branches (every branch of the organization, Inactive included and marked "(Inactive)"; a Branch column is added; the active branch in the top bar never changes). The Pharmacist sees the disabled "Assigned Branch (<name>)"; `scope=all` is ignored for it.
 - **Tables:** 8 rows per page with the numbered pager and "N results" in the table heading; a page past the end goes to the last page; the frozen empty states. The summary cards ignore the filters (as the L15 alert cards).
-- Every figure comes from `App\Support\CurrentStock` (one per branch of the scope), so each report equals Current Stock and the alert pages for the same branch and filters, and All Branches equals the sum of the branch reports.
+- Every figure comes from `App\Support\CurrentStock` (one per branch of the scope), so each report equals Current Stock and the alert pages for the same branch and filters, and All Branches equals the sum of the branch reports. Since L17B the Sales, Purchases and Stock Movement reports take their rows from the same rules as Sales History, the Purchases list and Stock Movements, so each equals its module page for the same branch, dates and filters.
 
 ---
 
@@ -1739,6 +1741,15 @@ This section was written before the frontend was frozen. The built page follows 
 - Customer
 - Total
 - Payment Method
+
+## As Built in L17B (plan D26)
+
+The built report follows the frozen `reports.js` and Sales History (L12), which win here:
+
+- Route `reports.sales` (`/reports/sales`). Rows: the sales Sales History shows the same role for the scope's branches (`SalePolicy::limitToVisible()`), by sale date in the period, Completed and Cancelled, newest first (sale date, id), then branch.
+- Search: sale reference, customer, Processed By and "Walk-in Customer" (as Sales History). Filters: Period, Payment Method (Cash, Mobile Money), Sale Status (Completed, Cancelled). There is no Cashier filter (the frozen report has none; Processed By is searched).
+- Summary cards (scope and period, filters ignored, Completed sales only): Sales Revenue, Completed Transactions, Average Sale Value (rounded half up to a whole shilling), Mobile Money.
+- Columns: Sale Reference · Date / Time · [Branch] · Customer · Processed By · Payment · Total (a Cancelled sale keeps its original total) · Status · Action (View on the active branch's rows, "Branch-aware" otherwise).
 
 ---
 
@@ -1839,6 +1850,15 @@ The built report follows the frozen `reports.js` and the Expiry Alerts page (L15
 - Total
 - Status
 
+## As Built in L17B (plan D26)
+
+The built report follows the frozen `reports.js` and the Purchases list (L9), which win here:
+
+- Route `reports.purchases` (`/reports/purchases`). Rows: the scope's branches' purchases whose purchase date is in the period, every status, newest first (purchase date, id), then branch.
+- Search: purchase reference, supplier invoice number and supplier name (the frozen report's; the Purchases list does not search the invoice number). Filters: Period, Supplier (Inactive suppliers included), Purchase Status (Draft, Received, Cancelled).
+- Summary cards (scope and period, filters ignored): Total Purchases, Received Purchases, Purchase Value (Received purchases only), Draft Purchases.
+- Columns: Purchase Reference · Invoice Number · Date · [Branch] · Supplier · Status (the Purchases page's badges) · Total · Created / Received By · Action (View on the active branch's rows, "Branch-aware" otherwise). No unit cost.
+
 ---
 
 # 45. Stock Movement Report
@@ -1859,6 +1879,15 @@ The built report follows the frozen `reports.js` and the Expiry Alerts page (L15
 - Movement Type
 - Quantity
 - User
+
+## As Built in L17B (plan D26)
+
+The built report follows the frozen `reports.js` and the Stock Movements page (L11A), which win here:
+
+- Route `reports.movements` (`/reports/movements`). Rows: the scope's branches' stock movements that occurred in the period, all seven types (Sale Cancelled included), newest first (occurred at, id), then branch. Read-only: nothing on the report changes stock.
+- Search: medicine name or generic name, batch number, reference and user name (as Stock Movements). Filters: Period and Movement Type (all seven, in `MovementType` order). There are no separate Medicine or User filters (the frozen report has none; both are searched).
+- Summary cards (scope and period, filters ignored): Stock In and Stock Out (units by direction, every type), Movement Records, Ledger Status ("Read-only").
+- Columns: Date / Time · [Branch] · Medicine · Batch · Movement Type · Direction ("In" / "Out") · Quantity · Reference (plain text) · User. No row action.
 
 ---
 
