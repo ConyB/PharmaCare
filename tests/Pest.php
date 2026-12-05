@@ -1,6 +1,12 @@
 <?php
 
+use App\Enums\MovementDirection;
+use App\Enums\MovementType;
+use App\Enums\PaymentMethod;
+use App\Enums\PurchaseStatus;
+use App\Enums\SaleStatus;
 use App\Models\Branch;
+use App\Models\Customer;
 use App\Models\Medicine;
 use App\Models\MedicineBatch;
 use App\Models\MedicineCategory;
@@ -9,6 +15,8 @@ use App\Models\Prescription;
 use App\Models\Purchase;
 use App\Models\Receipt;
 use App\Models\Sale;
+use App\Models\StockMovement;
+use App\Models\Supplier;
 use App\Models\User;
 use App\Support\Money;
 use App\Support\PrescriptionFieldRules;
@@ -641,6 +649,116 @@ function reportFixture(Organization $organization, Branch $main): array
     MedicineCategory::factory()->create(['organization_id' => $other->id, 'name' => 'Foreign Category']);
 
     return ['second' => $second, 'third' => $third, 'categoryA' => $categoryA, 'categoryB' => $categoryB];
+}
+
+/**
+ * The L17B period-report fixture (call it with the clock at 2026-06-15 10:00 Africa/Kampala) in the signed-in user's
+ * organization: besides $main, a Second (Active) and a Third (Inactive) branch, and in all three:
+ *  - sales on the edges of every preset (00:00:00 and 23:59:59 around today, 9 June, 1 June and 17 May), the same
+ *    date-time in all three branches (10 June 12:00), Completed and Cancelled, Cash and Mobile Money, walk-in and named
+ *    customers, three sellers, a dispensing sale; at least 9 in Main within Last 30 Days;
+ *  - purchases of every status on the same edges (purchase_date), with invoice numbers, an Active and an Inactive supplier,
+ *    received by another user than the creator, two on the same date;
+ *  - a stock movement of every type on the same edges, one without a batch and without a user.
+ * Another organization has the same kinds of records at the same times (they must never appear).
+ *
+ * @return array{second: Branch, third: Branch, cashier: User, seller: User, creator: User, receiver: User, customer: Customer, supplier: Supplier, oldSupplier: Supplier, medicine: Medicine}
+ */
+function periodReportFixture(Organization $organization, Branch $main): array
+{
+    $second = Branch::factory()->create(['organization_id' => $organization->id, 'name' => 'Second Branch']);
+    $third = Branch::factory()->inactive()->create(['organization_id' => $organization->id, 'name' => 'Third Branch']);
+    $cashier = userWithRole('cashier', $organization, $main, ['name' => 'Rec Cashier']);
+    $seller = userWithRole('pharmacist', $organization, $main, ['name' => 'Rec Seller']);
+    $creator = userWithRole('admin', $organization, null, ['name' => 'Rec Creator']);
+    $receiver = userWithRole('pharmacist', $organization, $main, ['name' => 'Rec Receiver']);
+    $customer = Customer::factory()->create(['organization_id' => $organization->id, 'name' => 'Rec Customer']);
+    $supplier = Supplier::factory()->create(['organization_id' => $organization->id, 'name' => 'Rec Supplier']);
+    $oldSupplier = Supplier::factory()->inactive()->create(['organization_id' => $organization->id, 'name' => 'Rec Old Supplier']);
+    $medicine = Medicine::factory()->create(['organization_id' => $organization->id, 'name' => 'Rec Movement Med']);
+
+    $sale = fn (Branch $branch, string $at, string $total, array $extra = []): Sale => Sale::factory()->create([
+        'organization_id' => $branch->organization_id, 'branch_id' => $branch->id, 'user_id' => $seller->id, 'sale_date' => $at,
+        'subtotal' => $total, 'total_amount' => $total, 'amount_paid' => $total, ...$extra,
+    ]);
+    $mobile = ['payment_method' => PaymentMethod::MobileMoney];
+    $cancelled = ['status' => SaleStatus::Cancelled];
+
+    $sale($main, '2026-06-15 09:00:00', '1000.00');
+    $sale($main, '2026-06-15 00:00:00', '2500.50', [...$mobile, 'customer_id' => $customer->id]);   // today's first second
+    $sale($main, '2026-06-14 23:59:59', '1000.00', ['user_id' => $cashier->id]);                   // yesterday's last second
+    $sale($main, '2026-06-09 00:00:00', '4000.00', [...$mobile, ...$cancelled]);                     // Last 7 Days' first second
+    $sale($main, '2026-06-08 23:59:59', '1500.00', ['customer_id' => $customer->id]);
+    $sale($main, '2026-06-01 00:00:00', '2000.00', $mobile);                                         // This Month's first second
+    $sale($main, '2026-05-31 23:59:59', '3000.00');
+    $sale($main, '2026-05-17 00:00:00', '1001.00', ['user_id' => $cashier->id]);                   // Last 30 Days' first second
+    $sale($main, '2026-05-16 23:59:59', '5000.00');
+    $sale($main, '2026-06-10 12:00:00', '1000.00');                                                  // the same time in every branch
+    $sale($main, '2026-06-12 08:00:00', '1200.00', ['user_id' => $cashier->id, ...$cancelled]);
+    // A dispensing sale is a sale like any other (ROADMAP L14).
+    $prescription = Prescription::factory()->dispensed()->create(['organization_id' => $organization->id, 'branch_id' => $main->id, 'created_by' => $seller->id]);
+    $sale($main, '2026-06-13 15:30:00', '700.00', ['prescription_id' => $prescription->id, 'customer_id' => $customer->id]);
+    $sale($second, '2026-06-10 12:00:00', '900.00', $mobile);
+    $sale($second, '2026-06-15 08:00:00', '1100.00');
+    $sale($second, '2026-05-20 10:00:00', '600.00', $cancelled);
+    $sale($third, '2026-06-10 12:00:00', '800.00');
+    $sale($third, '2026-06-02 11:00:00', '300.00', $mobile);
+
+    $purchase = fn (Branch $branch, string $date, PurchaseStatus $status, string $total, array $extra = []): Purchase => Purchase::factory()->create([
+        'organization_id' => $branch->organization_id, 'branch_id' => $branch->id, 'supplier_id' => $supplier->id, 'created_by' => $creator->id,
+        'purchase_date' => $date, 'status' => $status, 'subtotal' => $total, 'total_amount' => $total,
+        'received_by' => $status === PurchaseStatus::Received ? $receiver->id : null,
+        'received_at' => $status === PurchaseStatus::Received ? $date.' 12:00:00' : null, ...$extra,
+    ]);
+
+    $purchase($main, '2026-06-15', PurchaseStatus::Draft, '10000.00', ['supplier_invoice_number' => 'INV-REC-1']);
+    $purchase($main, '2026-06-14', PurchaseStatus::Received, '20000.50', ['supplier_invoice_number' => 'INV-REC-2']);
+    $purchase($main, '2026-06-09', PurchaseStatus::Received, '30000.00', ['supplier_id' => $oldSupplier->id]);
+    $purchase($main, '2026-06-08', PurchaseStatus::Cancelled, '40000.00');
+    $purchase($main, '2026-06-01', PurchaseStatus::Received, '15000.00');
+    $purchase($main, '2026-05-31', PurchaseStatus::Draft, '5000.00');
+    $purchase($main, '2026-05-17', PurchaseStatus::Received, '7000.00');
+    $purchase($main, '2026-05-16', PurchaseStatus::Received, '9000.00');
+    $purchase($main, '2026-06-10', PurchaseStatus::Received, '1000.00');
+    $purchase($main, '2026-06-10', PurchaseStatus::Draft, '2000.00');
+    $purchase($second, '2026-06-10', PurchaseStatus::Received, '3000.00', ['supplier_invoice_number' => 'INV-SECOND']);
+    $purchase($second, '2026-05-20', PurchaseStatus::Draft, '4000.00');
+    $purchase($third, '2026-06-10', PurchaseStatus::Received, '6000.00');
+
+    $batches = collect([$main, $second, $third])->mapWithKeys(fn (Branch $branch): array => [$branch->id => stockBatch($medicine, $branch, 100, '2027-06-30', ['batch_number' => 'MV-'.$branch->name])]);
+    $movement = fn (Branch $branch, string $at, MovementType $type, int $quantity, array $extra = []): StockMovement => StockMovement::factory()->create([
+        'medicine_batch_id' => $batches[$branch->id]->id, 'movement_type' => $type, 'direction' => $type->direction(), 'quantity' => $quantity,
+        'user_id' => $seller->id, 'occurred_at' => $at, 'reference_number' => 'REF-'.$type->value, ...$extra,
+    ]);
+
+    $movement($main, '2026-06-15 09:00:00', MovementType::Sale, 2);
+    $movement($main, '2026-06-15 00:00:00', MovementType::SaleCancelled, 2);
+    $movement($main, '2026-06-14 23:59:59', MovementType::PurchaseReceipt, 50, ['user_id' => $receiver->id]);
+    $movement($main, '2026-06-09 00:00:00', MovementType::AdjustmentIn, 5);
+    $movement($main, '2026-06-08 23:59:59', MovementType::AdjustmentOut, 3);
+    $movement($main, '2026-06-01 00:00:00', MovementType::Expired, 4);
+    $movement($main, '2026-05-31 23:59:59', MovementType::Damaged, 1);
+    $movement($main, '2026-05-17 00:00:00', MovementType::Sale, 6, ['user_id' => $cashier->id]);
+    $movement($main, '2026-05-16 23:59:59', MovementType::PurchaseReceipt, 70);
+    $movement($main, '2026-06-10 12:00:00', MovementType::Sale, 1);
+    // A movement without a batch, a user or a reference (the columns are nullable).
+    StockMovement::factory()->create([
+        'medicine_batch_id' => null, 'organization_id' => $organization->id, 'branch_id' => $main->id, 'medicine_id' => $medicine->id,
+        'movement_type' => MovementType::AdjustmentIn, 'direction' => MovementDirection::In, 'quantity' => 9, 'user_id' => null,
+        'reference_number' => null, 'occurred_at' => '2026-06-11 10:00:00',
+    ]);
+    $movement($second, '2026-06-10 12:00:00', MovementType::Sale, 3);
+    $movement($second, '2026-06-03 10:00:00', MovementType::PurchaseReceipt, 40);
+    $movement($third, '2026-06-10 12:00:00', MovementType::Expired, 7);
+
+    // Another organization: the same kinds of records at the same times.
+    [$other, $foreignBranch] = organizationWithMainBranch('Foreign Branch');
+    Sale::factory()->create(['organization_id' => $other->id, 'branch_id' => $foreignBranch->id, 'sale_date' => '2026-06-15 09:00:00', 'total_amount' => '99999.00', 'subtotal' => '99999.00', 'amount_paid' => '99999.00']);
+    Purchase::factory()->create(['organization_id' => $other->id, 'branch_id' => $foreignBranch->id, 'purchase_date' => '2026-06-15', 'total_amount' => '99999.00', 'supplier_invoice_number' => 'INV-REC-FOREIGN']);
+    StockMovement::factory()->create(['medicine_batch_id' => stockBatch(Medicine::factory()->create(['organization_id' => $other->id, 'name' => 'Rec Foreign Med']), $foreignBranch, 5, '2027-01-01')->id, 'occurred_at' => '2026-06-15 09:00:00']);
+
+    return ['second' => $second, 'third' => $third, 'cashier' => $cashier, 'seller' => $seller, 'creator' => $creator, 'receiver' => $receiver,
+        'customer' => $customer, 'supplier' => $supplier, 'oldSupplier' => $oldSupplier, 'medicine' => $medicine];
 }
 
 /**

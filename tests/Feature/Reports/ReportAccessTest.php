@@ -2,16 +2,16 @@
 
 use App\Models\Branch;
 
-/** Every report route (L17A). */
-dataset('report routes', ['reports.index', 'reports.inventory', 'reports.low-stock', 'reports.expiry']);
+/** Every report route (L17A, L17B). */
+dataset('report routes', ['reports.index', 'reports.sales', 'reports.inventory', 'reports.purchases', 'reports.low-stock', 'reports.expiry', 'reports.movements']);
 
-test('the cashier gets 403 on every report route before any stock, medicine or category is read', function (string $route) {
+test('the cashier gets 403 on every report route before any stock, sale, purchase, movement or category is read', function (string $route) {
     signedInAs('cashier');
 
     // The only branch reads are the active-user middleware checking the cashier's own branch; nothing of a report runs.
-    $statements = statementsOf(fn () => $this->get(route($route))->assertForbidden());
+    $statements = statementsOf(fn () => $this->get(route($route, ['scope' => 'all', 'period' => 'today']))->assertForbidden());
 
-    expect(collect($statements)->filter(fn (string $sql): bool => preg_match('/`(medicines|medicine_batches|medicine_categories|system_settings)`/', $sql) === 1)->all())->toBe([])
+    expect(collect($statements)->filter(fn (string $sql): bool => preg_match('/`(medicines|medicine_batches|medicine_categories|system_settings|sales|purchases|suppliers|stock_movements|customers)`/', $sql) === 1)->all())->toBe([])
         ->and(collect($statements)->filter(fn (string $sql): bool => str_contains($sql, '`branches`') && ! str_contains($sql, '`branches`.`id` = ?'))->all())->toBe([]);
 })->with('report routes');
 
@@ -19,10 +19,12 @@ test('a guest is sent to the sign-in page', function (string $route) {
     $this->get(route($route))->assertRedirect(route('login'));
 })->with('report routes');
 
-test('/reports opens the Inventory report (the Overview is L17B)', function (string $role) {
+test('/reports shows the Overview, no longer a redirect (L17B)', function (string $role) {
     signedInAs($role);
 
-    $this->get(route('reports.index'))->assertRedirect(route('reports.inventory'));
+    expect($this->get(route('reports.index'))->assertOk()->getContent())
+        ->toContain('<div><h1>Reports</h1><p>Review pharmacy performance, inventory and operational activity.</p></div>')
+        ->toContain('<span class="stat-label">Sales Revenue</span>');
 })->with(['admin', 'pharmacist']);
 
 test('the sidebar Reports item is a link for the administrator and the pharmacist and absent for the cashier', function (string $role, bool $sees) {

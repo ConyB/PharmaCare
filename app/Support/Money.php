@@ -58,6 +58,23 @@ class Money
     }
 
     /**
+     * The average of $count amounts that add up to $total (a DECIMAL text such as a SUM(total_amount)), as a DECIMAL text
+     * of WHOLE shillings: the Sales Report's Average Sale Value (L17B, plan D26). "0.00" when there is nothing to average.
+     *
+     * Whole shillings because the frozen report shows UGX without decimals (reports.js money(): maximumFractionDigits 0)
+     * and UGX has no smaller coin. Rounded half up (1,000.50 becomes 1,001), with integer maths only:
+     * round(cents / count / 100) half up = floor((cents + 50 x count) / (100 x count)), so no float ever touches money.
+     */
+    public static function averageToShilling(string $total, int $count): string
+    {
+        if ($count <= 0) {
+            return '0.00';
+        }
+
+        return self::fromCents(intdiv(self::toCents($total) + 50 * $count, 100 * $count) * 100);
+    }
+
+    /**
      * @return array{0: string, 1: string} the whole part without leading zeros and the two cent digits
      */
     private static function split(string|int $amount): array

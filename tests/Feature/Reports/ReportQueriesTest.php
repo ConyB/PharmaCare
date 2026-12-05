@@ -1,7 +1,14 @@
 <?php
 
+use App\Enums\PurchaseStatus;
 use App\Models\Branch;
+use App\Models\Customer;
 use App\Models\Medicine;
+use App\Models\Purchase;
+use App\Models\Sale;
+use App\Models\StockMovement;
+use App\Models\Supplier;
+use App\Models\User;
 use Illuminate\Support\Carbon;
 
 beforeEach(function () {
@@ -22,7 +29,25 @@ test('summary() runs once per branch of the scope, however many cards read it', 
 
     expect($summaries(reportStatements($route)))->toBe(1)
         ->and($summaries(reportStatements($route, ['scope' => 'all'])))->toBe(3);
-})->with(['reports.inventory', 'reports.low-stock', 'reports.expiry']);
+})->with(['reports.inventory', 'reports.low-stock', 'reports.expiry', 'reports.index']);
+
+test('each period report\'s cards are ONE query over the union of the branches; the Overview runs each of them once', function (string $route, array $markers) {
+    [, $organization] = signedInAs('admin');
+    Branch::factory()->count(2)->create(['organization_id' => $organization->id]);
+
+    foreach ([[], ['scope' => 'all']] as $query) {
+        $statements = collect(reportStatements($route, $query));
+
+        foreach ($markers as $marker) {
+            expect($statements->filter(fn (string $sql): bool => str_contains($sql, $marker))->values()->all())->toHaveCount(1);
+        }
+    }
+})->with([
+    'sales' => ['reports.sales', ['AS transactions']],
+    'purchases' => ['reports.purchases', ['AS drafts']],
+    'movements' => ['reports.movements', ['AS units_out']],
+    'overview' => ['reports.index', ['AS transactions', 'AS drafts']],
+]);
 
 test('a page of 9 rows runs the same number of queries as a page of 1 row, in both scopes', function (string $route, array $query) {
     [, $organization, $main] = signedInAs('admin');
@@ -44,4 +69,47 @@ test('a page of 9 rows runs the same number of queries as a page of 1 row, in bo
 })->with(['reports.inventory', 'reports.low-stock', 'reports.expiry'])->with([
     'current branch' => [[]],
     'all branches' => [['scope' => 'all']],
+]);
+
+/**
+ * One more row of a period report in each of the two branches, with every name the row shows (customer, seller, supplier,
+ * creator, receiver, medicine, batch, user) a different record, so a missing eager load would add a query per row.
+ */
+function addPeriodReportRow(string $route, Branch $main, Branch $second): void
+{
+    $organizationId = $main->organization_id;
+
+    foreach ([$main, $second] as $branch) {
+        $user = User::factory()->pharmacist()->create(['organization_id' => $organizationId, 'branch_id' => $branch->id]);
+
+        match ($route) {
+            'reports.sales' => Sale::factory()->create(['organization_id' => $organizationId, 'branch_id' => $branch->id, 'user_id' => $user->id,
+                'customer_id' => Customer::factory()->create(['organization_id' => $organizationId])->id, 'sale_date' => '2026-06-15 09:00:00']),
+            // A Draft in Main (the row names its creator) and a Received purchase in Second (the row names its receiver).
+            'reports.purchases' => Purchase::factory()->state($branch->is($main) ? [] : ['status' => PurchaseStatus::Received,
+                'received_by' => User::factory()->pharmacist()->create(['organization_id' => $organizationId, 'branch_id' => $branch->id])->id, 'received_at' => '2026-06-15 09:30:00'])
+                ->create(['organization_id' => $organizationId, 'branch_id' => $branch->id, 'created_by' => $user->id, 'purchase_date' => '2026-06-15',
+                    'supplier_id' => Supplier::factory()->create(['organization_id' => $organizationId])->id]),
+            'reports.movements' => StockMovement::factory()->create(['user_id' => $user->id, 'occurred_at' => '2026-06-15 09:00:00',
+                'medicine_batch_id' => stockBatch(Medicine::factory()->create(['organization_id' => $organizationId]), $branch, 5, '2027-01-01')->id]),
+        };
+    }
+}
+
+test('a period report page of 9 rows runs the same number of queries as a page of 1 row, in both scopes', function (string $route, array $query) {
+    [, $organization, $main] = signedInAs('admin');
+    $second = Branch::factory()->create(['organization_id' => $organization->id]);
+
+    addPeriodReportRow($route, $main, $second);
+    $this->get(route($route, $query));   // loads the user's role and organization once, as on every later request
+    $one = count(reportStatements($route, $query));
+    foreach (range(2, 9) as $ignored) {
+        addPeriodReportRow($route, $main, $second);
+    }
+
+    expect(count(reportStatements($route, $query)))->toBe($one);
+})->with(['reports.sales', 'reports.purchases', 'reports.movements'])->with([
+    'current branch' => [[]],
+    'all branches' => [['scope' => 'all']],
+    'all branches, searched' => [['scope' => 'all', 'search' => 'a', 'period' => 'month']],
 ]);

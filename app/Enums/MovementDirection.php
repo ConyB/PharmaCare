@@ -19,6 +19,15 @@ enum MovementDirection: string
         };
     }
 
+    /** The Stock Movement Report's Direction badge text (L17B, D26: "In" / "Out", not the frozen report's stock statuses). */
+    public function shortLabel(): string
+    {
+        return match ($this) {
+            self::In => 'In',
+            self::Out => 'Out',
+        };
+    }
+
     /** The frozen directionBadge(): IN green, OUT red. */
     public function badgeClass(): string
     {

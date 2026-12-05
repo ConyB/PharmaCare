@@ -41,6 +41,21 @@ test('toCents refuses anything that is not a plain amount with at most two decim
     expect(fn () => Money::toCents($amount))->toThrow(InvalidArgumentException::class);
 })->with(['', '-1', '1e3', '1.234', '.5', '1.', ' 5', '5 ', '10000000000000', '1,000', 'abc', '0x10']);
 
+test('averageToShilling averages to whole shillings, half up, without a float', function (string $total, int $count, string $expected) {
+    expect(Money::averageToShilling($total, $count))->toBe($expected);
+})->with([
+    '1,000 + 1,000 + 1,001 = 1,000.33 rounds down' => ['3001.00', 3, '1000.00'],
+    '1,000 + 1,001 = 1,000.50 rounds up (half up)' => ['2001.00', 2, '1001.00'],
+    '1,000.49 rounds down' => ['2000.98', 2, '1000.00'],
+    'cents in the total: 2 x 1,000.50 = 1,000.50 rounds up' => ['2001.00', 2, '1001.00'],
+    'one sale with cents' => ['999.50', 1, '1000.00'],
+    'an exact average' => ['75000.00', 3, '25000.00'],
+    'a SUM text without decimals' => ['3000', 3, '1000.00'],
+    'no sale' => ['0.00', 0, '0.00'],
+    'the largest whole total' => ['9999999999999.00', 1, '9999999999999.00'],
+    'the largest total over many sales' => ['9999999999999.99', 7, '1428571428571.00'],
+]);
+
 test('fromCents refuses a negative amount or one too large for DECIMAL(15,2)', function (int $cents) {
     expect(fn () => Money::fromCents($cents))->toThrow(InvalidArgumentException::class);
 })->with([-1, Money::MAX_CENTS + 1]);
