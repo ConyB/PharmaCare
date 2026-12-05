@@ -4652,7 +4652,7 @@ Frontend:   the three dashboard views (frozen markup, real values), components/d
 SaaS:       None. Every query is scoped to the organization (and the active branch); nothing is stored.
 ```
 
-**D26 — L17 Reports (approved; L17A built and signed off, L17B built and awaiting sign-off, L17C to add Export CSV)**
+**D26 — L17 Reports (approved; L17A built and signed off, L17B built and signed-off, L17C to add Export CSV)**
 
 ```text
 Decision:   Each item says which part it belongs to.
@@ -4803,7 +4803,7 @@ Decision:   Each item says which part it belongs to.
             (249.0 vs 246.8), Expiry 210.0 vs 211.7 (141.8 vs 143.8). CHOSEN: the fromSub path for Current Branch
             too; the Inventory difference is the Physical Units card (physicalUnits(), about 57-60 ms), not the
             wrapper.
-           12. DECIDED IN L17B (built; awaiting sign-off):
+           12. DECIDED IN L17B (built and signed-off):
                - Classes: App\Support\ReportPeriod (the ONE place of a period: PRESETS, DEFAULT 'last30', EARLIEST
                  '2000-01-01'; fromRequest($stock->today), isValid(), isCustom(), firstDay(), lastDay(),
                  limitTimestamps(), limitDates(), label(), query()); App\Support\PeriodReports (overview(), sales() /
