@@ -1,8 +1,9 @@
 const { test, expect } = require('playwright/test');
 const { execFileSync } = require('node:child_process');
 
-// L17A: the Reports shell and the Inventory, Low Stock and Expiry reports. These specs CREATE records (a branch, a
-// category, nine medicines by CSV import, an Opening Stock batch), so they only run through scripts/e2e-isolated.ps1 (its
+// L17A: the Reports shell and the Inventory, Low Stock and Expiry reports (L17B, below: the Overview, the periods and the
+// Sales, Purchases and Stock Movement reports). These specs CREATE records (a branch, a category, ten medicines, Opening
+// Stock batches, a supplier, a Draft purchase, ten sales and a cancellation), so they only run through scripts/e2e-isolated.ps1 (its
 // own server on the throw-away pharmacare_test, E2E_ISOLATED=1, random passwords). scripts/e2e-stock-fixture.php
 // (unchanged) adds an expired and a depleted batch to the first medicine. Other specs share the database, so every report
 // is narrowed by this run's id. No password is written here: they come from the environment.
@@ -96,9 +97,11 @@ test.describe('Reports (L17A)', () => {
     execFileSync('php', ['scripts/e2e-stock-fixture.php', names.medicine(1), run], { stdio: 'pipe' });
   });
 
-  test('the administrator opens Reports from the sidebar, searches, pages, filters and opens Stock Details from a row', async ({ page }) => {
+  test('the administrator opens Reports from the sidebar (the Overview, L17B) and the Inventory report from its grid, searches, pages, filters and opens Stock Details', async ({ page }) => {
     await signIn(page, 'admin');
     await page.locator('#appSidebar a[title="Reports"]').click();
+    await expect(page).toHaveURL(/\/reports$/);
+    await page.locator('.report-card-link', { hasText: 'Inventory Report' }).click();
     await expect(page).toHaveURL(/\/reports\/inventory$/);
     await expect(page).toHaveTitle(/^Reports \| /);
     await expect(page.locator('.reports-heading h1')).toHaveText('Inventory Report');
@@ -124,7 +127,7 @@ test.describe('Reports (L17A)', () => {
     await expect(page.locator('h1')).toHaveText(`${names.medicine(1)} — Stock Details`);
   });
 
-  test('the administrator switches tabs: Low Stock (Out of Stock first) and Expiry (Expired first); L17B items say not available', async ({ page }) => {
+  test('the administrator switches tabs: Low Stock (Out of Stock first) and Expiry (Expired first); Export CSV says not available; the Overview tab opens', async ({ page }) => {
     await signIn(page, 'admin', '/reports/inventory');
     await page.locator('.report-tab', { hasText: 'Low Stock Report' }).click();
     await expect(page).toHaveURL(/\/reports\/low-stock$/);
@@ -147,12 +150,16 @@ test.describe('Reports (L17A)', () => {
     await expect(rows(page).nth(1).locator('td').nth(5)).toHaveText('Expiring Soon');
 
     // aria-disabled="true" (approved, D26) makes Playwright wait for the button to be enabled; a person's click still
-    // reaches it and the shell shows the toast, so these two clicks skip that wait (force) and check the toast.
-    await page.locator('.report-tab', { hasText: 'Overview' }).click({ force: true });
-    await expect(toast(page, 'Overview is not available yet.')).toBeVisible();
+    // reaches it and the shell shows the toast, so this click skips that wait (force) and checks the toast. Export CSV
+    // stays disabled until L17C.
     await page.locator('.report-toolbar [data-unavailable="Export CSV"]').click({ force: true });
     await expect(toast(page, 'Export CSV is not available yet.')).toBeVisible();
-    await expect(page).toHaveURL(new RegExp(`/reports/expiry\\?.*search=${run}`));   // neither click navigated
+    await expect(page).toHaveURL(new RegExp(`/reports/expiry\\?.*search=${run}`));   // the click did not navigate
+
+    // L17B: the Overview tab is a link (the tabs keep the scope and the period, not the search).
+    await page.locator('.report-tab', { hasText: 'Overview' }).click();
+    await expect(page).toHaveURL(/\/reports$/);
+    await expect(page.locator('.reports-heading h1')).toHaveText('Reports');
   });
 
   test('All Branches adds the Branch column, keeps the top bar branch, and prints only the report', async ({ page }) => {
@@ -199,7 +206,7 @@ test.describe('Reports (L17A)', () => {
   test('the pharmacist sees the frozen disabled assigned-branch scope; scope=all changes nothing', async ({ page }) => {
     await signIn(page, 'pharmacist');
     await page.locator('#appSidebar a[title="Reports"]').click();
-    await expect(page).toHaveURL(/\/reports\/inventory$/);
+    await expect(page).toHaveURL(/\/reports$/);   // the Overview (L17B)
     await expect(page.locator('#reportScope')).toBeDisabled();
     await expect(page.locator('#reportScope option')).toHaveText([/^Assigned Branch \(.+\)$/]);
 
@@ -212,11 +219,13 @@ test.describe('Reports (L17A)', () => {
   test('the cashier has no Reports item and gets Access Denied', async ({ page }) => {
     await signIn(page, 'cashier');
     await expect(page.locator('#appSidebar .nav-link-label', { hasText: /^Reports$/ })).toHaveCount(0);
-    for (const path of ['/reports', '/reports/inventory', '/reports/low-stock', '/reports/expiry']) {
+    for (const path of ['/reports', '/reports/sales', '/reports/inventory', '/reports/purchases', '/reports/low-stock', '/reports/expiry', '/reports/movements']) {
       expect((await page.request.get(path)).status()).toBe(403);
     }
-    await page.goto('/reports/inventory');
-    await expect(page.locator('body')).toContainText('Access denied');
+    for (const path of ['/reports', '/reports/sales', '/reports/inventory']) {
+      await page.goto(path);
+      await expect(page.locator('body')).toContainText('Access denied');
+    }
   });
 
   test('at phone width the page does not scroll sideways; only the table scrolls inside its card', async ({ page }) => {
@@ -233,5 +242,240 @@ test.describe('Reports (L17A)', () => {
 
     await page.goto(`/reports/expiry?scope=all&search=${run}`);
     expect(await noSidewaysScroll(page)).toBe(true);
+  });
+});
+
+// L17B: the Overview, the periods and the Sales, Purchases and Stock Movement reports. They use their own id (`period`,
+// never containing `run`), so the L17A searches above keep their counts. Created in Main Branch today: a medicine with
+// Opening Stock, a supplier and one DRAFT purchase, ten sales through scripts/e2e-sales-fixture.php (nine Cash, one
+// Mobile Money, by the Administrator), one of them cancelled through the UI. The specs that sort after this one search for
+// their own records (checked in the L17B report).
+const period = Math.random().toString(36).slice(2, 8).toUpperCase();
+const periodNames = {
+  medicine: `E2E PeriodMed ${period}`,
+  supplier: `E2E PeriodSup ${period}`
+};
+const nextYear = new Date().getFullYear() + 1;
+const periodSales = (count, payment = 'Cash') => execFileSync('php', ['scripts/e2e-sales-fixture.php', periodNames.medicine, String(count), 'admin@jocina.test', payment], { encoding: 'utf8' })
+  .trim().split(/\r?\n/);
+const resultCount = async page => Number((await page.locator('.report-table-heading > span').innerText()).match(/^(\d+) results?$/)[1]);
+
+async function choose(page, selector, value) {
+  await Promise.all([page.waitForNavigation(), page.locator(selector).selectOption(value)]);
+}
+
+async function chooseDate(page, selector, value) {
+  await Promise.all([page.waitForNavigation(), page.locator(selector).fill(value)]);   // fill() fires change: the form submits
+}
+
+let cashReferences = [];
+let mobileReference = '';
+let cancelledReference = '';
+
+test.describe('Reports (L17B)', () => {
+  test.skip(!ready, 'Run through scripts/e2e-isolated.ps1 (isolated test database)');
+  test.describe.configure({ mode: 'serial' });
+
+  let problems;
+
+  test.beforeEach(async ({ page }) => {
+    problems = [];
+    page.on('pageerror', error => problems.push(error.message));
+    page.on('requestfailed', request => problems.push(`${request.url()} failed`));
+  });
+
+  test.afterEach(() => { expect(problems).toEqual([]); });
+
+  test('setup: a medicine with Opening Stock, a Draft purchase, ten sales and one cancelled through the UI', async ({ page }) => {
+    await signIn(page, 'admin', '/medicines/create');
+    await page.locator('#name').fill(periodNames.medicine);
+    await page.locator('#medicine_category_id').selectOption({ label: names.category });
+    await page.locator('#dosage_form').selectOption('Tablet');
+    await page.locator('#strength').fill('500 mg');
+    await page.locator('#unit').selectOption('Pack');
+    await page.locator('#selling_price').fill('2500');
+    await page.locator('#reorder_level').fill('5');
+    await page.locator('form button[type="submit"]').click();
+    await expect(toast(page, 'Medicine added successfully.')).toBeVisible();
+
+    await page.goto(`/stock?search=${encodeURIComponent(periodNames.medicine)}`);
+    await page.locator('.stock-table tbody tr', { hasText: periodNames.medicine }).locator('a[aria-label^="View stock details"]').click();
+    await page.locator('.page-header-actions [data-modal-open="stock-opening"]').click();
+    await page.locator('#stock-opening-batch_number').fill(`PER-${period}`);
+    await page.locator('#stock-opening-quantity').fill('50');
+    await page.locator('#stock-opening-expiry_date').fill(`${nextYear}-10-01`);
+    await page.locator('#stock-opening-unit_cost').fill('1000');
+    await page.locator('#stock-opening button[type="submit"]').click();
+    await page.locator('#confirmModalAction').click();
+    await expect(toast(page, `Opening stock recorded: batch PER-${period}`)).toBeVisible();
+
+    await page.goto('/suppliers');
+    await page.locator('.page-header-actions [data-modal-open="supplier-add"]').click();
+    await page.locator('#supplier-add-name').fill(periodNames.supplier);
+    await page.locator('#supplier-add button[type="submit"]').click();
+    await expect(toast(page, 'Supplier added successfully.')).toBeVisible();
+    await page.goto('/purchases/create');
+    await page.locator('#supplier_id').selectOption({ label: periodNames.supplier });
+    await page.locator('#supplier_invoice_number').fill(`INV-${period}`);
+    const item = page.locator('#purchaseItems tr[data-purchase-item]').first();
+    await item.locator('select').selectOption({ label: `${periodNames.medicine} · 500 mg` });
+    await item.locator('input[name$="[quantity]"]').fill('5');
+    await item.locator('input[name$="[unit_cost]"]').fill('1000');
+    await page.locator('#purchaseForm button[type="submit"]').click();
+    await expect(toast(page, 'Draft purchase created successfully.')).toBeVisible();
+
+    cashReferences = periodSales(9);
+    [mobileReference] = periodSales(1, 'Mobile Money');
+    expect(cashReferences).toHaveLength(9);
+    cancelledReference = cashReferences[0];
+
+    await page.goto(`/sales?search=${cancelledReference}`);
+    await page.locator('.sales-list-table tbody tr', { hasText: cancelledReference }).locator('a', { hasText: 'View' }).click();
+    await page.locator('.sale-detail-actions').getByRole('button', { name: 'Cancel Sale' }).click();
+    await page.locator('#sale-cancel-reason').selectOption('Duplicate sale');
+    await page.locator('#sale-cancel button[type="submit"]').click();
+    await expect(toast(page, 'Sale cancelled. Stock returned to its batches.')).toBeVisible();
+  });
+
+  test('the Overview from the sidebar: four cards, no Search, Export or Print; each report from its grid and back with Reports Overview', async ({ page }) => {
+    await signIn(page, 'admin');
+    await page.locator('#appSidebar a[title="Reports"]').click();
+    await expect(page).toHaveURL(/\/reports$/);
+    await expect(page.locator('.reports-heading h1')).toHaveText('Reports');
+    await expect(page.locator('#appSidebar a[title="Reports"]')).toHaveClass(/active/);
+    await expect(page.locator('.report-summary .stat-label')).toHaveText(['Sales Revenue', 'Purchases', 'Low Stock', 'Expiry Alerts']);
+    await expect(page.locator('#reportSearch')).toHaveCount(0);
+    await expect(page.locator('[data-unavailable="Export CSV"], [data-report-action="print"]')).toHaveCount(0);
+    await expect(page.locator('#reportPeriod')).toHaveValue('last30');
+    await expect(page.locator('.report-overview-note')).toContainText('Reports are analytical views only.');
+
+    const reports = [
+      ['Sales Report', /\/reports\/sales$/], ['Inventory Report', /\/reports\/inventory$/], ['Purchases Report', /\/reports\/purchases$/],
+      ['Low Stock Report', /\/reports\/low-stock$/], ['Expiry Report', /\/reports\/expiry$/], ['Stock Movement Report', /\/reports\/movements$/]
+    ];
+    await expect(page.locator('.report-card-link strong')).toHaveText(reports.map(([label]) => label));
+    for (const [label, url] of reports) {
+      await page.locator('.report-card-link', { hasText: label }).click();
+      await expect(page).toHaveURL(url);
+      await expect(page.locator('.reports-heading h1')).toHaveText(label);
+      await page.locator('.reports-heading a', { hasText: 'Reports Overview' }).click();
+      await expect(page).toHaveURL(/\/reports$/);
+    }
+
+    // The period follows the Overview's links.
+    await choose(page, '#reportPeriod', 'today');
+    await expect(page.locator('.report-card-link', { hasText: 'Sales Report' })).toHaveAttribute('href', /\/reports\/sales\?period=today$/);
+  });
+
+  test('the Sales report: a preset, paging that keeps the period, the custom range and its message, a cancelled sale, View to Sale Details', async ({ page }) => {
+    await signIn(page, 'admin', '/reports/sales');
+    await expect(page.locator('.report-summary .stat-label')).toHaveText(['Sales Revenue', 'Completed Transactions', 'Average Sale Value', 'Mobile Money']);
+    await choose(page, '#reportPeriod', 'today');
+    await expect(page).toHaveURL(/period=today/);
+    await expect(page.locator('.report-meta')).toContainText('Period: Today');
+
+    const total = await resultCount(page);
+    expect(total).toBeGreaterThanOrEqual(10);   // this spec's ten sales; other specs may have sold today too
+    await expect(rows(page)).toHaveCount(8);
+    await Promise.all([page.waitForNavigation(), page.locator('.table-footer a', { hasText: '2' }).first().click()]);
+    await expect(page).toHaveURL(/period=today/);
+    await expect(page).toHaveURL(/page=2/);
+    await expect(rows(page)).toHaveCount(Math.min(8, total - 8));
+
+    // Custom Range shows the two dates; a start after the end is refused with the frozen message, no rows, zero cards.
+    await choose(page, '#reportPeriod', 'custom');
+    await expect(page.locator('#reportFrom')).toBeVisible();
+    await expect(page.locator('#reportTo')).toBeVisible();
+    const today = await page.locator('#reportFrom').getAttribute('max');
+    await chooseDate(page, '#reportFrom', today);
+    await chooseDate(page, '#reportTo', '2020-01-01');
+    await expect(page.locator('.report-validation')).toHaveText('Start date cannot be after end date.');
+    await expect(page.locator('.reports-page table')).toContainText('No sales found for the selected period and scope.');
+    await expect(card(page, 'Sales Revenue')).toHaveText('UGX 0');
+
+    // A cancelled sale keeps its original total and its own badge.
+    await page.goto(`/reports/sales?period=today&search=${cancelledReference}`);
+    await expect(rows(page)).toHaveCount(1);
+    await expect(rows(page).first().locator('td').nth(5)).toHaveText('UGX 2,500');
+    await expect(rows(page).first().locator('.badge-status')).toHaveText('Cancelled');
+
+    await searchFor(page, mobileReference);
+    await expect(rows(page).first().locator('td').nth(4)).toHaveText('Mobile Money');
+    await rows(page).first().locator('a', { hasText: 'View' }).click();
+    await expect(page.locator('h1')).toHaveText('Sale Details');
+    await expect(page.locator('.sale-detail-reference')).toHaveText(mobileReference);
+  });
+
+  test('All Branches on the Sales report: the Branch column, the top-bar branch unchanged, the tabs keep scope and period', async ({ page }) => {
+    await signIn(page, 'admin', '/reports/sales?period=today');
+    const topBranch = await page.locator('#activeBranch').inputValue();
+    await choose(page, '#reportScope', 'all');
+    await expect(page).toHaveURL(/scope=all/);
+    await expect(page).toHaveURL(/period=today/);
+    await expect(page.locator('.reports-page table thead th').nth(2)).toHaveText('Branch');
+    await searchFor(page, mobileReference);
+    await expect(rows(page)).toHaveCount(1);
+    await expect(rows(page).first().locator('td.report-branch')).toHaveText('Main Branch');
+    await expect(rows(page).first().locator('a', { hasText: 'View' })).toHaveCount(1);
+    await expect(page.locator('#activeBranch')).toHaveValue(topBranch);
+
+    await page.locator('.report-tab', { hasText: 'Stock Movement Report' }).click();
+    await expect(page).toHaveURL(/\/reports\/movements\?scope=all&period=today$/);
+    await expect(page.locator('.reports-page table thead th').nth(1)).toHaveText('Branch');
+  });
+
+  test('the Purchases report shows the Draft purchase; the Stock Movement report shows the ledger with In / Out', async ({ page }) => {
+    await signIn(page, 'admin', '/reports/purchases?period=today');
+    await searchFor(page, `INV-${period}`);
+    await expect(rows(page)).toHaveCount(1);
+    await expect(rows(page).first().locator('td')).toHaveText([/^PUR-\d{4}-\d{6}$/, `INV-${period}`, /\d{2} \w{3} \d{4}/, periodNames.supplier, 'Draft', 'UGX 5,000', /.+/, 'View']);
+    await expect(rows(page).first().locator('.badge-status')).toHaveClass(/info/);
+
+    await page.goto('/reports/movements?period=today');
+    await searchFor(page, periodNames.medicine);
+    // Opening Stock (Adjustment In), ten sales and the cancellation.
+    await expect(page.locator('.report-table-heading > span')).toHaveText('12 results');
+    await choose(page, '#reportMovement', 'SALE_CANCELLED');
+    await expect(rows(page)).toHaveCount(1);
+    await expect(rows(page).first().locator('td')).toHaveText([/\d{2} \w{3} \d{4} \d{1,2}:\d{2} [AP]M/, periodNames.medicine, `PER-${period}`, 'Sale Cancelled', 'In', '1', cancelledReference, /.+/]);
+    await choose(page, '#reportMovement', 'SALE');
+    await expect(page.locator('.report-table-heading > span')).toHaveText('10 results');
+    await expect(rows(page).first().locator('.badge-status')).toHaveText('Out');
+    await expect(page.locator('#reportMovement option')).toHaveCount(8);   // All Movement Types and the seven types
+  });
+
+  test('the pharmacist: the disabled scope, all seven tabs, its branch\'s figures', async ({ page }) => {
+    await signIn(page, 'pharmacist', '/reports?period=today');
+    await expect(page.locator('#reportScope')).toBeDisabled();
+    await expect(page.locator('.report-tab')).toHaveText(['Overview', 'Sales Report', 'Inventory Report', 'Purchases Report', 'Low Stock Report', 'Expiry Report', 'Stock Movement Report']);
+    const revenue = await card(page, 'Sales Revenue').innerText();
+    await page.locator('.report-card-link', { hasText: 'Sales Report' }).click();
+    await expect(page).toHaveURL(/\/reports\/sales\?period=today$/);
+    await expect(card(page, 'Sales Revenue')).toHaveText(revenue);
+    await searchFor(page, mobileReference);
+    await expect(rows(page)).toHaveCount(1);   // the Administrator's sale: the Pharmacist sees every seller of its branch
+  });
+
+  test('Export CSV on a period report still says it is not available', async ({ page }) => {
+    await signIn(page, 'admin', '/reports/movements');
+    await page.locator('.report-toolbar [data-unavailable="Export CSV"]').click({ force: true });
+    await expect(toast(page, 'Export CSV is not available yet.')).toBeVisible();
+    await expect(page).toHaveURL(/\/reports\/movements$/);
+  });
+
+  test('phone width: the Sales report with Custom Range open and the Overview do not scroll sideways', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await signIn(page, 'admin', '/reports/sales?period=custom');
+    await expect(page.locator('#reportFrom')).toBeVisible();
+    expect(await noSidewaysScroll(page)).toBe(true);
+    for (const button of await page.locator('.report-toolbar-actions .btn').all()) {
+      await expect(button).toBeVisible();
+    }
+
+    await page.goto('/reports');
+    expect(await noSidewaysScroll(page)).toBe(true);
+    // The lone Reset keeps the frozen full width.
+    const widths = await page.evaluate(() => [document.querySelector('.report-toolbar-actions').getBoundingClientRect().width, document.querySelector('.report-toolbar-actions .btn').getBoundingClientRect().width]);
+    expect(Math.abs(widths[1] - widths[0])).toBeLessThan(1);
   });
 });
