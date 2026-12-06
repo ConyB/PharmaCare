@@ -122,14 +122,22 @@ Route::middleware(['auth', 'active', 'no-store'])->group(function () {
     // Reports (L17A and L17B, plan D26): read-only GET pages for the Administrator and the Pharmacist. The Cashier has no
     // Reports page at all: the role middleware answers 403 before anything is read. One route per tab, the filters, the
     // report scope and the period in the query string; nothing is looked up by id and nothing is written.
+    // L17C: one CSV export per report tab (not the Overview), reading the same query string as its page; streamed, never
+    // stored.
     Route::middleware('role:ADMIN,PHARMACIST')->controller(ReportController::class)->prefix('reports')->name('reports.')->group(function () {
         Route::get('/', 'index')->name('index');
         Route::get('/sales', 'sales')->name('sales');
+        Route::get('/sales/export', 'salesExport')->name('sales.export');
         Route::get('/inventory', 'inventory')->name('inventory');
+        Route::get('/inventory/export', 'inventoryExport')->name('inventory.export');
         Route::get('/purchases', 'purchases')->name('purchases');
+        Route::get('/purchases/export', 'purchasesExport')->name('purchases.export');
         Route::get('/low-stock', 'lowStock')->name('low-stock');
+        Route::get('/low-stock/export', 'lowStockExport')->name('low-stock.export');
         Route::get('/expiry', 'expiry')->name('expiry');
+        Route::get('/expiry/export', 'expiryExport')->name('expiry.export');
         Route::get('/movements', 'movements')->name('movements');
+        Route::get('/movements/export', 'movementsExport')->name('movements.export');
     });
 
     // Suppliers. The Pharmacist may look (index only); everything that writes is Administrator only. There is no delete

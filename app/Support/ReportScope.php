@@ -6,6 +6,7 @@ use App\Enums\RecordStatus;
 use App\Models\Branch;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
 
@@ -72,6 +73,16 @@ class ReportScope
         return $branch->name.($branch->status === RecordStatus::Inactive ? ' (Inactive)' : '');
     }
 
+    /**
+     * The Branch cell of an export row (L17C). Branch is ALWAYS the first column of a file, Current Branch included
+     * (deliberate difference, D26): a file opened later, or pasted next to another branch's file, still says whose rows
+     * these are.
+     */
+    public function branchOf(Model $row): string
+    {
+        return $this->branchLabel((int) $row->report_branch_id);
+    }
+
     /** Whether a row belongs to the active branch (the only branch whose Stock Details page can be opened). */
     public function isActiveBranch(int $branchId): bool
     {
@@ -88,22 +99,25 @@ class ReportScope
         return $this->allBranches ? ['scope' => 'all'] : [];
     }
 
-    /**
-     * One page of the scope's rows, sorted and paged by MySQL (8 rows, the query string kept). See combined().
-     *
-     * @param  Collection<int, Builder>  $parts  one query per branch, in the order of the scope's branches
-     * @param  Builder  $outer  an empty query of the rows' model, with its casts and eager loads
-     * @param  list<string>  $order  the columns of the module page's order
-     * @param  'asc'|'desc'  $direction  the direction of those columns
-     */
-    public function combine(Collection $parts, Builder $outer, array $order, string $direction = 'asc'): LengthAwarePaginator
+    /** The scope in an export's file name (L17C): never a branch name, which can hold any character. */
+    public function slug(): string
     {
-        return $this->combined($parts, $outer, $order, $direction)->paginate(self::PER_PAGE)->withQueryString();
+        return $this->allBranches ? 'all-branches' : 'current-branch';
     }
 
     /**
-     * Every row of the scope as ONE sorted query, not paged (the reports' pages use combine(); L17C's CSV export reads
-     * every row). Each branch's query is marked with its branch and the branch's place in the scope (name, then id), the
+     * One page of a report's rows (a combined() query), sorted and paged by MySQL: 8 rows, the query string kept.
+     *
+     * @param  Builder  $rows  a report's ...Rows() query
+     */
+    public function page(Builder $rows): LengthAwarePaginator
+    {
+        return $rows->paginate(self::PER_PAGE)->withQueryString();
+    }
+
+    /**
+     * Every row of the scope as ONE sorted query, not paged: a report's page reads 8 of them (page()), its CSV export
+     * (L17C) reads them all. Each branch's query is marked with its branch and the branch's place in the scope (name, then id), the
      * queries are combined with UNION ALL inside FROM (...) AS report_rows, and the outer query sorts by $order, then the
      * branch. PHP never receives more than it asks for.
      *

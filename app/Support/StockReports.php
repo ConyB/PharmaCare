@@ -36,18 +36,7 @@ class StockReports
      */
     public function inventory(string $search, ?int $categoryId, ?StockStatus $status): array
     {
-        $parts = $this->scope->stocks()->map(fn (CurrentStock $stock): Builder => $stock->addTo(Medicine::forOrganization($stock->organizationId))
-            // Current Stock's search: name and generic name.
-            ->when($search !== '', fn (Builder $query) => $query->where(fn (Builder $match) => $match
-                ->where('medicines.name', 'like', ListFilter::like($search))
-                ->orWhere('medicines.generic_name', 'like', ListFilter::like($search))))
-            ->when($categoryId, fn (Builder $query, int $id) => $query->where('medicines.medicine_category_id', $id))
-            ->when($status, fn (Builder $query, StockStatus $wanted) => $stock->whereStatus($query, $wanted)));
-
-        // The wrapped rows are read back with addTo()'s own casts (saleable_stock as an integer, stock_status as a
-        // StockStatus...), so a row reads exactly like a Current Stock row.
-        // Order: Current Stock's order (StockController@index: name, then id), then the branch.
-        $rows = $this->scope->combine($parts, Medicine::query()->withCasts(CurrentStock::FIGURE_CASTS)->with('category:id,name'), ['name', 'id']);
+        $rows = $this->scope->page($this->inventoryRows($search, $categoryId, $status));
 
         // The cards ignore the filters, as the alert cards do (L15; the frozen screen counted the filtered rows). Saleable
         // Units, Low Stock and Out of Stock are summary()'s figures, so they equal the Current Stock cards: they count ACTIVE
@@ -65,12 +54,65 @@ class StockReports
     }
 
     /**
+     * Every row of the Inventory report as ONE sorted query (ReportScope::combined()): the page reads 8 of them, the CSV
+     * export all of them. The search, the filters and the order are written only here, so the two can never differ.
+     *
+     * @return Builder<Medicine>
+     */
+    public function inventoryRows(string $search, ?int $categoryId, ?StockStatus $status): Builder
+    {
+        $parts = $this->scope->stocks()->map(fn (CurrentStock $stock): Builder => $stock->addTo(Medicine::forOrganization($stock->organizationId))
+            // Current Stock's search: name and generic name.
+            ->when($search !== '', fn (Builder $query) => $query->where(fn (Builder $match) => $match
+                ->where('medicines.name', 'like', ListFilter::like($search))
+                ->orWhere('medicines.generic_name', 'like', ListFilter::like($search))))
+            ->when($categoryId, fn (Builder $query, int $id) => $query->where('medicines.medicine_category_id', $id))
+            ->when($status, fn (Builder $query, StockStatus $wanted) => $stock->whereStatus($query, $wanted)));
+
+        // The wrapped rows are read back with addTo()'s own casts (saleable_stock as an integer, stock_status as a
+        // StockStatus...), so a row reads exactly like a Current Stock row.
+        // Order: Current Stock's order (StockController@index: name, then id), then the branch.
+        return $this->scope->combined($parts, Medicine::query()->withCasts(CurrentStock::FIGURE_CASTS)->with('category:id,name'), ['name', 'id']);
+    }
+
+    /**
+     * The Inventory file's columns (L17C): Branch first, then the table's columns without Action. The table's stacked
+     * medicine cell is two columns, Medicine and Strength (a spreadsheet sorts and filters one value per cell).
+     *
+     * @return array<string, \Closure(Medicine): (string|int)>
+     */
+    public function inventoryColumns(): array
+    {
+        return [
+            'Branch' => $this->scope->branchOf(...),
+            'Medicine' => fn (Medicine $medicine): string => $medicine->name,
+            'Strength' => fn (Medicine $medicine): string => (string) $medicine->strength,
+            'Category' => fn (Medicine $medicine): string => $medicine->category?->name ?? 'Unassigned',
+            'Physical' => fn (Medicine $medicine): int => $medicine->physical_stock,
+            'Saleable' => fn (Medicine $medicine): int => $medicine->saleable_stock,
+            'Reorder Level' => fn (Medicine $medicine): int => (int) $medicine->reorder_level,
+            'Status' => fn (Medicine $medicine): string => $medicine->stock_status->value,
+            'Nearest Valid Expiry' => fn (Medicine $medicine): string => $medicine->nearest_expiry?->format(CsvExport::DATE) ?? 'No valid batch',
+        ];
+    }
+
+    /**
      * Low Stock: CurrentStock::lowStockAlerts() of every branch (Active medicines that are Low Stock or Out of Stock in that
      * branch), with the Low Stock Alerts page's search (name, generic name, strength) and category filter.
      *
      * @return array{rows: LengthAwarePaginator<int, Medicine>, cards: array<string, int>}
      */
     public function lowStock(string $search, ?int $categoryId, ?StockStatus $status): array
+    {
+        return ['rows' => $this->scope->page($this->lowStockRows($search, $categoryId, $status)), 'cards' => $this->lowStockCards()];
+    }
+
+    /**
+     * Every row of the Low Stock report as ONE sorted query: the page reads 8 of them, the CSV export all of them.
+     *
+     * @return Builder<Medicine>
+     */
+    public function lowStockRows(string $search, ?int $categoryId, ?StockStatus $status): Builder
     {
         $parts = $this->scope->stocks()->map(fn (CurrentStock $stock): Builder => $stock->lowStockAlerts($status)
             ->when($search !== '', fn (Builder $query) => $query->where(fn (Builder $match) => $match
@@ -80,11 +122,27 @@ class StockReports
             ->when($categoryId, fn (Builder $query, int $id) => $query->where('medicines.medicine_category_id', $id)));
 
         // Order: CurrentStock::lowStockAlerts()'s order (saleable stock, name, id; Out of Stock first), then the branch.
-        // combine() drops each branch's own ORDER BY, so this list must stay a copy of lowStockAlerts()'s; the report's order
-        // test fails if the two ever differ.
-        $rows = $this->scope->combine($parts, Medicine::query()->withCasts(CurrentStock::FIGURE_CASTS)->with('category:id,name'), ['saleable_stock', 'name', 'id']);
+        // combined() drops each branch's own ORDER BY, so this list must stay a copy of lowStockAlerts()'s; the report's
+        // order test fails if the two ever differ.
+        return $this->scope->combined($parts, Medicine::query()->withCasts(CurrentStock::FIGURE_CASTS)->with('category:id,name'), ['saleable_stock', 'name', 'id']);
+    }
 
-        return ['rows' => $rows, 'cards' => $this->lowStockCards()];
+    /**
+     * The Low Stock file's columns (L17C): Branch first, then the table's columns.
+     *
+     * @return array<string, \Closure(Medicine): (string|int)>
+     */
+    public function lowStockColumns(): array
+    {
+        return [
+            'Branch' => $this->scope->branchOf(...),
+            'Medicine' => fn (Medicine $medicine): string => $medicine->name,
+            'Category' => fn (Medicine $medicine): string => $medicine->category?->name ?? 'Unassigned',
+            'Saleable Stock' => fn (Medicine $medicine): int => $medicine->saleable_stock,
+            'Reorder Level' => fn (Medicine $medicine): int => (int) $medicine->reorder_level,
+            'Status' => fn (Medicine $medicine): string => $medicine->stock_status->value,
+            'Nearest Valid Expiry' => fn (Medicine $medicine): string => $medicine->nearest_expiry?->format(CsvExport::DATE) ?? 'No valid batch',
+        ];
     }
 
     /**
@@ -112,8 +170,18 @@ class StockReports
      */
     public function expiry(string $search, ?int $categoryId, ?ExpiryStatus $status): array
     {
+        return ['rows' => $this->scope->page($this->expiryRows($search, $categoryId, $status)), 'cards' => $this->expiryCards()];
+    }
+
+    /**
+     * Every row of the Expiry report as ONE sorted query: the page reads 8 of them, the CSV export all of them.
+     *
+     * @return Builder<MedicineBatch>
+     */
+    public function expiryRows(string $search, ?int $categoryId, ?ExpiryStatus $status): Builder
+    {
         $parts = $this->scope->stocks()->map(fn (CurrentStock $stock): Builder => $stock->expiryAlerts($status)
-            // combine() adds the branch columns with selectRaw(), which would otherwise replace the default `*`.
+            // combined() adds the branch columns with selectRaw(), which would otherwise replace the default `*`.
             ->select('medicine_batches.*')
             ->when($search !== '', fn (Builder $query) => $query->where(fn (Builder $match) => $match
                 ->where('batch_number', 'like', ListFilter::like($search))
@@ -122,12 +190,32 @@ class StockReports
                     ->orWhere('generic_name', 'like', ListFilter::like($search))))))
             ->when($categoryId, fn (Builder $query, int $id) => $query->whereHas('medicine', fn (Builder $medicine) => $medicine->where('medicine_category_id', $id))));
 
-        // Order: CurrentStock::expiryAlerts()'s order (expiry date, id; Expired first), then the branch. combine() drops
+        // Order: CurrentStock::expiryAlerts()'s order (expiry date, id; Expired first), then the branch. combined() drops
         // each branch's own ORDER BY, so this list must stay a copy of expiryAlerts()'s; the report's order test fails if
         // the two ever differ. A batch id is unique, so the branch never decides between two rows here.
-        $rows = $this->scope->combine($parts, MedicineBatch::query()->with('medicine:id,name'), ['expiry_date', 'id']);
+        return $this->scope->combined($parts, MedicineBatch::query()->with('medicine:id,name'), ['expiry_date', 'id']);
+    }
 
-        return ['rows' => $rows, 'cards' => $this->expiryCards()];
+    /**
+     * The Expiry file's columns (L17C): Branch first, then the table's columns. The status and the days label come from
+     * the request's ONE CurrentStock (its "today" and warning days), for every branch, as on the page: plain PHP per row,
+     * no query.
+     *
+     * @return array<string, \Closure(MedicineBatch): (string|int)>
+     */
+    public function expiryColumns(): array
+    {
+        $stock = $this->scope->stock;
+
+        return [
+            'Branch' => $this->scope->branchOf(...),
+            'Medicine' => fn (MedicineBatch $batch): string => $batch->medicine->name,
+            'Batch Number' => fn (MedicineBatch $batch): string => $batch->batch_number,
+            'Quantity Remaining' => fn (MedicineBatch $batch): int => (int) $batch->quantity_remaining,
+            'Expiry Date' => fn (MedicineBatch $batch): string => $batch->expiry_date->format(CsvExport::DATE),
+            'Days to Expiry' => fn (MedicineBatch $batch): string => $stock->expiryDaysLabel($batch),
+            'Status' => fn (MedicineBatch $batch): string => $stock->expiryStatusOf($batch)->value,
+        ];
     }
 
     /**

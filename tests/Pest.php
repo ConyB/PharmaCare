@@ -26,6 +26,7 @@ use Illuminate\Http\Testing\File;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Illuminate\Testing\TestResponse;
 use Tests\TestCase;
 
 /*
@@ -597,6 +598,30 @@ function rowsOfEveryPage(string $route, array $query = []): array
         $total = listFooterTotal($html);
         $rows = [...$rows, ...tableRows($html)];
     } while (count($rows) < $total);
+
+    return $rows;
+}
+
+/**
+ * The rows of a report's CSV export (L17C), the header row first, each a list of cell texts. Reads the streamed body as a
+ * spreadsheet would: after the UTF-8 BOM (asserted), comma separated, quoted fields with doubled quotes, no escape
+ * character. The line endings are asserted by the format tests, not here.
+ *
+ * @return list<list<string>>
+ */
+function csvExportRows(TestResponse $response): array
+{
+    $content = $response->streamedContent();
+    expect(substr($content, 0, 3))->toBe("\xEF\xBB\xBF");
+
+    $stream = fopen('php://memory', 'r+');
+    fwrite($stream, substr($content, 3));
+    rewind($stream);
+    $rows = [];
+    while (($row = fgetcsv($stream, null, ',', '"', '')) !== false) {
+        $rows[] = $row;
+    }
+    fclose($stream);
 
     return $rows;
 }
