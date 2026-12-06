@@ -4652,7 +4652,7 @@ Frontend:   the three dashboard views (frozen markup, real values), components/d
 SaaS:       None. Every query is scoped to the organization (and the active branch); nothing is stored.
 ```
 
-**D26 — L17 Reports (approved; L17A built and signed off, L17B built and signed off, L17C built (Export CSV), and signed off)**
+**D26 — L17 Reports (approved; L17A built and signed off, L17B built and signed off, L17C built and signed off (Export CSV))**
 
 ```text
 Decision:   Each item says which part it belongs to.
@@ -4904,7 +4904,7 @@ Decision:   Each item says which part it belongs to.
                  would not remove. The slowest case, All Branches over a year with a search (1.2 s), is the L21 item
                  in ROADMAP.md.
                CHOSEN: no index, no migration.
-           13. DECIDED IN L17C (built; sign-off pending): Export CSV on the six report tabs (item 7).
+           13. DECIDED IN L17C (built and signed off): Export CSV on the six report tabs (item 7).
                - THE FILE IS THE REPORT: each report's rows are ONE Builder, its ...Rows() method
                  (StockReports::inventoryRows() / lowStockRows() / expiryRows(), PeriodReports::salesRows() /
                  purchasesRows() / movementsRows(): ReportScope::combined() of the branch parts with the module order).
