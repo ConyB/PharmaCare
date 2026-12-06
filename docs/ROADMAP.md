@@ -411,7 +411,7 @@ Decided in plan D26 (decision 7, split off from L17B). Export CSV on Sales, Inve
 **What later phases must respect:**
 - **L20 (audit):** every export equals every page of its report (`ReportExportReconciliationTest` is the reference); a new report column needs its CSV column too.
 - **L21 (hardening):** on the busy fixture the largest export (Stock Movement, a whole year, All Branches: 40,707 rows) took about 11 s and 36 MB of PHP memory (memory_limit 512M; no local time limit); Sales a year All Branches 2.3 s, Expiry All Branches 4.3 s. Most of the time is PHP turning rows into cells, not MySQL (about 1 s). Check Laravel Cloud's PHP time limit and request timeout against it (PHP's own default limit is 30 s; on Linux it counts the script's own time, not database waits). The result is buffered by PDO before the first row (memory grows with the rows); an unbuffered connection needs approval.
-- [ ] L17C complete
+- [x] L17C complete
 
 ### L18 — Profile and Password
 Own profile, own password change, profile image validated for type, size and storage path.

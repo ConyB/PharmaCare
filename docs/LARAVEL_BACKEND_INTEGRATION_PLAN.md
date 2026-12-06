@@ -4652,7 +4652,7 @@ Frontend:   the three dashboard views (frozen markup, real values), components/d
 SaaS:       None. Every query is scoped to the organization (and the active branch); nothing is stored.
 ```
 
-**D26 — L17 Reports (approved; L17A built and signed off, L17B built and signed off, L17C built (Export CSV), sign-off pending)**
+**D26 — L17 Reports (approved; L17A built and signed off, L17B built and signed off, L17C built (Export CSV), and signed off)**
 
 ```text
 Decision:   Each item says which part it belongs to.
