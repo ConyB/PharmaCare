@@ -152,7 +152,9 @@ test('the toolbar: Period, Search, Payment Method, Sale Status and the four acti
         ->toMatch('#<label class="form-label" for="reportStatus">Sale Status</label>\s*<select id="reportStatus" class="form-select" name="status" data-auto-submit>\s*<option value="all">All Statuses</option>\s*<option value="Completed"\s*>Completed</option>\s*<option value="Cancelled" selected>Cancelled</option>#')
         ->toContain('<button type="submit" class="btn btn-outline-primary"><i data-lucide="search" aria-hidden="true"></i>Search</button>')
         ->toContain('<a class="btn btn-outline-primary" href="'.route('reports.sales').'"><i data-lucide="rotate-ccw" aria-hidden="true"></i>Reset</a>')
-        ->toContain('<button type="button" class="btn btn-outline-primary" data-unavailable="Export CSV" aria-disabled="true">')
+        // L17C: Export CSV links to the export of the filters on screen (payment, status, search; the default period adds nothing).
+        ->toContain('<a class="btn btn-outline-primary" href="'.e(route('reports.sales.export', ['payment' => 'Mobile Money', 'status' => 'Cancelled', 'search' => 'abc'])).'" data-report-export ')
+        ->not->toContain('data-unavailable="Export CSV"')
         ->toContain('<button type="button" class="btn btn-primary" data-report-action="print">')
         ->toContain('assets/js/stock-movement-filters.js')
         ->not->toContain('report-validation');

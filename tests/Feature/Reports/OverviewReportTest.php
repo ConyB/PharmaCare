@@ -45,8 +45,10 @@ test('the Overview: heading "Reports", the toolbar without Search, Export CSV or
         ->toContain('<form class="report-toolbar" method="GET" action="'.route('reports.index').'" aria-label="Overview filters">')
         ->toContain('<select id="reportPeriod" class="form-select" name="period" data-auto-submit data-date-preset>')
         ->toContain('<a class="btn btn-outline-primary" href="'.route('reports.index').'"><i data-lucide="rotate-ccw" aria-hidden="true"></i>Reset</a>')
-        // No Search (deliberate difference, D26), no Export CSV and no Print Report (frozen), no button back to itself.
-        ->not->toContain('name="search"')->not->toContain('data-unavailable="Export CSV"')->not->toContain('data-report-action="print"')
+        // No Search (deliberate difference, D26), no Export CSV (frozen, also since L17C) and no Print Report (frozen), no
+        // button back to itself.
+        ->not->toContain('name="search"')->not->toContain('data-report-export')->not->toContain('Export CSV')->not->toContain('report-export.js')
+        ->not->toContain('data-report-action="print"')
         ->not->toContain('</i>Reports Overview</a>')
         ->toContain(' · Reports Overview</h2>')
         ->toContain('<span><strong>Period:</strong> Last 30 Days</span>')

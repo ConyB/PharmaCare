@@ -28,6 +28,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\View\View;
@@ -374,6 +375,10 @@ class ReportController extends Controller
             // The ONE clock read of a report: when it was generated (a timestamp, like a receipt's "Printed" line). Every
             // figure uses CurrentStock's "today" instead, shown as "As of"; across midnight the two can name different days.
             'generatedAt' => now(),
+            // Export CSV (L17C) links to the export with THIS request's query string (the page number dropped: the file
+            // holds every page), so it exports the rows on screen: a filter typed or chosen but not yet searched is not in
+            // the address and is not exported. No query runs for it. The Overview has no export (null).
+            'exportUrl' => self::TABS[$tab]['export'] === null ? null : route(self::TABS[$tab]['export'], Arr::except($request->query(), 'page')),
             ...$filters,
         ]);
     }
