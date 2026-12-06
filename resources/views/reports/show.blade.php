@@ -7,6 +7,9 @@
 
 @push('scripts')
   <script src="{{ asset('assets/js/report-print.js') }}"></script>
+  @if ($exportUrl !== null)
+    <script src="{{ asset('assets/js/report-export.js') }}"></script>
+  @endif
   @if ($tab['period'])
     {{-- The shared date-range script (Sales History, Stock Movements): choosing a Start or End Date submits the form. --}}
     <script src="{{ asset('assets/js/stock-movement-filters.js') }}"></script>
@@ -19,7 +22,8 @@
      $scope: App\Support\ReportScope (the branches, the label, the scope kept on the tabs). $isAdministrator: the scope select.
      $period: App\Support\ReportPeriod (the Period select, the custom dates, the message, the print label, the period kept on
      the tabs). $search and the tab's own filters (the stock tabs: $categories, $categoryId, $status, $statuses).
-     $report: the report's rows and cards. $pharmacyName (Brand), $generatedAt: the print header. --}}
+     $report: the report's rows and cards. $pharmacyName (Brand), $generatedAt: the print header. $exportUrl: the tab's CSV
+     export with this page's query string (L17C; null on the Overview). --}}
 @section('content')
   <section class="reports-page">
     {{-- The frozen reportContent(): the Overview's heading is "Reports"; every other tab has the "Reports Overview" button
@@ -157,8 +161,11 @@
         {{-- Frozen reset(): back to the plain report, the current branch and Last 30 Days included. --}}
         <a class="btn btn-outline-primary" href="{{ route($tab['route']) }}"><i data-lucide="rotate-ccw" aria-hidden="true"></i>Reset</a>
         @if ($current !== 'overview')
-          {{-- CSV export is L17C. --}}
-          <button type="button" class="btn btn-outline-primary" data-unavailable="Export CSV" aria-disabled="true"><i data-lucide="download" aria-hidden="true"></i>Export CSV</button>
+          {{-- Export CSV (L17C): a link to this tab's export with the page's query string ($exportUrl), so it downloads every
+               row of the report on screen (all pages), even without JavaScript. report-export.js shows the frozen toasts:
+               with no rows (data-report-empty) it shows the warning and makes no request. The Overview has no Export
+               (frozen). --}}
+          <a class="btn btn-outline-primary" href="{{ $exportUrl }}" data-report-export @if ($report['rows']->total() === 0) data-report-empty @endif><i data-lucide="download" aria-hidden="true"></i>Export CSV</a>
           <button type="button" class="btn btn-primary" data-report-action="print"><i data-lucide="printer" aria-hidden="true"></i>Print Report</button>
         @endif
       </div>

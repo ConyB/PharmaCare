@@ -41,7 +41,8 @@ test('one "today" per request: a report built across midnight measures every bra
 ]);
 
 test('the reports read "today" only through CurrentStock; the controller reads the clock once, for Generated', function () {
-    foreach (['app/Support/StockReports.php', 'app/Support/ReportScope.php', ...array_map(fn (string $file): string => 'resources/views/reports/'.basename($file), glob(resource_path('views/reports/*.blade.php')))] as $path) {
+    // L17C: CsvExport formats the dates it is handed and never reads the clock (the file name uses CurrentStock's today).
+    foreach (['app/Support/StockReports.php', 'app/Support/ReportScope.php', 'app/Support/CsvExport.php', ...array_map(fn (string $file): string => 'resources/views/reports/'.basename($file), glob(resource_path('views/reports/*.blade.php')))] as $path) {
         expect(file_get_contents(base_path($path)))->not->toMatch('/\b(today|now)\s*\(/')->not->toContain('Carbon');
     }
 

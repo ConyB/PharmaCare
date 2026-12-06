@@ -1,5 +1,6 @@
 const { test, expect } = require('playwright/test');
 const { execFileSync } = require('node:child_process');
+const fs = require('node:fs');
 
 // L17A: the Reports shell and the Inventory, Low Stock and Expiry reports (L17B, below: the Overview, the periods and the
 // Sales, Purchases and Stock Movement reports). These specs CREATE records (a branch, a category, ten medicines, Opening
@@ -127,7 +128,7 @@ test.describe('Reports (L17A)', () => {
     await expect(page.locator('h1')).toHaveText(`${names.medicine(1)} — Stock Details`);
   });
 
-  test('the administrator switches tabs: Low Stock (Out of Stock first) and Expiry (Expired first); Export CSV says not available; the Overview tab opens', async ({ page }) => {
+  test('the administrator switches tabs: Low Stock (Out of Stock first) and Expiry (Expired first); Export CSV keeps the filters; the Overview tab opens', async ({ page }) => {
     await signIn(page, 'admin', '/reports/inventory');
     await page.locator('.report-tab', { hasText: 'Low Stock Report' }).click();
     await expect(page).toHaveURL(/\/reports\/low-stock$/);
@@ -149,12 +150,9 @@ test.describe('Reports (L17A)', () => {
     await expect(rows(page).nth(1).locator('td').nth(4)).toHaveText(/^Expires in (9|10) days$/);   // soon is a UTC date; Kampala is UTC+3
     await expect(rows(page).nth(1).locator('td').nth(5)).toHaveText('Expiring Soon');
 
-    // aria-disabled="true" (approved, D26) makes Playwright wait for the button to be enabled; a person's click still
-    // reaches it and the shell shows the toast, so this click skips that wait (force) and checks the toast. Export CSV
-    // stays disabled until L17C.
-    await page.locator('.report-toolbar [data-unavailable="Export CSV"]').click({ force: true });
-    await expect(toast(page, 'Export CSV is not available yet.')).toBeVisible();
-    await expect(page).toHaveURL(new RegExp(`/reports/expiry\\?.*search=${run}`));   // the click did not navigate
+    // L17C: Export CSV is a link to this report's export with the search on screen (the downloads are checked in the L17B
+    // part below).
+    await expect(page.locator('.report-toolbar [data-report-export]')).toHaveAttribute('href', new RegExp(`/reports/expiry/export\\?(.+&)?search=${run}(&|$)`));
 
     // L17B: the Overview tab is a link (the tabs keep the scope and the period, not the search).
     await page.locator('.report-tab', { hasText: 'Overview' }).click();
@@ -264,6 +262,29 @@ async function choose(page, selector, value) {
   await Promise.all([page.waitForNavigation(), page.locator(selector).selectOption(value)]);
 }
 
+// A CSV file's rows (L17C): quoted fields with doubled quotes, "\r\n" line endings, the BOM checked and removed.
+function parseCsv(text) {
+  const rows = [];
+  let cells = [], cell = '', quoted = false;
+  for (let i = 0; i < text.length; i += 1) {
+    const char = text[i];
+    if (quoted) {
+      if (char === '"' && text[i + 1] === '"') { cell += '"'; i += 1; } else if (char === '"') quoted = false; else cell += char;
+    } else if (char === '"') quoted = true;
+    else if (char === ',') { cells.push(cell); cell = ''; } else if (char === '\r' && text[i + 1] === '\n') { cells.push(cell); rows.push(cells); cells = []; cell = ''; i += 1; } else cell += char;
+  }
+  return rows;
+}
+
+// Clicks Export CSV, waits for the download and saves it in this test's output folder (git ignores it).
+async function exportCsv(page, saveAs) {
+  const [download] = await Promise.all([page.waitForEvent('download'), page.locator('.report-toolbar [data-report-export]').click()]);
+  const path = test.info().outputPath(saveAs);
+  await download.saveAs(path);
+  const text = fs.readFileSync(path, 'utf8');
+  return { name: download.suggestedFilename(), bom: text.charCodeAt(0) === 0xFEFF, rows: parseCsv(text.replace(/^﻿/, '')) };
+}
+
 async function chooseDate(page, selector, value) {
   await Promise.all([page.waitForNavigation(), page.locator(selector).fill(value)]);   // fill() fires change: the form submits
 }
@@ -281,7 +302,12 @@ test.describe('Reports (L17B)', () => {
   test.beforeEach(async ({ page }) => {
     problems = [];
     page.on('pageerror', error => problems.push(error.message));
-    page.on('requestfailed', request => problems.push(`${request.url()} failed`));
+    // L17C: Chromium reports the click on Export CSV as a failed request (net::ERR_ABORTED) because the navigation turns
+    // into a download instead of a page; that one case is expected. Every other failed request is still a problem.
+    page.on('requestfailed', request => {
+      const download = /\/reports\/[a-z-]+\/export(\?|$)/.test(new URL(request.url()).pathname + new URL(request.url()).search) && request.failure()?.errorText === 'net::ERR_ABORTED';
+      if (!download) problems.push(`${request.url()} failed`);
+    });
   });
 
   test.afterEach(() => { expect(problems).toEqual([]); });
@@ -345,7 +371,7 @@ test.describe('Reports (L17B)', () => {
     await expect(page.locator('#appSidebar a[title="Reports"]')).toHaveClass(/active/);
     await expect(page.locator('.report-summary .stat-label')).toHaveText(['Sales Revenue', 'Purchases', 'Low Stock', 'Expiry Alerts']);
     await expect(page.locator('#reportSearch')).toHaveCount(0);
-    await expect(page.locator('[data-unavailable="Export CSV"], [data-report-action="print"]')).toHaveCount(0);
+    await expect(page.locator('[data-report-export], [data-report-action="print"]')).toHaveCount(0);
     await expect(page.locator('#reportPeriod')).toHaveValue('last30');
     await expect(page.locator('.report-overview-note')).toContainText('Reports are analytical views only.');
 
@@ -456,11 +482,66 @@ test.describe('Reports (L17B)', () => {
     await expect(rows(page)).toHaveCount(1);   // the Administrator's sale: the Pharmacist sees every seller of its branch
   });
 
-  test('Export CSV on a period report still says it is not available', async ({ page }) => {
-    await signIn(page, 'admin', '/reports/movements');
-    await page.locator('.report-toolbar [data-unavailable="Export CSV"]').click({ force: true });
-    await expect(toast(page, 'Export CSV is not available yet.')).toBeVisible();
-    await expect(page).toHaveURL(/\/reports\/movements$/);
+  // L17C: Export CSV downloads every row of the report on screen (the file is written to this test's output folder, which
+  // git ignores). The specs that sort after this one are not affected: an export writes nothing.
+  test('the administrator exports the Sales report: the file name, the BOM, the header row, every row of the page count, the success toast; then All Branches', async ({ page }) => {
+    await signIn(page, 'admin', '/reports/sales?period=today');
+    const total = await resultCount(page);
+    expect(total).toBeGreaterThanOrEqual(10);   // more than one page: the file holds every page
+
+    let file = await exportCsv(page, 'sales-current.csv');
+    expect(file.name).toMatch(/^sales-current-branch-today-\d{4}-\d{2}-\d{2}\.csv$/);
+    expect(file.bom).toBe(true);
+    expect(file.rows[0]).toEqual(['Branch', 'Sale Reference', 'Date / Time', 'Customer', 'Processed By', 'Payment', 'Total', 'Status']);
+    expect(file.rows).toHaveLength(total + 1);
+    expect(new Set(file.rows.slice(1).map(cells => cells[0]))).toEqual(new Set(['Main Branch']));   // one branch: the current one
+    expect(file.rows.map(cells => cells[1])).toEqual(expect.arrayContaining([mobileReference, cancelledReference]));
+    const cancelled = file.rows.find(cells => cells[1] === cancelledReference);
+    expect(cancelled.slice(5)).toEqual(['Cash', '2500.00', 'Cancelled']);   // plain money, the original total
+    expect(cancelled[2]).toMatch(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/);
+    await expect(toast(page, 'Filtered report CSV prepared.')).toBeVisible();
+
+    await choose(page, '#reportScope', 'all');
+    const allTotal = await resultCount(page);
+    file = await exportCsv(page, 'sales-all.csv');
+    expect(file.name).toMatch(/^sales-all-branches-today-\d{4}-\d{2}-\d{2}\.csv$/);
+    expect(file.rows).toHaveLength(allTotal + 1);
+    expect(file.rows.slice(1).every(cells => cells[0] !== '')).toBe(true);   // the Branch column is filled on every row
+    expect(file.rows.find(cells => cells[1] === mobileReference)[0]).toBe('Main Branch');
+  });
+
+  test('a filter with no rows: Export CSV shows the warning toast and downloads nothing', async ({ page }) => {
+    await signIn(page, 'admin', `/reports/sales?period=today&search=NO-ROWS-${period}`);
+    await expect(page.locator('.report-table-heading > span')).toHaveText('0 results');
+    let downloads = 0;
+    page.on('download', () => { downloads += 1; });
+
+    await page.locator('.report-toolbar [data-report-export]').click();
+
+    await expect(toast(page, 'There are no filtered report rows to export.')).toBeVisible();
+    await expect(page).toHaveURL(new RegExp(`/reports/sales\\?period=today&search=NO-ROWS-${period}$`));
+    expect(downloads).toBe(0);
+  });
+
+  test('the pharmacist exports the Inventory report of its branch; scope=all changes nothing', async ({ page }) => {
+    await signIn(page, 'pharmacist', `/reports/inventory?scope=all&search=${run}`);
+    await expect(page.locator('.report-table-heading > span')).toHaveText('9 results');
+
+    const file = await exportCsv(page, 'inventory-pharmacist.csv');
+
+    expect(file.name).toMatch(/^inventory-current-branch-\d{4}-\d{2}-\d{2}\.csv$/);
+    expect(file.rows[0]).toEqual(['Branch', 'Medicine', 'Strength', 'Category', 'Physical', 'Saleable', 'Reorder Level', 'Status', 'Nearest Valid Expiry']);
+    expect(file.rows).toHaveLength(10);
+    expect(new Set(file.rows.slice(1).map(cells => cells[0]))).toEqual(new Set(['Main Branch']));
+    expect(file.rows.find(cells => cells[1] === names.medicine(1)).slice(1, 8)).toEqual([names.medicine(1), '500 mg', names.category, '10', '5', '10', 'Low Stock']);
+    await expect(toast(page, 'Filtered report CSV prepared.')).toBeVisible();
+  });
+
+  test('the cashier gets Access Denied on an export address', async ({ page }) => {
+    await signIn(page, 'cashier');
+    expect((await page.request.get('/reports/sales/export')).status()).toBe(403);
+    await page.goto('/reports/inventory/export');
+    await expect(page.locator('body')).toContainText('Access denied');
   });
 
   test('phone width: the Sales report with Custom Range open and the Overview do not scroll sideways', async ({ page }) => {

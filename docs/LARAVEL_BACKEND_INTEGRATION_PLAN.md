@@ -4652,7 +4652,7 @@ Frontend:   the three dashboard views (frozen markup, real values), components/d
 SaaS:       None. Every query is scoped to the organization (and the active branch); nothing is stored.
 ```
 
-**D26 — L17 Reports (approved; L17A built and signed off, L17B built and signed-off, L17C to add Export CSV)**
+**D26 — L17 Reports (approved; L17A built and signed off, L17B built and signed off, L17C built (Export CSV), sign-off pending)**
 
 ```text
 Decision:   Each item says which part it belongs to.
@@ -4698,7 +4698,7 @@ Decision:   Each item says which part it belongs to.
                UTF-8 with BOM, plain numbers, a cell starting with =, +, -, @, a tab or a carriage return prefixed with
                '; the frozen toasts ("There are no filtered report rows to export." / "Filtered report CSV prepared.").
                Answers question 25. In L17A and L17B Export CSV is shown disabled (item 11). The Overview has no
-               Export (frozen).
+               Export (frozen). Built in L17C (item 13).
             8. RECONCILIATION (L17A for the stock reports): every report figure equals its module page (Current Stock,
                Low Stock Alerts, Expiry Alerts; in L17B Sales History, Purchases, Stock Movements); All Branches equals
                the sum of the branch reports, and its rows are exactly the union of the branch reports' rows.
@@ -4803,7 +4803,7 @@ Decision:   Each item says which part it belongs to.
             (249.0 vs 246.8), Expiry 210.0 vs 211.7 (141.8 vs 143.8). CHOSEN: the fromSub path for Current Branch
             too; the Inventory difference is the Physical Units card (physicalUnits(), about 57-60 ms), not the
             wrapper.
-           12. DECIDED IN L17B (built and signed-off):
+           12. DECIDED IN L17B (built and signed off):
                - Classes: App\Support\ReportPeriod (the ONE place of a period: PRESETS, DEFAULT 'last30', EARLIEST
                  '2000-01-01'; fromRequest($stock->today), isValid(), isCustom(), firstDay(), lastDay(),
                  limitTimestamps(), limitDates(), label(), query()); App\Support\PeriodReports (overview(), sales() /
@@ -4904,6 +4904,107 @@ Decision:   Each item says which part it belongs to.
                  would not remove. The slowest case, All Branches over a year with a search (1.2 s), is the L21 item
                  in ROADMAP.md.
                CHOSEN: no index, no migration.
+           13. DECIDED IN L17C (built; sign-off pending): Export CSV on the six report tabs (item 7).
+               - THE FILE IS THE REPORT: each report's rows are ONE Builder, its ...Rows() method
+                 (StockReports::inventoryRows() / lowStockRows() / expiryRows(), PeriodReports::salesRows() /
+                 purchasesRows() / movementsRows(): ReportScope::combined() of the branch parts with the module order).
+                 The page reads it through ReportScope::page() (8 rows, withQueryString; replaces combine()), the
+                 export reads every row of the same Builder, so the file cannot disagree with the page (why-comment).
+                 Each report's columns are one ...Columns() method next to its rows: column title => the cell of a row.
+               - Classes: App\Support\CsvExport (download(), cell(); CHUNK 500, DATE_TIME 'Y-m-d H:i', DATE 'Y-m-d');
+                 ReportScope::page(), slug(), branchOf(); ReportPeriod::slug(); the six ...Rows() / ...Columns().
+                 ReportController: salesExport(), inventoryExport(), purchasesExport(), lowStockExport(),
+                 expiryExport(), movementsExport() and one private export(); TABS gained an 'export' route name (null
+                 for the Overview: no Overview export, as frozen, why-comment); the page actions and the export actions
+                 share the private filter readers, so both read the same filters.
+               - Routes: GET /reports/{sales,inventory,purchases,low-stock,expiry,movements}/export, named
+                 reports.<tab>.export, in the same group with role:ADMIN,PHARMACIST (the Cashier gets 403 before
+                 anything is read); each action asks the same Gate checks as its page. A Pharmacist's scope=all is
+                 ignored as on the page (its current branch, the file name says current-branch).
+               - NO ROWS: the export asks exists() on the Builder BEFORE the stream starts (why-comment: once the
+                 download has begun it can no longer become a redirect); with no row, an invalid period included, it
+                 redirects to the tab with the same query string and the frozen warning toast "There are no filtered
+                 report rows to export.". On the page, a report with no rows (also an invalid period) gives the link
+                 data-report-empty: report-export.js then shows the same warning without a request.
+               - FORMAT: UTF-8 BOM (why-comment: Excel); the header row, then the data rows ONLY (no title, scope,
+                 period or totals line); comma separated; "\r\n" (the frozen reports.js line ending); fputcsv with no
+                 escape character (a field is quoted only when it needs it, its quotes doubled). Plain numbers:
+                 quantities are integers, money is MySQL's DECIMAL text ("2500.00"; no "UGX", no separators). Dates
+                 'Y-m-d H:i' and 'Y-m-d' (DELIBERATE DIFFERENCE from the screen's 'd M Y g:i A' / 'd M Y': a
+                 spreadsheet sorts them). FORMULA PREFIX: a TEXT cell starting with =, +, -, @, a tab or a carriage
+                 return gets a leading ' (why-comment: money and dates always start with a digit and ints are never
+                 touched, so only text is checked; "-5" as an invoice number is text and is prefixed). Names are
+                 written raw (a CSV is not HTML: no escaping, no entities).
+               - COLUMNS (approved at L17C planning): BRANCH ALWAYS FIRST, in both scopes (DELIBERATE DIFFERENCE: the
+                 page shows the Branch column with All Branches only; one file layout per report, why-comment in
+                 ReportScope::branchOf()); the page's other columns in its order; no Action / View column.
+                 Sales: Branch, Sale Reference, Date / Time, Customer, Processed By, Payment, Total, Status.
+                 Inventory: Branch, Medicine, Strength, Category, Physical, Saleable, Reorder Level, Status, Nearest
+                 Valid Expiry (Medicine and Strength are TWO columns; the page shows the strength under the name).
+                 Purchases: Branch, Purchase Reference, Invoice Number, Date, Supplier, Status, Total, Created /
+                 Received By.
+                 Low Stock: Branch, Medicine, Category, Saleable Stock, Reorder Level, Status, Nearest Valid Expiry.
+                 Expiry: Branch, Medicine, Batch Number, Quantity Remaining, Expiry Date, Days to Expiry (the page's
+                 label), Status.
+                 Stock Movement: Branch, Date / Time, Medicine, Batch, Movement, Direction ("In" / "Out"), Quantity,
+                 Reference, User.
+                 A dash on the page ("—": no strength, invoice number, batch or reference) is an EMPTY cell. The
+                 page's words are kept: "Walk-in Customer", "Unavailable", "Unassigned", "No valid batch"; the branch
+                 name with "(Inactive)" as on the page.
+               - FILE NAME: <report>-<scope>[-<period>]-<Kampala date>.csv; report words sales, inventory, purchases,
+                 low-stock, expiry, movements; scope current-branch or all-branches; the period only on Sales,
+                 Purchases and Stock Movement: today, last-7-days, last-30-days, this-month, or a custom range
+                 2026-11-01-to-2026-11-30, from-2026-11-01, up-to-2026-11-30, all-dates; the date is CurrentStock's
+                 "today" (never now()). Lower-case letters, digits and hyphens only, so the Content-Disposition name
+                 needs no escaping.
+               - STREAMING: response()->streamDownload(); the Builder's cursor() (the page's SQL once, without the
+                 LIMIT; why-comment: lazy() / chunk() would re-run the UNION and its sort with OFFSET for every chunk,
+                 lazyById() cannot keep the report's order), 500 rows at a time turned into models with the page's own
+                 eager loads (eagerLoadRelations()), then flush(): one to three queries per chunk, never one per row.
+                 PDO's MySQL driver BUFFERS the whole result before the first row is read, which is why the eager loads
+                 can run while the cursor is open (why-comment) and why the buffer counts against memory_limit
+                 (measured below). No unbuffered connection (approved).
+               - BUTTON: Export CSV is <a data-report-export href="<the tab's export URL>">, the current request's
+                 query string without the page number (why-comment: it exports the rows on screen, NOT filter values
+                 typed but not yet searched); data-report-empty when the report has no rows. report-export.js shows the
+                 frozen toasts: the warning (no request) or "Filtered report CSV prepared." on the click that starts
+                 the download. Without JavaScript the link still downloads, with no toast. The page's query count is
+                 unchanged (the link adds no query; ReportShellTest, and the counts per route were compared before and
+                 after: 9 to 25 queries, identical).
+               - READ-ONLY: no table, index, migration, write, lock, cache or concurrency round (the next letter stays
+                 AQ); scripts/concurrency-check.php was not run (no locking class changed). ReportNoWritesTest covers
+                 the six exports; ReportTodayTest and ReportNoWritesTest scan CsvExport.
+               - BUSY FIXTURE: scripts/report-busy-fixture.php (committed in L17C; the L17A / L17B one was not kept).
+                 It refuses to run unless the environment is testing and the database is pharmacare_test on port 3307
+                 on a MySQL server (config and server checked, as scripts/concurrency-check.php), and asks for
+                 --wipe-pharmacare-test; it wipes pharmacare_test (migrate:fresh + RoleSeeder) and builds the volumes
+                 below from the factories with bulk inserts. Never run it against pharmacare.
+               - Tests: CsvExportTest (a small export byte for byte against a fixed string: BOM, header, "\r\n", a
+                 quoted field, a prefixed field, 2500.00; every formula character; numbers and dates untouched; raw
+                 names), ReportExportAccessTest, ReportExportFileTest (names, midnight, no rows, invalid period, page
+                 ignored), ReportExportReconciliationTest (every export equals every page of its report, expected
+                 values built from the page HTML only, never from the ...Columns() closures or CsvExport; both roles,
+                 both scopes, filters, periods), ReportQueriesTest (queries per chunk, 9 / 501 / 1,200 rows),
+                 ReportNoWritesTest, ReportTodayTest, ReportShellTest, SalesReportTest, OverviewReportTest;
+                 tests/e2e-laravel/reports.spec.cjs (real downloads saved to the ignored test output folder).
+            MEASURED (L17C) on MySQL 8.4.13, pharmacare_test, scripts/report-busy-fixture.php (today 2026-12-06;
+            sales 7,000 / 2,000 / 1,000 / 300 other; purchases 1,400 / 400 / 200 / 1; batches 20,000 / 10,000 / 5,000 /
+            500; 40,707 movements in our three branches); Pest and Playwright not running. One export through the HTTP
+            kernel, signed-in Administrator, the whole body read; "a year" = the custom range of the last 365 days.
+            PHP 8.5.12, memory_limit 512M, max_execution_time 0 in the local php.ini (no limit; PHP's own default is
+            30 s). Rows / first byte / total / peak memory above the start (absolute) / queries / the exists() check:
+               - Sales, a year, All Branches: 10,000 / 114 ms / 2.3 s / +8.1 MB (31.5 MB) / 47 / 53-76 ms.
+               - Stock Movement, a year, All Branches: 40,707 / 194-261 ms / 10.8-11.5 s / +10.3 MB (36.1 MB) / 251 /
+                 177-252 ms. SQL about 1.0 s of it.
+               - Stock Movement, a year, Main Branch: 28,260 / 5 ms / 7.3-7.5 s / +8.4 MB (34.7 MB) / 175 / 0.7 ms.
+               - Purchases, a year, All Branches: 2,000 / 18-22 ms / 0.43 s / +3.9 MB (29.9 MB) / 18 / 9 ms.
+               - Inventory, All Branches: 6,000 / 136 ms / 1.4 s / +4.9 MB (31.0 MB) / 18 / 123 ms.
+               - Low Stock, All Branches: 2,361 / 128-138 ms / 0.65 s / +4.1 MB (30.4 MB) / 11 / 120-131 ms.
+               - Expiry, All Branches: 14,746 / 93 ms / 4.3 s / +5.5 MB (31.8 MB) / 36 / 86 ms.
+            The largest export (Stock Movement, a year, All Branches) uses 36 MB of 512 MB (7%) and 11 s (no local
+            limit; 37% of a 30 s limit): both under half, as the approval required. The time is PHP, not MySQL (SQL
+            about 1 s; about 0.25 ms per row for the models and the cells; the same total with a 64 KB output buffer).
+            The L21 item in ROADMAP.md: check Laravel Cloud's PHP time limit and request timeout against this export.
 Reason:     A report must never disagree with the page it reports on, so each branch is measured by the same
             CurrentStock as Current Stock and the alert pages (a stock status is a per-branch fact: adding quantities
             across branches first would invent a status no branch has), and All Branches only combines the branch
@@ -4922,6 +5023,12 @@ Affected:   L17A; L11A / L15 (CurrentStock: forBranch(), physicalUnits(), FIGURE
             Documents: ROADMAP.md (L17B entry, the L17C entry, the fulfilled notes in L9, L11B, L12, L12B, L14,
             L16), ROLE_PERMISSION_MATRIX.md sections 25 and 35, FRONTEND_INVENTORY.md (screen map, questions 4 and
             25), CLAUDE.md, README.md.
+            L17C: CsvExport (new), ReportScope (page() replaces combine(); slug(), branchOf()), ReportPeriod (slug()),
+            StockReports and PeriodReports (...Rows() / ...Columns()), ReportController, routes/web.php,
+            reports/show, report-export.js, scripts/report-busy-fixture.php; L20 (the exports reconcile with their
+            pages), L21 (the largest export against Laravel Cloud's limits). Documents: ROADMAP.md (L17C entry, the
+            notes in L9, L11B, L12), ROLE_PERMISSION_MATRIX.md sections 25 and 35, FRONTEND_INVENTORY.md (screen
+            map, question 25), INFORMATION_ARCHITECTURE.md section 39, CLAUDE.md, README.md.
 Migration:  none.
 Frontend:   reports/show (shell) and the three report partials with the frozen markup; report-print.js; one phone
             rule in reports.css. Deliberate differences: the cards ignore the filters, the Days to Expiry label, Low
@@ -4933,6 +5040,10 @@ Frontend:   reports/show (shell) and the three report partials with the frozen m
             the Overview has no Search, the period print labels, the Purchases invoice-number search, Draft = info,
             "In" / "Out", every movement type offered, View only on the active branch's rows. Export CSV disabled
             until L17C.
+            L17C: Export CSV becomes a link (same classes and icon) to the tab's export, with report-export.js for the
+            frozen toasts. Deliberate differences: Branch first in every file, the 'Y-m-d H:i' / 'Y-m-d' dates,
+            Medicine and Strength as two Inventory columns, the file name, no success toast without JavaScript, and
+            the link exports the rows on screen (filters typed but not yet searched are not used).
 SaaS:       None. Every query is scoped to the organization; All Branches lists only the organization's own branches
             and stays a reporting scope, never a branch.
 ```

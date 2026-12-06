@@ -26,7 +26,7 @@ use Illuminate\Support\Facades\DB;
  * Every branch's rows come from the module page's OWN scopes (SalePolicy::limitToVisible() for Sales History,
  * Purchase::forOrganization()->inBranch() for Purchases, StockMovement::forOrganization()->inBranch() for Stock
  * Movements) with the period of App\Support\ReportPeriod, so a branch's report equals its module page for the same window
- * and filters. "All Branches" is one such query per branch of the ReportScope, combined (ReportScope::combine()), never
+ * and filters. "All Branches" is one such query per branch of the ReportScope, combined (ReportScope::combined()), never
  * branch_id = "all".
  *
  * The cards follow the scope and the period but never the search or the other filters (D26 decision 5, as the L15 alert
@@ -67,8 +67,19 @@ class PeriodReports
      */
     public function sales(string $search, ?PaymentMethod $payment, ?SaleStatus $status): array
     {
+        return ['rows' => $this->scope->page($this->salesRows($search, $payment, $status)), 'cards' => $this->salesCards()];
+    }
+
+    /**
+     * Every row of the Sales report as ONE sorted query (ReportScope::combined()): the page reads 8 of them, the CSV export
+     * all of them. The search, the filters and the order are written only here, so the two can never differ.
+     *
+     * @return Builder<Sale>
+     */
+    public function salesRows(string $search, ?PaymentMethod $payment, ?SaleStatus $status): Builder
+    {
         $parts = $this->scope->branches->map(fn (Branch $branch): Builder => $this->salesOf($branch)
-            // combine() adds the branch columns with selectRaw(), which would otherwise replace the default `*`. Every
+            // combined() adds the branch columns with selectRaw(), which would otherwise replace the default `*`. Every
             // column is kept: SalePolicy::view() (the route binding of View) reads organization_id and user_id.
             ->select('sales.*')
             // Sales History's search (SaleController@index): the reference, the customer name ("Walk-in Customer" for a
@@ -84,11 +95,29 @@ class PeriodReports
             ->when($payment, fn (Builder $query, PaymentMethod $wanted) => $query->where('payment_method', $wanted->value))
             ->when($status, fn (Builder $query, SaleStatus $wanted) => $query->where('status', $wanted->value)));
 
-        // Order: Sales History's (SaleController@index: newest sale_date, then id), then the branch. combine() drops each
+        // Order: Sales History's (SaleController@index: newest sale_date, then id), then the branch. combined() drops each
         // branch's own ORDER BY, so this list must stay a copy of it; the order test compares with Sales History.
-        $rows = $this->scope->combine($parts, Sale::query()->with(['customer:id,name', 'user:id,name']), ['sale_date', 'id'], 'desc');
+        return $this->scope->combined($parts, Sale::query()->with(['customer:id,name', 'user:id,name']), ['sale_date', 'id'], 'desc');
+    }
 
-        return ['rows' => $rows, 'cards' => $this->salesCards()];
+    /**
+     * The Sales file's columns (L17C): Branch first, then the table's columns without Action. Money is the sale's own
+     * DECIMAL text ("2500.00": no "UGX", no separators, never a float), a Cancelled sale's original total included.
+     *
+     * @return array<string, \Closure(Sale): (string|int)>
+     */
+    public function salesColumns(): array
+    {
+        return [
+            'Branch' => $this->scope->branchOf(...),
+            'Sale Reference' => fn (Sale $sale): string => $sale->sale_reference,
+            'Date / Time' => fn (Sale $sale): string => $sale->sale_date->format(CsvExport::DATE_TIME),
+            'Customer' => fn (Sale $sale): string => $sale->customerName(),
+            'Processed By' => fn (Sale $sale): string => $sale->user?->name ?? 'Unavailable',
+            'Payment' => fn (Sale $sale): string => $sale->payment_method->value,
+            'Total' => fn (Sale $sale): string => (string) $sale->total_amount,
+            'Status' => fn (Sale $sale): string => $sale->status->value,
+        ];
     }
 
     /**
@@ -125,8 +154,18 @@ class PeriodReports
      */
     public function purchases(string $search, ?int $supplierId, ?PurchaseStatus $status): array
     {
+        return ['rows' => $this->scope->page($this->purchasesRows($search, $supplierId, $status)), 'cards' => $this->purchaseCards()];
+    }
+
+    /**
+     * Every row of the Purchases report as ONE sorted query: the page reads 8 of them, the CSV export all of them.
+     *
+     * @return Builder<Purchase>
+     */
+    public function purchasesRows(string $search, ?int $supplierId, ?PurchaseStatus $status): Builder
+    {
         $parts = $this->scope->branches->map(fn (Branch $branch): Builder => $this->purchasesOf($branch)
-            // combine() adds the branch columns with selectRaw(), which would otherwise replace the default `*`. Every
+            // combined() adds the branch columns with selectRaw(), which would otherwise replace the default `*`. Every
             // column is kept: PurchasePolicy::view() (the route binding of View) reads organization_id.
             ->select('purchases.*')
             // The frozen report's search (reports.js purchaseRows()): the reference, the supplier invoice number and the
@@ -141,11 +180,30 @@ class PeriodReports
             ->when($supplierId, fn (Builder $query, int $id) => $query->where('supplier_id', $id))
             ->when($status, fn (Builder $query, PurchaseStatus $wanted) => $query->where('status', $wanted->value)));
 
-        // Order: the Purchases list's (PurchaseController@index: newest purchase_date, then id), then the branch. combine()
+        // Order: the Purchases list's (PurchaseController@index: newest purchase_date, then id), then the branch. combined()
         // drops each branch's own ORDER BY, so this list must stay a copy of it; the order test compares with the list.
-        $rows = $this->scope->combine($parts, Purchase::query()->with(['supplier:id,name', 'creator:id,name', 'receiver:id,name']), ['purchase_date', 'id'], 'desc');
+        return $this->scope->combined($parts, Purchase::query()->with(['supplier:id,name', 'creator:id,name', 'receiver:id,name']), ['purchase_date', 'id'], 'desc');
+    }
 
-        return ['rows' => $rows, 'cards' => $this->purchaseCards()];
+    /**
+     * The Purchases file's columns (L17C): Branch first, then the table's columns without Action. The page's "—" for a
+     * purchase without an invoice number is an empty cell (a dash is not data).
+     *
+     * @return array<string, \Closure(Purchase): (string|int)>
+     */
+    public function purchasesColumns(): array
+    {
+        return [
+            'Branch' => $this->scope->branchOf(...),
+            'Purchase Reference' => fn (Purchase $purchase): string => $purchase->purchase_reference,
+            'Invoice Number' => fn (Purchase $purchase): string => (string) $purchase->supplier_invoice_number,
+            'Date' => fn (Purchase $purchase): string => $purchase->purchase_date->format(CsvExport::DATE),
+            'Supplier' => fn (Purchase $purchase): string => $purchase->supplier?->name ?? 'Unavailable',
+            'Status' => fn (Purchase $purchase): string => $purchase->status->value,
+            'Total' => fn (Purchase $purchase): string => (string) $purchase->total_amount,
+            // As the page: the receiver once received, otherwise the creator.
+            'Created / Received By' => fn (Purchase $purchase): string => ($purchase->receiver ?? $purchase->creator)?->name ?? 'Unavailable',
+        ];
     }
 
     /**
@@ -176,9 +234,19 @@ class PeriodReports
      */
     public function movements(string $search, ?MovementType $type): array
     {
+        return ['rows' => $this->scope->page($this->movementsRows($search, $type)), 'cards' => $this->movementCards()];
+    }
+
+    /**
+     * Every row of the Stock Movement report as ONE sorted query: the page reads 8 of them, the CSV export all of them.
+     *
+     * @return Builder<StockMovement>
+     */
+    public function movementsRows(string $search, ?MovementType $type): Builder
+    {
         $organizationId = $this->scope->stock->organizationId;
         $parts = $this->scope->branches->map(fn (Branch $branch): Builder => $this->movementsOf($branch)
-            // combine() adds the branch columns with selectRaw(), which would otherwise replace the default `*`.
+            // combined() adds the branch columns with selectRaw(), which would otherwise replace the default `*`.
             ->select('stock_movements.*')
             // The Stock Movements page's search (StockMovementController@index): medicine name or generic name, batch
             // number, reference number and user name.
@@ -192,17 +260,36 @@ class PeriodReports
             })
             ->when($type, fn (Builder $query, MovementType $wanted) => $query->where('movement_type', $wanted->value)));
 
-        // Order: the Stock Movements page's (newest occurred_at, then id), then the branch. combine() drops each branch's
+        // Order: the Stock Movements page's (newest occurred_at, then id), then the branch. combined() drops each branch's
         // own ORDER BY, so this list must stay a copy of it; the order test compares with the ledger page.
-        $rows = $this->scope->combine($parts, StockMovement::query()->with([
+        return $this->scope->combined($parts, StockMovement::query()->with([
             'medicine:id,name',
             // A movement's batch is in the movement's own branch by construction (every writer takes both from one
             // batch row); with All Branches the rows span branches, so the load is limited to the organization.
             'batch' => fn ($query) => $query->forOrganization($organizationId)->select('id', 'batch_number'),
             'user:id,name',
         ]), ['occurred_at', 'id'], 'desc');
+    }
 
-        return ['rows' => $rows, 'cards' => $this->movementCards()];
+    /**
+     * The Stock Movement file's columns (L17C): Branch first, then the table's columns (it has no Action). The page's "—"
+     * for a movement without a batch or a reference is an empty cell.
+     *
+     * @return array<string, \Closure(StockMovement): (string|int)>
+     */
+    public function movementsColumns(): array
+    {
+        return [
+            'Branch' => $this->scope->branchOf(...),
+            'Date / Time' => fn (StockMovement $movement): string => $movement->occurred_at->format(CsvExport::DATE_TIME),
+            'Medicine' => fn (StockMovement $movement): string => $movement->medicine?->name ?? 'Unavailable',
+            'Batch' => fn (StockMovement $movement): string => (string) $movement->batch?->batch_number,
+            'Movement' => fn (StockMovement $movement): string => $movement->movement_type->label(),
+            'Direction' => fn (StockMovement $movement): string => $movement->direction->shortLabel(),
+            'Quantity' => fn (StockMovement $movement): int => (int) $movement->quantity,
+            'Reference' => fn (StockMovement $movement): string => (string) $movement->reference_number,
+            'User' => fn (StockMovement $movement): string => $movement->user?->name ?? 'Unavailable',
+        ];
     }
 
     /**

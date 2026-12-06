@@ -26,6 +26,7 @@ use Illuminate\Http\Testing\File;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Illuminate\Testing\TestResponse;
 use Tests\TestCase;
 
 /*
@@ -597,6 +598,123 @@ function rowsOfEveryPage(string $route, array $query = []): array
         $total = listFooterTotal($html);
         $rows = [...$rows, ...tableRows($html)];
     } while (count($rows) < $total);
+
+    return $rows;
+}
+
+/**
+ * A report page's rows (rowsOfEveryPage()) as its CSV export should hold them (L17C), worked out from the PAGE alone, never
+ * from the export's own code: the Branch cell moved first (or, for Current Branch, where the table has no Branch column,
+ * $currentBranch added first), the Action cell dropped, the inventory strength (read from the stacked cell by
+ * inventoryStrengthsOfEveryPage()) put after the medicine name, and each screen value written as D26 says a file writes
+ * it: "15 Jun 2026 9:05 AM" -> "2026-06-15 09:05", "15 Jun 2026" -> "2026-06-15", "UGX 2,500" -> "2500.00", "—" -> "".
+ *
+ * @param  'sales'|'inventory'|'purchases'|'low-stock'|'expiry'|'movements'  $tab
+ * @param  list<list<string>>  $rows
+ * @param  list<string>  $strengths
+ * @return list<list<string>>
+ */
+function pageRowsAsCsv(string $tab, array $rows, ?string $currentBranch, array $strengths = []): array
+{
+    // Where the page puts the Branch column (with All Branches), and whether the table ends with an Action column.
+    $branchAt = ['sales' => 2, 'purchases' => 3, 'movements' => 1][$tab] ?? 0;
+    $hasAction = in_array($tab, ['sales', 'inventory', 'purchases'], true);
+
+    $value = function (string $cell): string {
+        if ($cell === '—') {
+            return '';
+        }
+        if (preg_match('/^\d{2} [A-Z][a-z]{2} \d{4} \d{1,2}:\d{2} [AP]M$/', $cell)) {
+            return Carbon\Carbon::createFromFormat('d M Y g:i A', $cell)->format('Y-m-d H:i');
+        }
+        if (preg_match('/^\d{2} [A-Z][a-z]{2} \d{4}$/', $cell)) {
+            return Carbon\Carbon::createFromFormat('!d M Y', $cell)->format('Y-m-d');
+        }
+        if (preg_match('/^UGX ([\d,]+)(\.\d{2})?$/', $cell, $money)) {
+            return str_replace(',', '', $money[1]).($money[2] ?? '.00');
+        }
+
+        return $cell;
+    };
+
+    return array_map(function (array $cells, int $index) use ($branchAt, $hasAction, $currentBranch, $tab, $strengths, $value): array {
+        if ($hasAction) {
+            array_pop($cells);
+        }
+        $branch = $currentBranch ?? array_splice($cells, $branchAt, 1)[0];
+        $cells = array_map($value, $cells);
+        if ($tab === 'inventory') {
+            array_splice($cells, 1, 0, [$strengths[$index]]);
+        }
+
+        return [$branch, ...$cells];
+    }, $rows, array_keys($rows));
+}
+
+/**
+ * The strength under each medicine name on every page of the Inventory report (the stacked cell's second value), in row
+ * order. L17C reconciliation.
+ *
+ * @param  array<string, mixed>  $query
+ * @return list<string>
+ */
+function inventoryStrengthsOfEveryPage(array $query = []): array
+{
+    $strengths = [];
+    $page = 1;
+
+    do {
+        $html = test()->get(route('reports.inventory', [...$query, 'page' => $page++]))->getContent();
+        $document = HTMLDocument::createFromString($html, LIBXML_NOERROR);
+        foreach ($document->querySelectorAll('main table tbody tr td .report-secondary') as $span) {
+            $strengths[] = trim($span->textContent);
+        }
+    } while (count($strengths) < listFooterTotal($html));
+
+    return $strengths;
+}
+
+/**
+ * A report page's column titles as its CSV header row should read them: Branch first, the table's titles without Branch
+ * and Action, and Strength after Medicine on the Inventory report (L17C).
+ *
+ * @return list<string>
+ */
+function pageHeadersAsCsv(string $html, string $tab): array
+{
+    $document = HTMLDocument::createFromString($html, LIBXML_NOERROR);
+    $titles = [];
+    foreach ($document->querySelectorAll('main table thead th') as $th) {
+        $titles[] = trim($th->textContent);
+    }
+    $titles = array_values(array_diff($titles, ['Branch', 'Action']));
+    if ($tab === 'inventory') {
+        array_splice($titles, 1, 0, ['Strength']);
+    }
+
+    return ['Branch', ...$titles];
+}
+
+/**
+ * The rows of a report's CSV export (L17C), the header row first, each a list of cell texts. Reads the streamed body as a
+ * spreadsheet would: after the UTF-8 BOM (asserted), comma separated, quoted fields with doubled quotes, no escape
+ * character. The line endings are asserted by the format tests, not here.
+ *
+ * @return list<list<string>>
+ */
+function csvExportRows(TestResponse $response): array
+{
+    $content = $response->streamedContent();
+    expect(substr($content, 0, 3))->toBe("\xEF\xBB\xBF");
+
+    $stream = fopen('php://memory', 'r+');
+    fwrite($stream, substr($content, 3));
+    rewind($stream);
+    $rows = [];
+    while (($row = fgetcsv($stream, null, ',', '"', '')) !== false) {
+        $rows[] = $row;
+    }
+    fclose($stream);
 
     return $rows;
 }

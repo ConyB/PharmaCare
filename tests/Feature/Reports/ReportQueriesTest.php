@@ -96,6 +96,50 @@ function addPeriodReportRow(string $route, Branch $main, Branch $second): void
     }
 }
 
+/**
+ * The SQL of one CSV export (L17C): the request and the whole streamed file.
+ *
+ * @param  array<string, mixed>  $query
+ * @return list<string>
+ */
+function exportStatements(string $route, array $query = []): array
+{
+    return statementsOf(fn () => test()->get(route($route, $query))->assertOk()->streamedContent());
+}
+
+test('an export\'s queries grow only with the number of 500-row chunks, never with the rows: 9, 501 and 1,200 rows', function (string $route, Closure $add, array $query) {
+    [$admin, $organization, $main] = signedInAs('admin');
+    $second = Branch::factory()->create(['organization_id' => $organization->id]);
+    $context = ['admin' => $admin, 'organization' => $organization, 'main' => $main, 'second' => $second];
+
+    $add($context, 9);
+    $this->get(route($route, $query))->streamedContent();   // loads the user's role and organization once
+    $nine = count(exportStatements($route, $query));
+    $add($context, 492);
+    $twoChunks = count(exportStatements($route, $query));
+    $add($context, 699);
+    $threeChunks = count(exportStatements($route, $query));
+
+    // Each further chunk of 500 rows adds only its eager loads (the names: one query per relation), never a query per row.
+    $perChunk = $twoChunks - $nine;
+    expect($perChunk)->toBeGreaterThanOrEqual(1)->toBeLessThanOrEqual(3)
+        ->and($threeChunks - $nine)->toBe(2 * $perChunk);
+})->with([
+    // Every sale has its own customer and seller, so a missing eager load would add a query per row.
+    'sales' => ['reports.sales.export', function (array $context, int $count): void {
+        $customers = Customer::factory()->count($count)->create(['organization_id' => $context['organization']->id]);
+        $sellers = User::factory()->pharmacist()->count($count)->create(['organization_id' => $context['organization']->id, 'branch_id' => $context['main']->id]);
+        foreach (range(0, $count - 1) as $i) {
+            Sale::factory()->create(['organization_id' => $context['organization']->id, 'branch_id' => $i % 2 ? $context['second']->id : $context['main']->id,
+                'user_id' => $sellers[$i]->id, 'customer_id' => $customers[$i]->id, 'sale_date' => '2026-06-15 09:00:00']);
+        }
+    }, ['scope' => 'all', 'period' => 'today']],
+    // Every medicine has its own category.
+    'inventory' => ['reports.inventory.export', function (array $context, int $count): void {
+        Medicine::factory()->count($count)->create(['organization_id' => $context['organization']->id]);
+    }, []],
+]);
+
 test('a period report page of 9 rows runs the same number of queries as a page of 1 row, in both scopes', function (string $route, array $query) {
     [, $organization, $main] = signedInAs('admin');
     $second = Branch::factory()->create(['organization_id' => $organization->id]);

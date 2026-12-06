@@ -172,6 +172,25 @@ class ReportPeriod
     }
 
     /**
+     * The period in an export's file name (L17C): lower case, hyphens only ("last-7-days", "2026-11-01-to-2026-11-30",
+     * "from-2026-11-01", "up-to-2026-11-30", "all-dates"). An invalid period never gets here: it has no rows, so the export
+     * sends no file.
+     */
+    public function slug(): string
+    {
+        if (! $this->isCustom()) {
+            return str_replace(' ', '-', strtolower(self::PRESETS[$this->preset]));
+        }
+
+        return match (true) {
+            $this->from !== null && $this->to !== null => $this->from.'-to-'.$this->to,
+            $this->from !== null => 'from-'.$this->from,
+            $this->to !== null => 'up-to-'.$this->to,
+            default => 'all-dates',
+        };
+    }
+
+    /**
      * The query values that keep the period on the tabs, the Overview links and the stock tabs' toolbar. The default
      * period adds nothing (like ReportScope::query()), so a plain report keeps its plain address.
      *
