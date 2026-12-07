@@ -266,6 +266,7 @@ Route::middleware(['auth', 'active', 'no-store'])->group(function () {
     Route::controller(ProfileController::class)->group(function () {
         Route::get('/profile', 'edit')->name('profile.edit');
         Route::put('/profile', 'update')->name('profile.update');
+        Route::put('/profile/password', 'updatePassword')->name('profile.password.update');
     });
 
     // The shared CSV import for the modules listed in config/csv_import.php (never batches, stock, purchases,

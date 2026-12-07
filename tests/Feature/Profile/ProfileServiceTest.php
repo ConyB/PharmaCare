@@ -71,6 +71,42 @@ test('the refused duplicate comes back to the form as an inline error with the t
         ->and(session()->hasOldInput('role'))->toBeFalse();
 });
 
+test('a password change locks only the user\'s own row, as its first statement', function () {
+    config(['session.driver' => 'database']);
+
+    $statements = statementsOf(fn () => app(UserService::class)->changeOwnPassword($this->user, 'password', 'brand-new-pass-1', 'this-session'));
+
+    expect(profileLocks($statements))->toBe([$statements[0]])
+        ->and($statements[0])->toContain('from `users`')->toContain('`users`.`id` = ?')->toContain('for update')
+        ->and(implode("\n", $statements))->not->toContain('`organizations`');
+});
+
+test('a password changed elsewhere after validation is refused under the lock and nothing changes', function () {
+    // Validation checked the old hash; meanwhile an Administrator reset the password.
+    DB::table('users')->where('id', $this->user->id)->update(['password' => bcrypt('reset-by-admin-1')]);
+    $before = DB::table('users')->where('id', $this->user->id)->first();
+
+    try {
+        app(UserService::class)->changeOwnPassword($this->user, 'password', 'brand-new-pass-1', 'this-session');
+        $this->fail('The stale current password was not refused.');
+    } catch (UserRuleViolation $violation) {
+        expect($violation->field)->toBe('current_password')->and($violation->getMessage())->toBe('Your current password is incorrect.');
+    }
+
+    $after = DB::table('users')->where('id', $this->user->id)->first();
+    expect($after->password)->toBe($before->password)->and($after->remember_token)->toBe($before->remember_token);
+});
+
+test('a user deactivated before the password change is refused under the lock and nothing changes', function () {
+    DB::table('users')->where('id', $this->user->id)->update(['status' => RecordStatus::Inactive->value]);
+    $hash = $this->user->fresh()->password;
+
+    expect(fn () => app(UserService::class)->changeOwnPassword($this->user, 'password', 'brand-new-pass-1', 'this-session'))
+        ->toThrow(UserRuleViolation::class, 'Your account is not available. Contact an administrator.');
+
+    expect($this->user->fresh()->password)->toBe($hash);
+});
+
 test('the inactive refusal is an error toast on the profile page', function () {
     $this->mock(UserService::class)->shouldReceive('updateOwnProfile')->andThrow(new UserRuleViolation(UserService::OWN_ACCOUNT_UNAVAILABLE_MESSAGE));
 

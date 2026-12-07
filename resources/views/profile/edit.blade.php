@@ -83,6 +83,31 @@
         <div class="profile-access-note"><i data-lucide="lock-keyhole" aria-hidden="true"></i><span>Role, branch assignment, and account status can only be changed through Users &amp; Staff administration.</span></div>
       </aside>
     </div>
+
+    <section class="profile-card profile-security-card" id="profileSecurity" aria-labelledby="profileSecurityTitle">
+      <div class="profile-card-heading"><span class="profile-section-icon"><i data-lucide="key-round" aria-hidden="true"></i></span><div><h2 id="profileSecurityTitle">Security</h2><p>Change your password using your current password to confirm this action.</p></div></div>
+      {{-- The three names are the framework's "don't flash" list, so a failed save never sends a password back; no value is
+           ever rendered. Errors come from this form's own bag (updatePassword). The error divs carry d-block (a deliberate
+           fix): the toggle wrapper sits between the input and the error, so Bootstrap's sibling rule never showed them. --}}
+      <form id="profilePasswordForm" method="POST" action="{{ route('profile.password.update') }}" novalidate data-once>
+        @csrf
+        @method('PUT')
+        <input type="hidden" name="_page_form" value="profile-password">
+        <div class="row g-3">
+          @foreach ([
+              ['current_password', 'currentPassword', 'Current Password', 'current-password', 'current password', null],
+              ['password', 'newPassword', 'New Password', 'new-password', 'new password', 'Use at least 8 characters.'],
+              ['password_confirmation', 'confirmNewPassword', 'Confirm New Password', 'new-password', 'confirmation password', null],
+          ] as [$field, $id, $label, $autocomplete, $toggleName, $help])
+            @php
+                $error = $errors->updatePassword->first($field);
+            @endphp
+            <div class="col-lg-4"><label class="form-label" for="{{ $id }}">{{ $label }} <span class="required-mark">*</span></label><div class="profile-password-wrap"><input class="form-control @if ($error !== '') is-invalid @endif" id="{{ $id }}" name="{{ $field }}" type="password" @if ($field !== 'current_password') minlength="8" @endif autocomplete="{{ $autocomplete }}" required><button class="profile-password-toggle" type="button" data-password-toggle="{{ $id }}" data-toggle-name="{{ $toggleName }}" aria-label="Show {{ $toggleName }}" title="Show {{ $toggleName }}"><i data-lucide="eye" aria-hidden="true"></i></button></div>@if ($help)<div class="form-text">{{ $help }}</div>@endif<div class="invalid-feedback d-block" data-error-for="{{ $field }}">{{ $error }}</div></div>
+          @endforeach
+        </div>
+        <div class="profile-form-actions"><button class="btn btn-primary" type="submit"><i data-lucide="key-round" aria-hidden="true"></i>Change Password</button></div>
+      </form>
+    </section>
   </section>
 @endsection
 

@@ -50,6 +50,20 @@ class UserFieldRules
      */
     public const PERSONAL_FIELDS = ['name', 'email', 'phone', 'username'];
 
+    // My Profile > Security (FRONTEND_INVENTORY.md section 10.10, the frozen profile.js changePassword() messages). The
+    // new password's own rules are passwordError()'s, the same as Add / Edit User.
+    public const CURRENT_PASSWORD_REQUIRED_MESSAGE = 'Enter your current password.';
+
+    public const CURRENT_PASSWORD_INCORRECT_MESSAGE = 'Your current password is incorrect.';
+
+    public const NEW_PASSWORD_REQUIRED_MESSAGE = 'Enter a new password.';
+
+    public const NEW_PASSWORD_SAME_MESSAGE = 'Choose a password different from your current password.';
+
+    public const CONFIRM_PASSWORD_REQUIRED_MESSAGE = 'Confirm your new password.';
+
+    public const CONFIRM_PASSWORD_MISMATCH_MESSAGE = 'New passwords do not match.';
+
     /**
      * @param  int  $organizationId  always the signed-in Administrator's, never the request's
      * @param  int|null  $ignoreUserId  the user being edited: it is not its own duplicate

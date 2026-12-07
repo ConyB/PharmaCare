@@ -13,6 +13,7 @@ use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
 
 /**
  * The user rules that must hold even if two requests arrive at once. Every change runs in ONE transaction that takes
@@ -156,6 +157,35 @@ class UserService
         } catch (UniqueConstraintViolationException) {
             throw $this->duplicateViolation($values['email'], $user->id);
         }
+    }
+
+    /**
+     * Profile > Security (L18, plan D27): the signed-in user changes their own password. The same single lock as
+     * updateOwnProfile (and the same reason it cannot deadlock). The session delete below comes after that lock, and
+     * deactivate() / update() reach the same rows only after waiting for this user's row, so the two never cross.
+     *
+     * The current password is checked AGAIN on the locked row: the Form Request checked it before the lock, and an
+     * Administrator's reset in between makes the typed one wrong.
+     *
+     * In the same transaction every OTHER stored session of the user is deleted and the remember-me token changes, so
+     * a stolen or forgotten session elsewhere stops working at once. $keepSessionId (this browser's session) is kept; the
+     * controller then regenerates its id. Remember-me cookies on every device, this one included, stop working.
+     *
+     * @throws UserRuleViolation
+     */
+    public function changeOwnPassword(User $user, string $currentPassword, string $newPassword, string $keepSessionId): void
+    {
+        DB::transaction(function () use ($user, $currentPassword, $newPassword, $keepSessionId): void {
+            $locked = $this->lockOwnRow($user);
+
+            if (! Hash::check($currentPassword, $locked->password)) {
+                throw new UserRuleViolation(UserFieldRules::CURRENT_PASSWORD_INCORRECT_MESSAGE, 'current_password');
+            }
+
+            $locked->password = $newPassword; // hashed by the model's cast
+            $this->endSessions($locked, $keepSessionId);
+            $locked->save();
+        }, 3);
     }
 
     /**
@@ -343,9 +373,13 @@ class UserService
     /**
      * Ends every other way the user could still be signed in: their stored sessions (database sessions only, on the
      * configured session connection and table) and their remember-me token. The token is changed on the model, so
-     * the caller's save writes it.
+     * the caller's save writes it. $keepSessionId (Profile's password change) keeps the browser that made the change.
+     *
+     * Why rows are deleted instead of Laravel's Auth::logoutOtherDevices(): that method only works together with the
+     * AuthenticateSession middleware, which this application does not register (plan D15 item 8), and it saves the
+     * password itself. A session stores only the user id, so deleting the row is what really ends it.
      */
-    private function endSessions(User $user): void
+    private function endSessions(User $user, ?string $keepSessionId = null): void
     {
         $user->setRememberToken(str()->random(60));
 
@@ -353,6 +387,7 @@ class UserService
             DB::connection(config('session.connection'))
                 ->table(config('session.table', 'sessions'))
                 ->where('user_id', $user->id)
+                ->when($keepSessionId !== null, fn ($query) => $query->where('id', '!=', $keepSessionId))
                 ->delete();
         }
     }
