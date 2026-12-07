@@ -14,6 +14,7 @@ use App\Http\Controllers\MedicineController;
 use App\Http\Controllers\PosController;
 use App\Http\Controllers\PrescriptionController;
 use App\Http\Controllers\PrescriptionDispensingController;
+use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\PurchaseController;
 use App\Http\Controllers\PurchaseReceivingController;
 use App\Http\Controllers\ReceiptController;
@@ -258,6 +259,14 @@ Route::middleware(['auth', 'active', 'no-store'])->group(function () {
         Route::put('/users/{user}', 'update')->whereNumber('user')->name('users.update');
         Route::patch('/users/{user}/activate', 'activate')->whereNumber('user')->name('users.activate');
         Route::patch('/users/{user}/deactivate', 'deactivate')->whereNumber('user')->name('users.deactivate');
+    });
+
+    // My Profile (L18, plan D27): all three roles, no role middleware. There is no {user} in any address on purpose: the
+    // page always means the signed-in user, so no one can reach another user's profile by changing a number.
+    Route::controller(ProfileController::class)->group(function () {
+        Route::get('/profile', 'edit')->name('profile.edit');
+        Route::put('/profile', 'update')->name('profile.update');
+        Route::put('/profile/password', 'updatePassword')->name('profile.password.update');
     });
 
     // The shared CSV import for the modules listed in config/csv_import.php (never batches, stock, purchases,

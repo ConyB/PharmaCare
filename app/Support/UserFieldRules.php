@@ -45,6 +45,26 @@ class UserFieldRules
     public const USERNAME_PATTERN = '/^[A-Za-z0-9._-]+\z/';
 
     /**
+     * The fields a user may change on their own Profile (L18, plan D27). Role, branch, status and password are not here:
+     * the Profile details form never reads them.
+     */
+    public const PERSONAL_FIELDS = ['name', 'email', 'phone', 'username'];
+
+    // My Profile > Security (FRONTEND_INVENTORY.md section 10.10, the frozen profile.js changePassword() messages). The
+    // new password's own rules are passwordError()'s, the same as Add / Edit User.
+    public const CURRENT_PASSWORD_REQUIRED_MESSAGE = 'Enter your current password.';
+
+    public const CURRENT_PASSWORD_INCORRECT_MESSAGE = 'Your current password is incorrect.';
+
+    public const NEW_PASSWORD_REQUIRED_MESSAGE = 'Enter a new password.';
+
+    public const NEW_PASSWORD_SAME_MESSAGE = 'Choose a password different from your current password.';
+
+    public const CONFIRM_PASSWORD_REQUIRED_MESSAGE = 'Confirm your new password.';
+
+    public const CONFIRM_PASSWORD_MISMATCH_MESSAGE = 'New passwords do not match.';
+
+    /**
      * @param  int  $organizationId  always the signed-in Administrator's, never the request's
      * @param  int|null  $ignoreUserId  the user being edited: it is not its own duplicate
      * @param  bool  $creating  Add reads the status; Edit never does
@@ -54,11 +74,7 @@ class UserFieldRules
     public static function rules(int $organizationId, ?int $ignoreUserId, bool $creating, mixed $roleInput): array
     {
         $rules = [
-            'name' => ['required', 'string', 'max:150'],
-            // `bail`: do not ask the database about an email that is already invalid.
-            'email' => ['bail', 'required', 'string', 'max:150', 'regex:'.self::EMAIL_PATTERN, Rule::unique('users', 'email')->ignore($ignoreUserId)],
-            'phone' => PhoneRules::rules(self::PHONE_MESSAGE),
-            'username' => ['bail', 'nullable', 'string', 'max:100', 'not_regex:/@/', 'regex:'.self::USERNAME_PATTERN, Rule::unique('users', 'username')->ignore($ignoreUserId)],
+            ...self::personalRules($ignoreUserId),
             'role' => ['bail', 'required', 'string', self::approvedRole(...)],
             'branch_id' => self::branchRules($organizationId, $roleInput),
             // Only the rule list knows this key; the password itself is checked by passwordError().
@@ -70,6 +86,24 @@ class UserFieldRules
         }
 
         return $rules;
+    }
+
+    /**
+     * Name, email, phone and username: used by Add / Edit User (through rules()) and by the Profile details form.
+     * Email and username are unique across the whole table; the username ignores case because of the column's collation.
+     *
+     * @param  int|null  $ignoreUserId  the user being edited: it is not its own duplicate
+     * @return array<string, array<int, mixed>>
+     */
+    public static function personalRules(?int $ignoreUserId): array
+    {
+        return [
+            'name' => ['required', 'string', 'max:150'],
+            // `bail`: do not ask the database about an email that is already invalid.
+            'email' => ['bail', 'required', 'string', 'max:150', 'regex:'.self::EMAIL_PATTERN, Rule::unique('users', 'email')->ignore($ignoreUserId)],
+            'phone' => PhoneRules::rules(self::PHONE_MESSAGE),
+            'username' => ['bail', 'nullable', 'string', 'max:100', 'not_regex:/@/', 'regex:'.self::USERNAME_PATTERN, Rule::unique('users', 'username')->ignore($ignoreUserId)],
+        ];
     }
 
     /**

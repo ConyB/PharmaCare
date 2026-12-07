@@ -231,6 +231,24 @@ function userPayload(array $overrides = []): array
 }
 
 /**
+ * The My Profile details form as the page posts it: the user's saved values (or the overrides) and the hidden marker.
+ *
+ * @param  array<string, mixed>  $overrides
+ * @return array<string, mixed>
+ */
+function profilePayload(User $user, array $overrides = []): array
+{
+    return [
+        'name' => $user->name,
+        'email' => $user->email,
+        'phone' => $user->phone,
+        'username' => $user->username,
+        '_page_form' => 'profile',
+        ...$overrides,
+    ];
+}
+
+/**
  * A purchase in this organization and branch (its supplier and creator are made for the same organization).
  *
  * @param  array<string, mixed>  $attributes

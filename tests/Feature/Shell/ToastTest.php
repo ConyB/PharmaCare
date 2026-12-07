@@ -51,6 +51,35 @@ test('a failed modal form shows the one validation toast from the shell', functi
     expect(substr_count($html, VALIDATION_TOAST))->toBe(1);
 });
 
+test('a failed password change (errors in its own bag) shows the one validation toast, and the details form keeps the saved values', function () {
+    [$organization, $branch] = organizationWithMainBranch();
+    $user = userWithRole('cashier', $organization, $branch, ['name' => 'Saved Name', 'email' => 'saved@example.test']);
+
+    $this->actingAs($user)->from(route('profile.edit'))->put(route('profile.password.update'), [
+        'current_password' => '', 'password' => '', 'password_confirmation' => '', '_page_form' => 'profile-password',
+    ])->assertRedirect(route('profile.edit').'#profileSecurity');
+
+    $html = $this->get(route('profile.edit'))->getContent();
+
+    expect(substr_count($html, VALIDATION_TOAST))->toBe(1)
+        ->and($html)->toContain('Enter your current password.')
+        ->and($html)->toContain('value="Saved Name"')->toContain('value="saved@example.test"');
+});
+
+test('a failed Users modal form still shows the one validation toast and reopens its modal', function () {
+    [$organization, $this->main] = organizationWithMainBranch();
+    $admin = userWithRole('admin', $organization, $this->main);
+
+    $this->actingAs($admin)->from(route('users.index'))
+        ->post(route('users.store'), userPayload(['email' => 'bad']))
+        ->assertRedirect(route('users.index'));
+
+    $html = $this->get(route('users.index'))->getContent();
+
+    expect(substr_count($html, VALIDATION_TOAST))->toBe(1)
+        ->and($html)->toMatch('/id="user-add"[^>]*data-reopen/');
+});
+
 test('the sign-in pages keep their own error behaviour without the validation toast', function () {
     $this->from('/login')->post('/login', ['identity' => 'nobody@example.test', 'password' => 'wrong'])
         ->assertRedirect('/login');

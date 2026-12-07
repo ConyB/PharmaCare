@@ -29,8 +29,9 @@
       <i data-lucide="chevron-down" aria-hidden="true"></i>
     </button>
     <div class="account-dropdown" id="accountDropdown" role="menu">
-      <button type="button" data-unavailable="My Profile" role="menuitem"><i data-lucide="circle-user-round" aria-hidden="true"></i>My Profile</button>
-      <button type="button" data-unavailable="Change Password" role="menuitem"><i data-lucide="key-round" aria-hidden="true"></i>Change Password</button>
+      {{-- Links since L18 (plan D27): the same look as the buttons (app.css). Change Password opens the Security section. --}}
+      <a href="{{ route('profile.edit') }}" role="menuitem"><i data-lucide="circle-user-round" aria-hidden="true"></i>My Profile</a>
+      <a href="{{ route('profile.edit') }}#profileSecurity" role="menuitem"><i data-lucide="key-round" aria-hidden="true"></i>Change Password</a>
       @can('is-admin')
         <button type="button" data-unavailable="System Settings" role="menuitem"><i data-lucide="settings" aria-hidden="true"></i>System Settings</button>
       @endcan
