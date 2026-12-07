@@ -180,6 +180,22 @@ test('a duplicate that appears after validation is refused under the lock as the
         ->toThrow(UserRuleViolation::class, 'Username must be unique.');
 });
 
+// Plan D27, a fix to D15: before it, the edited user's own unchanged email was found first and the clash was reported
+// as "Email must be unique." on the email field.
+test('a username clash that appears after validation on an Edit is reported on the username field, not the unchanged email', function () {
+    $user = otherStaff($this, ['email' => 'keeps@example.test', 'username' => 'keeps']);
+    otherStaff($this, ['email' => 'late@example.test', 'username' => 'late']);
+
+    try {
+        app(UserService::class)->update($this->admin, $user, ['name' => $user->name, 'email' => 'keeps@example.test', 'phone' => null, 'username' => 'LATE'], RoleCode::Cashier, $this->main->id, null);
+        $this->fail('The clash was not refused.');
+    } catch (UserRuleViolation $violation) {
+        expect($violation->field)->toBe('username')->and($violation->getMessage())->toBe('Username must be unique.');
+    }
+
+    expect($user->fresh()->username)->toBe('keeps');
+});
+
 test('a double submit never creates two users', function () {
     addUser($this)->assertSessionHasNoErrors();
     addUser($this)->assertSessionHasErrors(['email' => 'Email must be unique.']);

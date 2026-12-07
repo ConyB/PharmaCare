@@ -30,6 +30,9 @@ use Illuminate\Support\Facades\DB;
  * rules are checked against the current data, never against what the controller loaded earlier. BranchService locks
  * only branches (the same Branch::lockAllOf, in the same index order) and never user rows, so the two cannot wait for each other in a circle.
  *
+ * The Profile methods (L18, plan D27: updateOwnProfile and, for the password, changeOwnPassword) are the exception: they
+ * lock ONLY the signed-in user's own row (see updateOwnProfile for why that cannot deadlock with the order above).
+ *
  * The Form Requests have validated the field values; this class never trusts the controller for the rules below.
  * It never touches any past record: a user's role, branch or status is not stored anywhere else.
  */
@@ -42,6 +45,9 @@ class UserService
     public const OWN_ACCOUNT_DEACTIVATE_MESSAGE = 'You cannot deactivate your current account.';
 
     public const ACTIVATE_NEEDS_BRANCH_MESSAGE = 'Assign an active branch before activating this user.';
+
+    /** Profile: the account was deactivated while the form was open (the same words as EnsureUserIsActive). */
+    public const OWN_ACCOUNT_UNAVAILABLE_MESSAGE = 'Your account is not available. Contact an administrator.';
 
     /**
      * @param  array{name: string, email: string, phone: ?string, username: ?string}  $values
@@ -113,7 +119,42 @@ class UserService
                 return $locked;
             });
         } catch (UniqueConstraintViolationException) {
-            throw $this->duplicateViolation($values['email']);
+            // The target is not its own duplicate: its unchanged email must not be mistaken for the clash (plan D27 fix to D15).
+            throw $this->duplicateViolation($values['email'], $target->id);
+        }
+    }
+
+    /**
+     * Profile (L18, plan D27): the signed-in user saves their own name, email, phone and username. Role, branch and
+     * status are never passed in, so they can never change here.
+     *
+     * ONE lock, the user's own row, as the first statement. Nothing else is locked: the role and status do not change,
+     * so the last-Administrator count (the reason the other methods lock every Administrator) is not affected. This
+     * cannot deadlock with the branches -> Administrators -> target order above: a transaction that holds a single row
+     * and then waits for nothing else cannot be part of a circle. Only name, email, phone and username can change, never
+     * a foreign key, so InnoDB checks no branch, role or organization row on the save either.
+     *
+     * Only the columns that differ from the LOCKED row are written (Eloquent's dirty check), so a profile save never
+     * touches a role, branch, status, password or remember token an Administrator changed meanwhile. Name, email, phone
+     * and username are on both forms: between this form and the Users edit the last save wins (plan D27).
+     *
+     * @param  array{name: string, email: string, phone: ?string, username: ?string}  $values
+     *
+     * @throws UserRuleViolation
+     */
+    public function updateOwnProfile(User $user, array $values): User
+    {
+        try {
+            return DB::transaction(function () use ($user, $values): User {
+                $locked = $this->lockOwnRow($user);
+
+                $locked->fill($values);
+                $locked->save(); // no query at all when nothing changed
+
+                return $locked;
+            }, 3);
+        } catch (UniqueConstraintViolationException) {
+            throw $this->duplicateViolation($values['email'], $user->id);
         }
     }
 
@@ -271,12 +312,30 @@ class UserService
     }
 
     /**
-     * Another request used the same email or username a moment ago; the unique index decided. The transaction is
-     * already rolled back when this runs, so it can ask which one it was.
+     * The Profile transaction's only lock: the signed-in user's own row, re-read under the lock. A user deactivated since
+     * the request started is refused (EnsureUserIsActive signs them out on the next page).
+     *
+     * @throws UserRuleViolation
      */
-    private function duplicateViolation(string $email): UserRuleViolation
+    private function lockOwnRow(User $user): User
     {
-        return User::query()->where('email', $email)->exists()
+        $locked = User::query()->whereKey($user->id)->lockForUpdate()->firstOrFail();
+
+        if (! $locked->isActive()) {
+            throw new UserRuleViolation(self::OWN_ACCOUNT_UNAVAILABLE_MESSAGE);
+        }
+
+        return $locked;
+    }
+
+    /**
+     * Another request used the same email or username a moment ago; the unique index decided. The transaction is
+     * already rolled back when this runs, so it can ask which one it was. The user being saved is left out: their own
+     * unchanged email is not the clash.
+     */
+    private function duplicateViolation(string $email, ?int $ignoreUserId = null): UserRuleViolation
+    {
+        return User::query()->where('email', $email)->when($ignoreUserId !== null, fn ($query) => $query->whereKeyNot($ignoreUserId))->exists()
             ? new UserRuleViolation(UserFieldRules::EMAIL_UNIQUE_MESSAGE, 'email')
             : new UserRuleViolation(UserFieldRules::USERNAME_UNIQUE_MESSAGE, 'username');
     }
