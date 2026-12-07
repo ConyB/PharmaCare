@@ -40,7 +40,11 @@
     window.setTimeout(() => target?.focus({ preventScroll: true }), behavior === 'smooth' ? 250 : 0);
   }
 
-  if (window.location.hash === '#profileSecurity') focusSecurity('auto');
+  // On a fresh load the browser applies the #fragment itself after the first render, and Chromium then CLEARS the focus
+  // because the section is not focusable: focus only after load and one frame, so ours comes last.
+  if (window.location.hash === '#profileSecurity') {
+    window.addEventListener('load', () => window.requestAnimationFrame(() => window.setTimeout(() => focusSecurity('auto'), 0)), { once: true });
+  }
   window.addEventListener('hashchange', () => { if (window.location.hash === '#profileSecurity') focusSecurity('smooth'); });
   // The address already ends in #profileSecurity (for example after a failed change): the click changes nothing, so no
   // hashchange event comes.
