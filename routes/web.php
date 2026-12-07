@@ -284,6 +284,10 @@ Route::middleware(['auth', 'active', 'no-store'])->group(function () {
         Route::put('/profile', 'updateProfile')->name('profile.update');
         Route::put('/receipt', 'updateReceipt')->name('receipt.update');
         Route::put('/inventory', 'updateInventory')->name('inventory.update');
+        // A real POST, not a spoofed PUT: when an upload is larger than post_max_size PHP drops the whole body, _method
+        // included, and bootstrap/app.php recognises the request by exactly this method and path.
+        Route::post('/logo', 'updateLogo')->name('logo.update');
+        Route::delete('/logo', 'destroyLogo')->name('logo.destroy');
     });
 
     // The shared CSV import for the modules listed in config/csv_import.php (never batches, stock, purchases,

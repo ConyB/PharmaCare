@@ -59,6 +59,9 @@ class SettingFieldRules
 
     public const LOGO_DIMENSIONS_MESSAGE = 'Use an image of at most 2000 × 2000 pixels.';
 
+    /** The storage refused the file (full disk, unreachable bucket): nothing was changed. */
+    public const LOGO_SAVE_FAILED_MESSAGE = 'The logo could not be saved. Please try again.';
+
     /** The settings row is missing (every organization is created with one, AGENTS.md section 48): a save is refused. */
     public const UNAVAILABLE_MESSAGE = 'System settings are not available for this organization.';
 

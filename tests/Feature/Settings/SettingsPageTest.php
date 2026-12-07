@@ -64,7 +64,7 @@ test('no organization or settings id appears in an address, a field or a data at
     $html = $this->get(route('settings.edit'))->getContent();
     preg_match_all('#<form[^>]*id="settings[^"]+"[^>]*>.*?</form>#s', $html, $forms);
 
-    expect($forms[0])->toHaveCount(3);
+    expect($forms[0])->toHaveCount(4);
     foreach ($forms[0] as $form) {
         expect($form)->not->toContain('organization_id')->not->toContain('settings_id')
             ->not->toMatch('#name="id"#')->not->toMatch('#action="[^"]*/'.$organization->id.'"#')->not->toMatch('#action="[^"]*/'.$settings->id.'"#');

@@ -26,6 +26,7 @@
     $profileErrors = $errors->settingsProfile;
     $receiptErrors = $errors->settingsReceipt;
     $inventoryErrors = $errors->settingsInventory;
+    $brandErrors = $errors->settingsBrand;
 @endphp
 
 @section('content')
@@ -85,7 +86,27 @@
           <div class="invalid-feedback" data-error-for="expiry_warning_days">{{ $inventoryErrors->first('expiry_warning_days') }}</div>
           <div class="settings-actions"><button class="btn btn-primary" type="submit">Save Inventory Settings</button></div>
         </form>
+
+        {{-- A real POST (see routes/web.php). The preview reads the logo through the app's own route (Brand::logoUrl). --}}
+        <form class="settings-card" id="settingsBrand" method="POST" action="{{ route('settings.logo.update') }}" enctype="multipart/form-data" novalidate data-once>
+          @csrf
+          <input type="hidden" name="_page_form" value="settings-brand">
+          <h2>Branding</h2>
+          <div class="brand-preview">@if ($logoUrl)<img src="{{ $logoUrl }}" alt="{{ $settings->pharmacy_name }} logo">@else<span>{{ mb_strtoupper(mb_substr($settings->pharmacy_name, 0, 2)) }}</span>@endif</div>
+          <label class="form-label" for="logoFile">Upload or Replace Logo</label>
+          <input id="logoFile" class="form-control @if ($brandErrors->has('logo_file')) is-invalid @endif" name="logo_file" type="file" accept="image/png,image/jpeg,image/webp">
+          <div class="form-text">PNG, JPG or WEBP up to 1 MB.</div>
+          <div class="invalid-feedback" data-error-for="logo_file">{{ $brandErrors->first('logo_file') }}</div>
+          {{-- Remove Logo submits the separate DELETE form below (form="settingsRemoveLogo"): forms cannot be nested. --}}
+          <div class="settings-actions"><button class="btn btn-primary" type="submit">Save Branding</button>@if ($logoUrl)<button class="btn btn-outline-danger" type="submit" form="settingsRemoveLogo">Remove Logo</button>@endif</div>
+        </form>
       </div>
+      @if ($logoUrl)
+        <form id="settingsRemoveLogo" method="POST" action="{{ route('settings.logo.destroy') }}" hidden data-once>
+          @csrf
+          @method('DELETE')
+        </form>
+      @endif
     @endif
   </section>
 @endsection

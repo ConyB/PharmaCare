@@ -33,9 +33,6 @@ test('the Pharmacist and the Cashier get 403 on every settings route, before the
     SystemSetting::factory()->for($organization)->create();
 
     foreach (settingsRoutes() as [$method, $name]) {
-        if (! Route::has($name)) {
-            continue; // the logo routes arrive with the logo upload
-        }
         $statements = statementsOf(fn () => $this->{$method}(route($name), ['pharmacy_name' => 'Taken Over', 'expiry_warning_days' => '99'])->assertForbidden());
 
         expect(collect($statements)->filter(fn (string $sql): bool => str_contains($sql, 'system_settings'))->all())->toBe([]);
@@ -45,9 +42,7 @@ test('the Pharmacist and the Cashier get 403 on every settings route, before the
 
 test('a guest is sent to sign in', function () {
     foreach (settingsRoutes() as [$method, $name]) {
-        if (Route::has($name)) {
-            $this->{$method}(route($name))->assertRedirect(route('login'));
-        }
+        $this->{$method}(route($name))->assertRedirect(route('login'));
     }
 });
 
