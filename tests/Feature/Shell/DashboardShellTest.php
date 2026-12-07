@@ -107,7 +107,8 @@ test('the pharmacy name and logo come from system_settings', function () {
 
     $this->actingAs(userWithRole('cashier', $organization, $branch))->get('/dashboard')
         ->assertSee('Kampala Care Pharmacy')
-        ->assertSee('logos/k.png', false)
+        ->assertSee('<img src="'.route('branding.logo', ['file' => 'k.png']).'" alt="">', false)
+        ->assertDontSee('/storage/', false)
         ->assertSee('<title>Dashboard | Kampala Care Pharmacy</title>', false);
 });
 

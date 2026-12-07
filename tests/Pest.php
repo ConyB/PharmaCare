@@ -17,7 +17,9 @@ use App\Models\Receipt;
 use App\Models\Sale;
 use App\Models\StockMovement;
 use App\Models\Supplier;
+use App\Models\SystemSetting;
 use App\Models\User;
+use App\Support\Brand;
 use App\Support\Money;
 use App\Support\PrescriptionFieldRules;
 use Dom\HTMLDocument;
@@ -908,4 +910,58 @@ function dashboardLinkedReferences(string $html, string $prefix): array
     preg_match_all('#class="reference text-decoration-none">('.preg_quote($prefix, '#').'-[0-9-]+)</a>#', $html, $matches);
 
     return $matches[1];
+}
+
+/**
+ * A real PNG of any size (L19 logo tests), built from bytes so no GD or Imagick is needed: 8-bit grayscale, every pixel
+ * white. finfo and getimagesize() read it as a real image/png of $width x $height.
+ */
+function pngImage(int $width = 1, int $height = 1): string
+{
+    $chunk = fn (string $type, string $data): string => pack('N', strlen($data)).$type.$data.pack('N', crc32($type.$data));
+    $rows = str_repeat("\0".str_repeat("\xFF", $width), $height);
+
+    return "\x89PNG\r\n\x1a\n".$chunk('IHDR', pack('NNCCCCC', $width, $height, 8, 0, 0, 0, 0)).$chunk('IDAT', gzcompress($rows)).$chunk('IEND', '');
+}
+
+/**
+ * Tiny real images of the other types (L19 logo tests), as bytes: 'jpg', 'webp' and 'gif' (1 x 1 pixel each) and 'svg'
+ * (with a script, the reason SVG is refused).
+ */
+function imageBytes(string $type): string
+{
+    return match ($type) {
+        'png' => pngImage(),
+        'jpg' => base64_decode('/9j/4AAQSkZJRgABAQEASABIAAD/2wBDAP//////////////////////////////////////////////////////////////////////////////////////wgALCAABAAEBAREA/8QAFBABAAAAAAAAAAAAAAAAAAAAAP/aAAgBAQABPxA='),
+        'webp' => base64_decode('UklGRhoAAABXRUJQVlA4TA0AAAAvAAAAEAcQERGIiP4HAA=='),
+        'gif' => base64_decode('R0lGODlhAQABAIAAAP///wAAACH5BAEAAAAALAAAAAABAAEAAAICRAEAOw=='),
+        'svg' => '<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"><script>alert(1)</script></svg>',
+    };
+}
+
+/**
+ * An uploaded logo file with these bytes, file name and browser type (L19).
+ *
+ * A REAL UploadedFile in test mode, not UploadedFile::fake(): the fake reports its type from the file NAME, which would
+ * hide exactly what the logo rules check (the type is read from the CONTENT here, as for a real upload).
+ */
+function logoUpload(string $bytes, string $clientName = 'logo.png', string $clientType = 'image/png', int $error = UPLOAD_ERR_OK): UploadedFile
+{
+    $path = tempnam(sys_get_temp_dir(), 'logo');
+    file_put_contents($path, $bytes);
+
+    return new UploadedFile($path, $clientName, $clientType, $error, true);
+}
+
+/**
+ * Puts a logo file on the (faked) branding disk at logos/<organization id>/<random>.<ext>, as an upload stores it, and
+ * makes it the organization's current logo. Returns the stored path.
+ */
+function storeLogo(SystemSetting $settings, string $type = 'png'): string
+{
+    $path = 'logos/'.$settings->organization_id.'/'.Str::random(40).'.'.$type;
+    Brand::logoDisk()->put($path, imageBytes($type));
+    $settings->forceFill(['logo_path' => $path])->save();
+
+    return $path;
 }

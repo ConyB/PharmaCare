@@ -8,7 +8,6 @@ use App\Models\SystemSetting;
 use App\Models\User;
 use App\Services\SaleCheckoutService;
 use Illuminate\Support\Carbon;
-use Illuminate\Support\Facades\Storage;
 
 beforeEach(function () {
     $this->travelTo(Carbon::parse('2026-06-15 10:00:00'));   // Africa/Kampala
@@ -112,7 +111,7 @@ test('the organization\'s settings give the name, logo, header and footer, read 
 
     $html = $this->get(route('receipts.show', $receipt))->assertSee('<title>Receipts | Hope Pharmacy</title>', false)->getContent();
 
-    expect(receiptCard($html))->toContain('<img class="receipt-logo" src="'.e(Storage::url('logos/hope.png')).'" alt="Hope Pharmacy logo">')
+    expect(receiptCard($html))->toContain('<img class="receipt-logo" src="'.e(route('branding.logo', ['file' => 'hope.png'])).'" alt="Hope Pharmacy logo">')
         ->toContain('<h1>Hope Pharmacy</h1>')
         ->toContain("<p class=\"receipt-text\">Plot 9, Jinja Road\nTel 0700 000000</p>")
         ->toContain('<p class="receipt-text">Thank you &lt;b&gt;come again&lt;/b&gt;</p>')

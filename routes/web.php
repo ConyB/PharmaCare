@@ -5,6 +5,7 @@ use App\Http\Controllers\Auth\ForgotPasswordController;
 use App\Http\Controllers\Auth\LoginController;
 use App\Http\Controllers\BranchController;
 use App\Http\Controllers\BranchSwitchController;
+use App\Http\Controllers\BrandingLogoController;
 use App\Http\Controllers\CategoryController;
 use App\Http\Controllers\ComponentPreviewController;
 use App\Http\Controllers\CsvImportController;
@@ -40,6 +41,11 @@ Route::middleware('guest')->group(function () {
         ->middleware('throttle:forgot-password')
         ->name('password.email');
 });
+
+// The pharmacy logo (L19, plan D28): outside the auth group because the sign-in page shows it, and outside no-store so a
+// browser may keep it (its address changes whenever the logo is replaced). The controller decides whose logo and serves
+// only the current file name. It does not clash with the framework's own /storage/{path} route of the `local` disk.
+Route::get('/branding/logo/{file}', BrandingLogoController::class)->name('branding.logo');
 
 Route::middleware(['auth', 'active', 'no-store'])->group(function () {
     Route::post('/logout', [LoginController::class, 'destroy'])->name('logout');
