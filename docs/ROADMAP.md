@@ -422,7 +422,7 @@ Own profile, own password change. ~~Profile image validated for type, size and s
 **What later phases must respect:**
 - **L19 (System Settings):** System Settings is the last "not available yet" item (`DashboardShellTest`, `ProfileNavigationTest` and `role-login.spec.cjs` use it as the example: give them a new example or assert that none is left). The profile image is built there (see the L19 entry).
 - **L21 (hardening):** the "last save wins" note in the L8 entry (round AQ).
-- [ ] L18 complete
+- [x] L18 complete
 
 ### L19 — System Settings and Branding
 Administrator-only. Logo stored through the Laravel `Storage` facade and a configured disk as a path (never base64); favicon stays a bundled static asset; validate uploads.

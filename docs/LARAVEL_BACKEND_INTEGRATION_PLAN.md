@@ -5052,7 +5052,7 @@ SaaS:       None. Every query is scoped to the organization; All Branches lists 
             and stays a reporting scope, never a branch.
 ```
 
-**D27 — L18 Profile and Password (approved; built, awaiting sign-off)**
+**D27 — L18 Profile and Password (approved; built and signed-off)**
 
 ```text
 Decision:   1. ONE PAGE, OWN ACCOUNT: /profile with two normal forms, for all three roles, in the auth / active / no-store
