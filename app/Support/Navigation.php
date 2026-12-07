@@ -53,7 +53,7 @@ class Navigation
                 ['id' => 'users', 'label' => 'Users', 'icon' => 'user-cog', 'route' => 'users.index', 'roles' => $admin],
             ]],
             ['id' => 'profile', 'label' => 'Profile', 'icon' => 'circle-user-round', 'section' => 'Account', 'route' => 'profile.edit', 'roles' => $all],
-            ['id' => 'settings', 'label' => 'System Settings', 'icon' => 'settings', 'route' => null, 'roles' => $admin],
+            ['id' => 'settings', 'label' => 'System Settings', 'icon' => 'settings', 'route' => 'settings.edit', 'roles' => $admin],
         ];
     }
 

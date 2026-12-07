@@ -36,13 +36,21 @@ for (const role of roles) {
         await expect(page.locator('#appSidebar .nav-link-label', { hasText: new RegExp(`^${label}$`) })).toHaveCount(0);
       }
 
-      // An item without a page says so. Since L18 (Profile) only System Settings is left, the Administrator's until L19;
-      // the Pharmacist and the Cashier have no such item at all.
+      // Since L19 no item says "not available yet", for any role: the Administrator's System Settings is a page, opened
+      // from the sidebar and from the account menu; the Pharmacist and the Cashier have neither.
+      await expect(page.locator('[data-unavailable]')).toHaveCount(0);
       if (role.switcher) {
-        await page.locator('#appSidebar [data-unavailable="System Settings"]').click();
-        await expect(page.locator('.app-toast', { hasText: 'System Settings is not available yet.' })).toBeVisible();
+        await page.locator('#appSidebar a.nav-link-item[title="System Settings"]').click();
+        await expect(page).toHaveURL(/\/settings$/);
+        await expect(page.locator('.settings-page h1')).toHaveText('System Settings');
+        await page.locator('#accountTrigger').click();
+        await page.locator('#accountDropdown a', { hasText: 'System Settings' }).click();
+        await expect(page).toHaveURL(/\/settings$/);
+        await page.goto('/dashboard');
       } else {
-        await expect(page.locator('#appSidebar [data-unavailable]')).toHaveCount(0);
+        await page.locator('#accountTrigger').click();
+        await expect(page.locator('#accountDropdown', { hasText: 'System Settings' })).toHaveCount(0);
+        await page.locator('#accountTrigger').click();
       }
 
       // Profile is a page for every role since L18.

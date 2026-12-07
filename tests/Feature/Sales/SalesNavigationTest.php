@@ -35,28 +35,25 @@ test('Receipts is active on the list, the receipt page and the access-denied pag
     }
 });
 
-test('the dashboard shortcuts open the new pages', function (string $role, array $links, array $stillButtons) {
+test('the dashboard shortcuts open the new pages', function (string $role, array $links) {
     signedInAs($role);
 
     $html = $this->get(route('dashboard'))->getContent();
 
+    // A shortcut, a sidebar item or an account menu link (the menu's icon comes before its label).
     foreach ($links as $label => $route) {
-        expect($html)->toMatch('#<a href="'.preg_quote(route($route), '#').'"[^>]*>\s*(<span class="quick-action-icon">.*?</span>\s*<span><strong>)?'.preg_quote($label, '#').'#s');
+        expect($html)->toMatch('#<a href="'.preg_quote(route($route), '#').'"[^>]*>\s*(<span class="quick-action-icon">.*?</span>\s*<span><strong>|<i data-lucide="[^"]+" aria-hidden="true"></i>)?'.preg_quote($label, '#').'#s');
     }
-    foreach ($stillButtons as $page) {
-        expect($html)->toContain('data-unavailable="'.$page.'"');
-    }
-    if ($stillButtons === []) {
-        expect($html)->not->toContain('data-unavailable');
-    }
+    // Since L19 nothing on any role's dashboard is "not available yet", the Administrator's included.
+    expect($html)->not->toContain('data-unavailable');
     // Dashboard figures are real since L16: never a dash, and the sales card is UGX 0 with no sales.
     expect($html)->not->toContain('<strong class="stat-value">—</strong>')->toContain('<strong class="stat-value">UGX 0</strong>');
 })->with([
-    // View Reports links to the reports since L17A; System Settings is still a button until L19.
-    'admin' => ['admin', ['Open POS' => 'pos.index', 'View All Sales' => 'sales.index', 'View Reports' => 'reports.index'], ['System Settings']],
+    // View Reports links to the reports since L17A; System Settings (sidebar and account menu) is a link since L19.
+    'admin' => ['admin', ['Open POS' => 'pos.index', 'View All Sales' => 'sales.index', 'View Reports' => 'reports.index', 'System Settings' => 'settings.edit']],
     // The prescription links exist since L14, the alert links since L15 (AlertNavigationTest); Reports is a link since
     // L17A and Profile since L18 (ProfileNavigationTest), so nothing on the page is "not available yet" any more.
-    'pharmacist' => ['pharmacist', ['Open POS' => 'pos.index', 'View Current Stock' => 'stock.index', 'View All Prescriptions' => 'prescriptions.index', 'Add Prescription' => 'prescriptions.create'], []],
+    'pharmacist' => ['pharmacist', ['Open POS' => 'pos.index', 'View Current Stock' => 'stock.index', 'View All Prescriptions' => 'prescriptions.index', 'Add Prescription' => 'prescriptions.create']],
     // Low Stock has a page since L15 and Profile since L18: nothing is "not available yet" for the Cashier either.
-    'cashier' => ['cashier', ['New Sale' => 'pos.index', 'Sales History' => 'sales.index', 'View All Sales' => 'sales.index', 'View Current Stock' => 'stock.index', 'View All Receipts' => 'receipts.index', 'View Receipts' => 'receipts.index'], []],
+    'cashier' => ['cashier', ['New Sale' => 'pos.index', 'Sales History' => 'sales.index', 'View All Sales' => 'sales.index', 'View Current Stock' => 'stock.index', 'View All Receipts' => 'receipts.index', 'View Receipts' => 'receipts.index']],
 ]);

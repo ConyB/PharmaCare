@@ -1,7 +1,7 @@
 <?php
 
 // The ways into My Profile (L18, plan D27): the sidebar Profile item, the account menu's My Profile and Change Password
-// links, and the Users edit form's help text for the Administrator's own account. System Settings stays a button (L19).
+// links, and the Users edit form's help text for the Administrator's own account. System Settings is a link since L19.
 
 test('the sidebar Profile item is a link for every role, active on My Profile only', function (string $role) {
     signedInAs($role);
@@ -23,12 +23,13 @@ test('the account menu links My Profile and Change Password for every role', fun
         ->not->toContain('data-unavailable="Change Password"');
 })->with(['admin', 'pharmacist', 'cashier']);
 
-test('System Settings is still the "not available yet" button, in the menu and the sidebar, for the Administrator only', function () {
+test('System Settings is a link since L19 (plan D28), in the menu and the sidebar, for the Administrator only', function () {
     signedInAs('admin');
     $html = $this->get(route('dashboard'))->getContent();
 
-    expect($html)->toContain('<button type="button" data-unavailable="System Settings" role="menuitem">')
-        ->toContain('<button type="button" class="nav-link-item" data-unavailable="System Settings"');
+    expect($html)->toContain('<a href="'.route('settings.edit').'" role="menuitem"><i data-lucide="settings" aria-hidden="true"></i>System Settings</a>')
+        ->toContain('<a href="'.route('settings.edit').'" class="nav-link-item " title="System Settings"')
+        ->not->toContain('data-unavailable="System Settings"');
 
     signedInAs('pharmacist');
     expect($this->get(route('dashboard'))->getContent())->not->toContain('System Settings');

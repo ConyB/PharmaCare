@@ -29,11 +29,12 @@
       <i data-lucide="chevron-down" aria-hidden="true"></i>
     </button>
     <div class="account-dropdown" id="accountDropdown" role="menu">
-      {{-- Links since L18 (plan D27): the same look as the buttons (app.css). Change Password opens the Security section. --}}
+      {{-- Links since L18 (plan D27): the same look as the buttons (app.css). Change Password opens the Security section.
+           System Settings is a link since L19 (plan D28), for the Administrator only (the route is role:ADMIN as well). --}}
       <a href="{{ route('profile.edit') }}" role="menuitem"><i data-lucide="circle-user-round" aria-hidden="true"></i>My Profile</a>
       <a href="{{ route('profile.edit') }}#profileSecurity" role="menuitem"><i data-lucide="key-round" aria-hidden="true"></i>Change Password</a>
       @can('is-admin')
-        <button type="button" data-unavailable="System Settings" role="menuitem"><i data-lucide="settings" aria-hidden="true"></i>System Settings</button>
+        <a href="{{ route('settings.edit') }}" role="menuitem"><i data-lucide="settings" aria-hidden="true"></i>System Settings</a>
       @endcan
       <hr>
       <button type="button" class="logout-option" id="logoutButton" role="menuitem"><i data-lucide="log-out" aria-hidden="true"></i>Logout</button>
