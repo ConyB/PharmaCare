@@ -7,9 +7,8 @@
  * checkouts (SaleCheckoutService), and the script prints how long a checkout holds the organization row; rounds AA-AG are
  * sale cancellations (SaleCancellationService, L12B, plan D21), and it prints how long a cancellation holds it; rounds AH-AP
  * are prescriptions and dispensing (PrescriptionService, SaleCheckoutService::dispense, L14, plan D23), and it prints how
- * long a dispense holds it. Pest cannot do
- * this: RefreshDatabase wraps each test
- * in ONE transaction, so two requests never really run at the same time. This script starts separate PHP processes that
+ * long a dispense holds it; rounds AQ-AR are My Profile (UserService::updateOwnProfile / changeOwnPassword, L18, plan
+ * D27) against the Users edit and a deactivation. Pest cannot do this: RefreshDatabase wraps each test in ONE transaction, so two requests never really run at the same time. This script starts separate PHP processes that
  * wait for the same instant and then hit the real routes and services together, on `pharmacare_test` ONLY.
  *
  *   WARNING: IT WIPES pharmacare_test (migrate:fresh) and fills it with its own test data.
@@ -34,6 +33,7 @@
 
 use App\Enums\RecordStatus;
 use App\Enums\RoleCode;
+use App\Exceptions\UserRuleViolation;
 use App\Models\Branch;
 use App\Models\Customer;
 use App\Models\Medicine;
@@ -59,6 +59,7 @@ use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Hash;
 
 /** Signs the child's request in as the given user (what actingAs does in a test), before the route middleware runs. */
 final class ChildActingAs
@@ -1040,6 +1041,67 @@ function runParent(string $root): int
         $report("AP$round. dispenses in two branches + checkout/cancel/prescription/purchase/supplier/medicine/user/branch", $results, $problems);
     }
 
+    // AQ. My Profile saves against Users edits of the same people (L18, plan D27; 3 rounds): a Cashier saves their phone
+    //     while an Administrator moves them to the other branch, and a third Administrator saves their phone while admin1
+    //     resets their password. Every request succeeds, nothing waits in a circle (the profile save locks ONE row), and
+    //     what only the Users edit changes (branch, password, token) always survives. Name, email, phone and username are
+    //     on both forms, so for them the LAST save wins (plan D27): each phone ends as the new or the old value.
+    foreach (range(1, 3) as $round) {
+        $cashier = User::factory()->cashier()->create(['organization_id' => $world['org'], 'branch_id' => $world['main'], 'phone' => '0700 100 00'.$round]);
+        $admin = User::factory()->admin()->create(['organization_id' => $world['org'], 'branch_id' => null, 'phone' => '0700 200 00'.$round]);
+        $cashierBefore = DB::table('users')->find($cashier->id);
+        $adminBefore = DB::table('users')->find($admin->id);
+        $results = runRound($root, [
+            ['task' => 'profile-save', 'user_id' => $cashier->id, 'values' => [...userFormValues($cashier), 'phone' => '0700 111 00'.$round]],
+            ['task' => 'user-edit', 'actor_id' => $world['admin1'], 'target_id' => $cashier->id, 'values' => userFormValues($cashier), 'role' => 'CASHIER', 'branch_id' => $world['second'], 'password' => null],
+            ['task' => 'profile-save', 'user_id' => $admin->id, 'values' => [...userFormValues($admin), 'phone' => '0700 222 00'.$round]],
+            ['task' => 'user-edit', 'actor_id' => $world['admin1'], 'target_id' => $admin->id, 'values' => userFormValues($admin), 'role' => 'ADMIN', 'branch_id' => null, 'password' => "aq$round-reset-password"],
+        ]);
+        $cashierAfter = DB::table('users')->find($cashier->id);
+        $adminAfter = DB::table('users')->find($admin->id);
+        $problems = failedOnes($results);
+        if ((int) $cashierAfter->branch_id !== $world['second'] || $cashierAfter->role_id !== $cashierBefore->role_id || $cashierAfter->status !== 'Active'
+            || $cashierAfter->password !== $cashierBefore->password || $cashierAfter->remember_token !== $cashierBefore->remember_token) {
+            $problems[] = 'the Cashier\'s branch move did not survive, or their role, status, password or token changed';
+        }
+        if ($adminAfter->role_id !== $adminBefore->role_id || $adminAfter->status !== 'Active' || $adminAfter->branch_id !== null
+            || ! Hash::check("aq$round-reset-password", $adminAfter->password) || $adminAfter->remember_token === $adminBefore->remember_token) {
+            $problems[] = 'the Administrator\'s password reset did not survive, or their role, status or branch changed';
+        }
+        if (! in_array($cashierAfter->phone, ['0700 111 00'.$round, $cashierBefore->phone], true) || ! in_array($adminAfter->phone, ['0700 222 00'.$round, $adminBefore->phone], true)) {
+            $problems[] = 'a phone is neither the new nor the old value';
+        }
+        $last = fn (object $after, object $before): string => $after->phone === $before->phone ? 'Users edit saved last' : 'profile saved last';
+        $report("AQ$round. profile saves + Users edits (".$last($cashierAfter, $cashierBefore).'; '.$last($adminAfter, $adminBefore).')', $results, $problems);
+    }
+
+    // AR. A Pharmacist changes their own password while admin1 deactivates them, on the DATABASE session driver (L18, plan
+    //     D27; 3 rounds). Either order is honest: the change first (new password, then the deactivation ends every session)
+    //     or the deactivation first (the change refused under the lock, old password). Always: Inactive, none of their
+    //     sessions left, a new remember-me token, another user's session untouched, nothing waits in a circle.
+    foreach (range(1, 3) as $round) {
+        $pharmacist = User::factory()->pharmacist()->create(['organization_id' => $world['org'], 'branch_id' => $world['main']]);
+        $tokenBefore = DB::table('users')->where('id', $pharmacist->id)->value('remember_token');
+        foreach (["ar$round-this" => $pharmacist->id, "ar$round-phone" => $pharmacist->id, "ar$round-other" => $world['cashier']] as $sessionId => $userId) {
+            DB::table('sessions')->insert(['id' => $sessionId, 'user_id' => $userId, 'ip_address' => '127.0.0.1', 'user_agent' => 'check', 'payload' => 'x', 'last_activity' => time()]);
+        }
+        $results = runRound($root, [
+            ['task' => 'own-password', 'session_driver' => 'database', 'user_id' => $pharmacist->id, 'current' => 'password', 'new' => "ar$round-new-password", 'keep' => "ar$round-this"],
+            ['task' => 'user-deactivate', 'session_driver' => 'database', 'actor_id' => $world['admin1'], 'target_id' => $pharmacist->id],
+        ]);
+        $after = DB::table('users')->find($pharmacist->id);
+        $changed = ($results[0]['data'] ?? '') === 'saved';
+        $problems = failedOnes($results);
+        if ($after->status !== 'Inactive' || DB::table('sessions')->where('user_id', $pharmacist->id)->exists()
+            || $after->remember_token === $tokenBefore || ! DB::table('sessions')->where('id', "ar$round-other")->exists()) {
+            $problems[] = 'not Inactive, a session of theirs is left, the token did not change, or another user\'s session was ended';
+        }
+        if (Hash::check("ar$round-new-password", $after->password) !== $changed || Hash::check('password', $after->password) === $changed) {
+            $problems[] = 'the password does not match what the change answered ('.($results[0]['data'] ?? 'nothing').')';
+        }
+        $report("AR$round. own password change + deactivation (".($changed ? 'change first' : 'deactivation first').')', $results, $problems);
+    }
+
     sort($dispenseTimes);
     if ($dispenseTimes !== []) {
         printf("\nDispense transactions (the time the organization row is held): %d measured, median %.1f ms, longest %.1f ms.",
@@ -1103,6 +1165,16 @@ function buildWorld(): array
         'suppliers' => Supplier::factory()->count(6)->create(['organization_id' => $org->id])->pluck('id')->values()->all(),
         'medicines' => Medicine::factory()->count(12)->create(['organization_id' => $org->id])->pluck('id')->values()->all(),
     ];
+}
+
+/**
+ * A user's name, email, phone and username as a form shows them (My Profile and the Users edit both send all four).
+ *
+ * @return array{name: string, email: string, phone: ?string, username: ?string}
+ */
+function userFormValues(User $user): array
+{
+    return ['name' => $user->name, 'email' => $user->email, 'phone' => $user->phone, 'username' => $user->username];
 }
 
 /** A New Purchase request as a browser would send it, with its own one-time token. */
@@ -1676,6 +1748,11 @@ function runChild($app, HttpKernel $httpKernel): void
 
 function runTask(array $job, HttpKernel $httpKernel): mixed
 {
+    // L18 round AR: the session ending is only real on the database session driver (UserService::endSessions).
+    if (isset($job['session_driver'])) {
+        config(['session.driver' => $job['session_driver']]);
+    }
+
     switch ($job['task']) {
         case 'http':
             ChildActingAs::$userId = (int) $job['user_id'];
@@ -1721,6 +1798,28 @@ function runTask(array $job, HttpKernel $httpKernel): mixed
             (new UserService)->deactivate(User::findOrFail($job['actor_id']), User::findOrFail($job['target_id']));
 
             return 'saved';
+
+        case 'user-edit':
+            // The Users edit modal's save (L8), with the values the Administrator's form was opened with.
+            (new UserService)->update(User::findOrFail($job['actor_id']), User::findOrFail($job['target_id']), $job['values'], RoleCode::from($job['role']), $job['branch_id'], $job['password']);
+
+            return 'saved';
+
+        case 'profile-save':
+            // My Profile's details form (L18): the user's own row only.
+            (new UserService)->updateOwnProfile(User::findOrFail($job['user_id']), $job['values']);
+
+            return 'saved';
+
+        case 'own-password':
+            // My Profile's password form (L18). Refused under the lock when the user was deactivated first: an honest answer.
+            try {
+                (new UserService)->changeOwnPassword(User::findOrFail($job['user_id']), $job['current'], $job['new'], $job['keep']);
+
+                return 'saved';
+            } catch (UserRuleViolation $violation) {
+                return 'refused: '.$violation->getMessage();
+            }
 
         case 'branch-create':
             (new BranchService)->create($job['org'], ['name' => 'Check '.$job['tag'], 'code' => 'C'.strtoupper(substr(md5($job['tag']), 0, 8)), 'phone' => null, 'email' => null, 'address' => 'Test road'], false);
