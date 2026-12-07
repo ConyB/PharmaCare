@@ -1349,6 +1349,8 @@ A user must not use the Profile page to:
 - activate themselves;
 - grant themselves permissions.
 
+**As built in L18 (plan D27):** My Profile at `/profile`, the same for all three roles: view own profile, edit own name, email, phone and username, and change own password with the current password. Role, branch assignment and account status are shown read only and never read from the request; there is no user id in any address or form, so a user can reach only their own account. **"Update profile image" is deferred to L19** (plan D27 decision 2), after the logo upload sets the storage pattern; until then the page shows the initials avatar and `profile_image` stays empty.
+
 ---
 
 # 28. System Settings Permissions

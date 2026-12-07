@@ -1823,6 +1823,8 @@ save
 invalidate/use appropriate session behavior
 ```
 
+**As built in L18 (D27):** `/profile` for every role, own account only; the current password is verified (rate limited per user), the new one follows `UserFieldRules::passwordError()`, the hash comes from the model cast, the user's other sessions and remember-me token end, and this browser keeps a regenerated session id.
+
 ---
 
 # 62. PHASE L19 — System Settings / Branding
@@ -2423,6 +2425,8 @@ duplicate dispensing submit
 ```
 
 The database must protect integrity even when the UI behaves unexpectedly.
+
+**As built:** `scripts/concurrency-check.php` runs these with real parallel processes on `pharmacare_test` (it wipes it): rounds A-F purchases (D16), G-K receiving (D17), L-Q stock adjustments (D19), R-Z checkouts (D20), AA-AG sale cancellations (D21), AH-AP prescriptions and dispensing (D23), AQ-AR My Profile against the Users edit and a deactivation (D27). The next new round is **AS**.
 
 ---
 
@@ -5046,6 +5050,128 @@ Frontend:   reports/show (shell) and the three report partials with the frozen m
             the link exports the rows on screen (filters typed but not yet searched are not used).
 SaaS:       None. Every query is scoped to the organization; All Branches lists only the organization's own branches
             and stays a reporting scope, never a branch.
+```
+
+**D27 — L18 Profile and Password (approved; built, awaiting sign-off)**
+
+```text
+Decision:   1. ONE PAGE, OWN ACCOUNT: /profile with two normal forms, for all three roles, in the auth / active / no-store
+               group with NO role middleware: GET /profile (profile.edit), PUT /profile (profile.update), PUT
+               /profile/password (profile.password.update). There is no {user} parameter and no user id in any address,
+               hidden field or data attribute: ProfileController works on $request->user() only, so nobody can open or
+               change another user's profile. A guest is sent to sign in; an inactive user is signed out by
+               EnsureUserIsActive before the page (so the frozen "Profile unavailable" state is not needed). Title and
+               breadcrumb "My Profile". The old starter-kit PATCH and DELETE /profile stay absent (405; tested).
+            2. PROFILE IMAGE deferred to L19, after the logo upload sets the Storage pattern and is proven on Laravel
+               Cloud; users.profile_image stays NULL and the initials avatar (User::initials()) stays. No migration.
+            3. PERSONAL INFORMATION: name, email, phone and username with the UserFieldRules rules and messages (L8's
+               stricter username rule wins over profile.js). The rules for the four fields moved into
+               UserFieldRules::personalRules(?int $ignoreUserId), which rules() now spreads, and PERSONAL_FIELDS names
+               them: one copy for the Users forms and Profile. UpdateProfileRequest cleans through UserFieldRules::clean()
+               and reads ONLY those four fields, so a posted id, user_id, role, role_id, branch_id, status,
+               organization_id or password is never read (tested: the rows are compared before and after). No current
+               password is needed for this form (frozen; there is no reset by email, so an email change cannot take
+               over an account). Only changed columns are saved (Eloquent's dirty check on the locked row); nothing
+               changed writes nothing and shows the same "Profile updated successfully." toast. The unique indexes are
+               the last word on duplicates (UserService::duplicateViolation(), the user's own row ignored). An empty
+               username is saved as NULL (sign-in by email only). Failed save: inline errors, the shared "Please correct
+               the highlighted fields." toast, old input of the four fields only.
+            4. PASSWORD CHANGE: fields current_password, password, password_confirmation (the framework's dontFlash
+               list, so none is ever flashed; the controller's own refusals flash only the page-form marker). Checked in
+               this order with the frozen messages: Current Password "Enter your current password." / "Your current
+               password is incorrect." (Hash::check; a null character is simply incorrect); New Password "Enter a new
+               password." / UserFieldRules::passwordError($value, false) / "Choose a password different from your
+               current password." (checked ONLY after the current password was verified, otherwise it would be a second
+               way to guess the password that the rate limit does not count); Confirm New Password "Confirm your new
+               password." / "New passwords do not match.". The messages are UserFieldRules constants. The errors go into
+               the form's own error bag (updatePassword) and the redirect goes to /profile#profileSecurity, so the two
+               forms' errors never mix. Success: "Password changed successfully." only; the form is empty.
+            5. RATE LIMIT (deliberate addition): 5 wrong current passwords per minute per USER (RateLimiter key
+               "profile-password|<user id>", the LoginRequest pattern; the user, not the IP, because the person is
+               already signed in and an office shares one IP), then "Too many attempts. Please try again in N
+               second(s)." on Current Password without checking the password (even a correct one). A correct current
+               password clears the counter; other users are not affected.
+            6. SESSIONS: in the same transaction as the new hash, every OTHER stored session of the user is deleted (the
+               configured session connection and table, database driver only, id != this browser's session id) and
+               remember_token changes: UserService::endSessions() gained an optional $keepSessionId (no second copy).
+               After the commit the controller calls session()->regenerate(true): this browser stays signed in with a
+               new id, and TRUE destroys the old id's row. Remember-me cookies on every device, this one included, stop
+               working. Auth::logoutOtherDevices() is not used: it needs the AuthenticateSession middleware, which this
+               application does not register (D15 item 8), and it saves the password itself. Saving the details form
+               ends nothing.
+            7. LOCKING: UserService::updateOwnProfile() and changeOwnPassword(), each DB::transaction(..., 3) whose first
+               statement locks ONLY the user's own row (FOR UPDATE), re-reads it and refuses an account that is no
+               longer Active ("Your account is not available. Contact an administrator.", an error toast). No branch,
+               Administrator or organization lock: role and status never change here, so the last-Administrator guard
+               does not apply, and only name, email, phone, username, password and remember_token are written (no
+               foreign key, so InnoDB checks no parent row). A transaction that holds one row and waits for nothing else
+               cannot be part of a circle with the Users screen's branches -> Administrators -> target order (AGENTS.md
+               section 29). changeOwnPassword() checks the current password AGAIN on the locked row (an Administrator's
+               reset in between makes the typed one wrong; the Form Request checked it before the lock).
+               CONCURRENCY: scripts/concurrency-check.php rounds AQ and AR (3 rounds each); the next new round is AS.
+               AQ: a Cashier's profile phone save, an Administrator's Users edit moving that Cashier to the other
+               branch, a third Administrator's profile phone save and admin1's Users edit resetting that Administrator's
+               password, all at once: every request succeeds with 0 retries; the Cashier's branch is the new one and
+               their role, status, password and token are unchanged; the Administrator is still an Active Administrator,
+               the reset password verifies and the token changed; each phone is the new or the old value (printed: which
+               save came last). FINDING (approved, not fixed; an L21 note in ROADMAP.md): name, email, phone and
+               username are on both forms and each form saves the values it was opened with when they differ from the
+               locked row, so between My Profile and the Users edit the LAST save wins for those four columns; only role,
+               branch, status, password and remember token are protected (the profile form never carries them).
+               AR: a Pharmacist's own password change against admin1 deactivating them, both on the database session
+               driver: whichever goes first, the end state is Inactive, none of their sessions left, a new remember
+               token, another user's session untouched, the password the new one exactly when the change answered
+               "saved" (otherwise the change is refused under the lock and the old password stays), 0 retries.
+               RUN (L18, MySQL 8.4.13, pharmacare_test): every round A-AR passed, 0 retries. Every AQ round ended with
+               the Users edit saved last (it waits for the profile save's lock) and every AR round with the change
+               first, so the opposite orders did not happen in the parallel run; Pest covers them (ProfileUpdateTest:
+               only changed columns; ProfileServiceTest: an account deactivated first is refused under the lock).
+            8. THE FROZEN PAGE (profile.js render()): the heading and text, the hero ("<Role> • Organization-wide access"
+               for the Administrator, "<Role> • <assigned branch>" for staff, the Active badge), Personal information
+               (#profileInformationForm, the frozen maxlength / type / autocomplete, "Used to sign in when provided."),
+               Role & access (read only, "Managed by your administrator."; the Administrator's Access Scope
+               "Organization-wide" and Current Operational Branch from ActiveBranch; staff's Assigned Branch; Account
+               Status; the frozen note), Security (#profileSecurity, #profilePasswordForm, the three fields with the
+               show/hide buttons and their frozen aria-label / title, "Use at least 8 characters.", Change Password).
+               profile-page.js replaces the frozen profile.js (not loaded: it worked on mock users): an error clears on
+               input, the show/hide buttons, and Change Password scrolls to Security and focuses Current Password (or
+               the first password field with an error) on load AND on hashchange (clicking Change Password while already
+               on /profile changes only the #hash). Navigation: the sidebar Profile item links to profile.edit (active
+               there); the account menu's My Profile and Change Password (/profile#profileSecurity) are links with the
+               same look as the menu buttons (app.css; shell.js closes the menu on a link click); the Users own-Edit help
+               text links "Profile page" to /profile#profileSecurity (the server message stays plain text). System
+               Settings (Administrator, until L19) is the only "not available yet" item left; the dashboards have no
+               Profile shortcut.
+            9. SETTLED BY THE L18 PLAN: the names above (ProfileController edit / update / updatePassword,
+               UpdateProfileRequest, UpdatePasswordRequest, profile-page.js, the error bag updatePassword, the page-form
+               markers "profile" and "profile-password"); the "nothing changed" toast = the same success toast; the
+               rate-limit message (decision 5); the Active re-check message (decision 7); the shared session ending
+               (endSessions($user, ?$keepSessionId)); the toast partial now shows the validation toast for errors in ANY
+               error bag (it looked at the default bag only, which the password form does not use); the password errors
+               carry d-block (decision 8 / Frontend).
+            FIX TO D15 (approved in the L18 plan): UserService::update() now passes the target's id to
+               duplicateViolation(), so a username clash found by the unique index on a Users edit is reported as
+               "Username must be unique." on the username field (before, the target's own unchanged email was mistaken
+               for the clash and reported on the email field). Test: UserFormTest.
+Reason:     Matrix section 27 lets every role manage its own profile and change its own password; the Users screen
+            refuses a user's own password (D15), so this is the one place for it. Own-account-only with no id makes
+            another user's profile unreachable rather than merely forbidden. Ending the other sessions on a password
+            change is what a user changing a leaked password needs. One row lock is enough because nothing here can
+            change who is an Administrator.
+Affected:   L18; L8 (UserFieldRules::personalRules() split out of rules(), behaviour unchanged; UserService gained
+            updateOwnProfile(), changeOwnPassword(), lockOwnRow(), endSessions(?$keepSessionId) and the D15 fix; the
+            Users help-text link), the shell (Navigation, topbar, app.css, shell.js, the toast partial), L19 (the
+            profile image; System Settings is the last "not available yet" example), L21 (the last-save-wins note).
+            Documents: ROADMAP.md (L7 and L8 notes, L16 note, the L18 and L19 entries), ROLE_PERMISSION_MATRIX.md
+            section 27, FRONTEND_INVENTORY.md (the Profile row, questions 8, 29 and 31, section 10.10), AGENTS.md
+            section 29 (the profile lock), CLAUDE.md, README.md.
+Migration:  none (profile_image stays NULL).
+Frontend:   profile/edit.blade.php with the frozen markup; profile-page.js. Deliberate differences: no profile image;
+            the rate limit; the other sessions and remember-me cookies end on a password change; the L8 username rule;
+            no "Profile unavailable" state; the password error lines carry d-block (the show/hide wrapper sits between
+            the input and the error, so Bootstrap's sibling rule never showed them); the account menu's My Profile and
+            Change Password are links with the buttons' look; the Users help-text link.
+SaaS:       None. A user reaches only their own row; the unique email and username stay table-wide, as in D15.
 ```
 
 ---
