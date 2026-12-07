@@ -26,6 +26,7 @@ use App\Http\Controllers\StockAdjustmentController;
 use App\Http\Controllers\StockController;
 use App\Http\Controllers\StockMovementController;
 use App\Http\Controllers\SupplierController;
+use App\Http\Controllers\SystemSettingController;
 use App\Http\Controllers\UserController;
 use Illuminate\Support\Facades\Route;
 
@@ -273,6 +274,16 @@ Route::middleware(['auth', 'active', 'no-store'])->group(function () {
         Route::get('/profile', 'edit')->name('profile.edit');
         Route::put('/profile', 'update')->name('profile.update');
         Route::put('/profile/password', 'updatePassword')->name('profile.password.update');
+    });
+
+    // System Settings (L19, plan D28): the Administrator only. role:ADMIN runs before anything is read, so the Pharmacist
+    // and the Cashier get 403 on every route. No id in any address: the settings are always the signed-in
+    // Administrator's organization's. Four frozen forms, each with its own route; every save redirects to /settings.
+    Route::middleware('role:ADMIN')->controller(SystemSettingController::class)->prefix('settings')->name('settings.')->group(function () {
+        Route::get('/', 'edit')->name('edit');
+        Route::put('/profile', 'updateProfile')->name('profile.update');
+        Route::put('/receipt', 'updateReceipt')->name('receipt.update');
+        Route::put('/inventory', 'updateInventory')->name('inventory.update');
     });
 
     // The shared CSV import for the modules listed in config/csv_import.php (never batches, stock, purchases,

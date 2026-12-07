@@ -965,3 +965,26 @@ function storeLogo(SystemSetting $settings, string $type = 'png'): string
 
     return $path;
 }
+
+/**
+ * An Administrator signed in to a fresh organization that has its main branch and its settings row (L19).
+ *
+ * @param  array<string, mixed>  $settings  settings column values
+ * @return array{0: User, 1: Organization, 2: Branch, 3: SystemSetting}
+ */
+function signedInSettingsAdministrator(array $settings = []): array
+{
+    [$admin, $organization, $main] = signedInAdministrator();
+
+    return [$admin, $organization, $main, SystemSetting::factory()->for($organization)->create($settings)];
+}
+
+/**
+ * The settings row's stored columns, as the database holds them (L19 before / after comparisons).
+ *
+ * @return array<string, mixed>
+ */
+function settingsRow(SystemSetting|int $settings): array
+{
+    return (array) DB::table('system_settings')->where('id', $settings instanceof SystemSetting ? $settings->id : $settings)->first();
+}
