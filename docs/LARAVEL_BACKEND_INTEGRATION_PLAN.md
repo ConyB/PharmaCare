@@ -1843,6 +1843,8 @@ Settings include approved fields such as:
 
 Do not duplicate Branch details into System Settings.
 
+**As built in L19 (D28):** `/settings`, Administrator only, the frozen four forms: pharmacy name, phone, email and address; receipt header and footer; expiry warning days (1 to 365); the logo. Currency is shown read-only as UGX. Not editable: slogan (no column), the low-stock default, timezone, `organizations.name`, currency. The organization's phone, email and address appear only on this page; receipts print the branch's contact (D22).
+
 ---
 
 # 63. Logo Storage
@@ -1866,6 +1868,8 @@ Validate:
 
 When a logo is replaced, avoid leaving unnecessary orphan files where safe cleanup is possible.
 
+**As built (L19, plan D28 decisions 2 and 3):** `logo_path` holds `logos/<organization id>/<random 40 characters>.<extension from the content>` on the private disk named by `BRANDING_DISK` (`config/branding.php`, default `local`; a private Laravel Cloud bucket in L21); `Brand::logoDisk()` refuses a public disk. Validated: required, a file, at most 1 MB, PNG / JPG / WEBP by content (`mimes`) and by file-name extension (`extensions`), at most 2000 × 2000 pixels; SVG and GIF refused. The file is stored before the transaction; the old file is deleted only after the new path is committed; a failed save deletes the new file; only files inside the organization's own `logos/<id>/` folder are ever deleted; a failed delete is logged. No re-encoding (L21 note). The logo is served only by `GET /branding/logo/{file}` (`branding.logo`), which serves the requesting organization's CURRENT file name only (404 otherwise) with `nosniff`, a long private cache and a sandbox CSP; `Storage::url()` is not used (on the private `local` disk it gave a `/storage/...` address that the framework refuses unsigned).
+
 ---
 
 # 64. Branding Consumers
@@ -1880,6 +1884,8 @@ Reports
 ```
 
 Favicon may remain a bundled static application asset unless deliberately made tenant-configurable later.
+
+**As built (L19, plan D28):** the pharmacy name drives the page titles, the sidebar, the sign-in and forgot-password pages (`Brand`; a guest sees it only when exactly one organization exists), the reports print header and footer, the receipt and print pages (`ReceiptBranding`, read LIVE, D22) and the settings preview; the logo drives the sidebar, the sign-in pages, the receipt and print pages and the preview, all through `Brand::logoUrl()` (one method). The receipt header and footer drive the receipt and print pages. A change shows on the next page load everywhere and never changes a receipt's numbers, money, branch or items. The favicon stays the bundled `JOCINA_logo.png`.
 
 ---
 
@@ -2426,7 +2432,7 @@ duplicate dispensing submit
 
 The database must protect integrity even when the UI behaves unexpectedly.
 
-**As built:** `scripts/concurrency-check.php` runs these with real parallel processes on `pharmacare_test` (it wipes it): rounds A-F purchases (D16), G-K receiving (D17), L-Q stock adjustments (D19), R-Z checkouts (D20), AA-AG sale cancellations (D21), AH-AP prescriptions and dispensing (D23), AQ-AR My Profile against the Users edit and a deactivation (D27). The next new round is **AS**.
+**As built:** `scripts/concurrency-check.php` runs these with real parallel processes on `pharmacare_test` (it wipes it): rounds A-F purchases (D16), G-K receiving (D17), L-Q stock adjustments (D19), R-Z checkouts (D20), AA-AG sale cancellations (D21), AH-AP prescriptions and dispensing (D23), AQ-AR My Profile against the Users edit and a deactivation (D27), AS-AT System Settings: logo uploads, Remove Logo and the other settings forms (D28). The next new round is **AU**.
 
 ---
 
@@ -5172,6 +5178,172 @@ Frontend:   profile/edit.blade.php with the frozen markup; profile-page.js. Deli
             the input and the error, so Bootstrap's sibling rule never showed them); the account menu's My Profile and
             Change Password are links with the buttons' look; the Users help-text link.
 SaaS:       None. A user reaches only their own row; the unique email and username stay table-wide, as in D15.
+```
+
+**D28 — L19 System Settings and Branding (approved; built, not yet signed off)**
+
+```text
+Decision:   1. EDITABLE: the frozen four forms only. Pharmacy Profile: pharmacy name (required, mb_scrub, trimmed and
+               whitespace-collapsed, max 180), phone (optional, PhoneRules "Phone B", max 30), email (optional, trimmed
+               and lower-cased with mb_strtolower so a non-ASCII capital is lowered too, max 150, the frozen pattern
+               /^\S+@\S+\.\S+$/ written as [^<Text::JS_SPACE>]+@...: \S in PHP under /u is not JavaScript's \S, so the
+               class lists JavaScript's own whitespace characters), organization address (optional, line breaks kept,
+               max 500: deliberate addition, the frozen form had no limit). Receipt Settings: header and footer
+               (optional, mb_scrub, line breaks kept, max 300 each). Inventory & Expiry: expiry warning days (a whole
+               number 1 to 365; every other value, an array included, gets the one frozen message). The Branding logo.
+               Every multi-line value is cleaned by Text::multiline (\r\n becomes \n) BEFORE its length is counted, so
+               300 characters typed on several lines in a browser (which posts \r\n) are accepted and 301 are refused.
+               Empty optional fields are saved as NULL. Currency is shown read-only as UGX (no name, never posted, never
+               read: plan section 65). Not editable and never read from a request: slogan (no column), the low-stock
+               default (stock status uses reorder_level only), timezone (config), organizations.name (the displayed
+               name is pharmacy_name), currency_code, organization_id, logo_path (set by the upload only). The
+               organization's phone, email and address are shown only on this page: receipts print the branch's
+               contact (D22). No migration.
+            2. LOGO STORAGE (the bug fix): BRANDING_DISK (config/branding.php, default local, the private disk; a private
+               Laravel Cloud bucket in L21). Brand::logoDisk() refuses the public disk, a disk with public visibility
+               and an unknown disk (LogicException). Files at logos/<organization id>/<UploadedFile::hashName()>: 40
+               random characters and the extension guessed from the CONTENT, never the client's name. Before L19,
+               Brand and ReceiptBranding called Storage::url() on the local disk, which returns /storage/<path>; the
+               framework's storage.local route (serve => true) refuses unsigned requests (403 locally, 404 in
+               production), so any logo showed as a broken image. Now ONE method, Brand::logoUrl($logoPath), builds
+               route('branding.logo', ['file' => basename($logoPath)]) for the sidebar, the sign-in and forgot-password
+               pages, the receipt page, the print page and the settings preview (ReceiptBranding calls it); nothing in
+               app/ calls Storage::url() (a test scans for it). No storage:link. The route /branding/logo/{file} does not
+               clash with /storage/{path}.
+               THE LOGO ROUTE: GET /branding/logo/{file} (branding.logo, BrandingLogoController, invokable), outside the
+               auth and no-store groups (the sign-in page shows the logo). The organization is the signed-in user's; for
+               a guest the only organization when exactly one exists (Brand::guestOrganizationId(), the forGuest() rule),
+               else 404. {file} must EQUAL the base name of that organization's CURRENT logo_path, else 404: an old name,
+               a guessed name, another organization's file, '..', '.', an encoded slash or a different case is never
+               served, and no path is built from {file}. The content type comes from the stored extension
+               (Brand::LOGO_CONTENT_TYPES: png, jpg, jpeg, webp; anything else 404). Headers: Content-Type,
+               X-Content-Type-Options: nosniff, Cache-Control: private, max-age=31536000, immutable (a replaced logo has
+               a new name, so the address changes), Content-Security-Policy: default-src 'none'; sandbox. No no-store.
+               A missing file: 404 and Log::warning('The pharmacy logo file is missing.'); the pages do not check the
+               disk on every load, so this repeats on every page load until the logo is replaced or removed (accepted).
+            3. UPLOAD: logo_file, checked with bail in this order: required ("Choose a logo image."), file, max:1024
+               (kilobytes, 1,048,576 bytes), mimes:png,jpg,webp (the extension guessed from the CONTENT by finfo: a text
+               file named .png fails, SVG and GIF are not in the list; SVG can carry script), extensions:png,jpg,jpeg,
+               webp (the file NAME: a real PNG named .txt fails), dimensions:max_width=2000,max_height=2000 (deliberate
+               addition, read from the image header). Every failure but the two named here: "Use PNG, JPG or WEBP up to
+               1 MB."; the dimension failure has its own message "Use an image of at most 2000 × 2000 pixels.". A file
+               over upload_max_filesize arrives as a failed upload and gets the frozen message (the uploaded rule). A
+               request over post_max_size never reaches the form request: PHP empties the body and ValidatePostSize
+               throws PostTooLargeException before the session starts, so nothing can be flashed there; a render
+               callback in bootstrap/app.php, for POST settings/logo ONLY, redirects to route('settings.edit',
+               ['upload' => 'too-large']) (never a URL from the request; nothing from the request is read or echoed),
+               and SystemSettingController::edit() turns that one fixed value into the frozen message under the field
+               (bag settingsBrand) once the session exists. Every other too-large request keeps the framework's 413.
+               REPLACE (SystemSettingService::replaceLogo): putFile() FIRST, outside the transaction (a slow bucket
+               must not hold the row lock; pages keep the old address until the commit); a storage refusal (false or
+               an exception) is "The logo could not be saved. Please try again." and changes nothing; then the
+               transaction (lock, read the old path, save the new path); on ANY failure after the file was stored (the
+               settings row missing, the save throwing, the transaction giving up) the new file is deleted and the
+               exception rethrown; AFTER the commit the old file is deleted. Only a path inside the organization's own
+               logos/<id>/ folder is ever deleted (a logo_path pointing elsewhere is left alone and logged); a failed
+               delete is Log::warning only, never an error for the user. REMOVE LOGO (removeLogo): under the lock
+               logo_path = NULL, after the commit the file is deleted; with no logo nothing is written and the same
+               "Logo removed successfully." toast is shown. No confirmation (frozen). No re-encoding (it needs GD or
+               Imagick): an L21 note.
+            4. PROFILE IMAGE moved to L21 (after the logo pattern is proven on Laravel Cloud); users.profile_image stays
+               NULL and the initials avatar stays.
+            5. EXPIRY WARNING DAYS: read once per request by CurrentStock (ExpiryWarning::days(), the only reader of the
+               column), with its one Kampala "today". Every reader goes through it (Expiry Alerts, the Administrator's
+               and the Pharmacist's dashboards, the Expiry and Inventory reports and their CSV, the Overview, Medicines,
+               Current Stock, Stock Details); the Cashier's dashboard has no expiry figure. Nothing caches it, so a
+               change shows everywhere on the next page load and needs no cache clearing; saving it writes only
+               system_settings. SettingsExpiryPropagationTest: a batch 45 Kampala days out is Safe at 30 days on every
+               reader and Expiring Soon on every reader after saving 60; the one write is the system_settings update.
+            6. SERVICE AND LOCKING: SystemSettingService::updateProfile(), updateReceipt(), updateInventory(),
+               replaceLogo(), removeLogo(), each DB::transaction(..., 3) whose FIRST statement locks ONLY the
+               organization's system_settings row (FOR UPDATE). No organization, branch or user lock: no stock, sale,
+               purchase or user workflow locks or writes system_settings (they read it without a lock through
+               ExpiryWarning, Brand and ReceiptBranding), and a save changes no foreign key, so InnoDB checks no parent
+               row; a transaction that holds one row and waits for nothing else cannot be part of a circle (AGENTS.md
+               section 29). Each method fill()s only its own form's columns and save() writes only those that differ
+               from the LOCKED row, so two different forms never overwrite each other; the same form saved by two
+               Administrators: the last save wins. Nothing changed: the lock is the only statement, no write, the same
+               success toast. A missing settings row is refused ("System settings are not available for this
+               organization.", an error toast) and never created: every organization is created with its row (AGENTS.md
+               section 48); the page shows an empty state instead of the forms.
+               CONCURRENCY: scripts/concurrency-check.php rounds AS and AT (3 rounds each), on a throw-away local disk
+               in the system temp folder (emptied before, deleted after; never storage/app or a configured
+               BRANDING_DISK); the next new round is AU.
+               AS: two logo uploads, the Pharmacy Profile, Receipt and Inventory saves and a Cashier's checkout at the
+               same instant: every request succeeds with 0 retries; every form's values survive; the row points at one
+               of the two new files and that file is the ONLY file in the organization's logo folder.
+               AT: a logo upload against Remove Logo: whichever goes first, the folder holds exactly the file the row
+               points at, or nothing when the row has no logo; the logo of before is gone; 0 retries.
+               RUN (L19, MySQL 8.4.13, pharmacare_test): every round A-AT passed, 0 retries; the throw-away disk was
+               removed afterwards. Every AT round ended with the removal first (the upload's file write before its lock
+               gives the removal the head start), so the opposite order did not happen in the parallel run; Pest covers
+               it (SettingsLogoTest: Remove Logo after an upload deletes the file and clears the path).
+            7. ACCESS AND NAVIGATION: /settings is the Administrator's only: role:ADMIN first in the auth / active /
+               no-store group, so the Pharmacist and the Cashier get 403 before anything is read. No organization or
+               settings id in any address, hidden field or data attribute. The sidebar System Settings item links to
+               settings.edit (active there) and the account menu's System Settings is a link with the menu buttons'
+               look, both for the Administrator only. No "not available yet" item is left for any role; the shell's
+               data-unavailable handler stays for the fallback of the sidebar item and of x-dashboard.section,
+               quick-actions and alert-cards when given no route (DashboardShellTest renders them). Other shortcuts to
+               System Settings: none (no dashboard, Users or Profile shortcut exists).
+            8. SETTLED BY THE L19 PLAN:
+               - Names: SystemSettingController (edit, updateProfile, updateReceipt, updateInventory, updateLogo,
+                 destroyLogo), BrandingLogoController, UpdatePharmacyProfileRequest, UpdateReceiptSettingsRequest,
+                 UpdateInventorySettingsRequest, UploadLogoRequest, SettingFieldRules, SystemSettingService,
+                 SystemSettingRuleViolation, config/branding.php, the view administration/settings/edit.blade.php,
+                 public/assets/js/settings-page.js.
+               - Routes: GET /settings (settings.edit), PUT /settings/profile (settings.profile.update), PUT
+                 /settings/receipt (settings.receipt.update), PUT /settings/inventory (settings.inventory.update), POST
+                 /settings/logo (settings.logo.update; a real POST, because a too-large body loses _method), DELETE
+                 /settings/logo (settings.logo.destroy), GET /branding/logo/{file} (branding.logo).
+               - Posted field names: pharmacy_name, phone, email, address, receipt_header, receipt_footer,
+                 expiry_warning_days, logo_file. Error bags: settingsProfile, settingsReceipt, settingsInventory,
+                 settingsBrand. Page-form markers: settings-profile, settings-receipt, settings-inventory,
+                 settings-brand. Old input is shown only in the form that failed.
+               - Messages: "Pharmacy name is required.", "Pharmacy name must not exceed 180 characters.", "Enter a valid
+                 phone number.", "Enter a valid email address.", "Organization address must not exceed 500
+                 characters.", "Receipt header must not exceed 300 characters.", "Receipt footer must not exceed 300
+                 characters.", "Enter a whole number from 1 to 365.", "Choose a logo image.", "Use PNG, JPG or WEBP up to
+                 1 MB.", "Use an image of at most 2000 × 2000 pixels.", "System settings are not available for this
+                 organization.", "The logo could not be saved. Please try again.". Toasts (frozen): "Pharmacy profile
+                 updated successfully.", "Receipt settings updated successfully.", "Inventory settings updated
+                 successfully.", "Branding updated successfully.", "Logo removed successfully.".
+               - Missing settings row: the empty state, every save refused with the error toast, nothing created, an
+                 uploaded file deleted again. "Nothing changed" and "no logo to remove": the same success toast, no
+                 write.
+               - The logo route's headers (decision 2) and the too-large redirect (decision 3).
+               - maxlength on name (180), phone (30), email (150) and address (500), and an invalid-feedback element
+                 under address, receipt header and footer (deliberate differences).
+               - settings-page.js replaces the frozen settings.js (not loaded: it saved mock settings in the browser):
+                 an error clears on input or change; Save Branding first runs the frozen checks on the chosen file (none;
+                 not image/png, image/jpeg or image/webp; over 1,048,576 bytes) and on a refusal calls preventDefault
+                 AND stopPropagation, because forms.js's document-level double-submit guard does not look at
+                 defaultPrevented and would otherwise lock Save Branding for good. Remove Logo is a submit button with
+                 form="settingsRemoveLogo" (forms cannot be nested): its submit event fires on that separate DELETE form,
+                 never on #settingsBrand, so it works with no file chosen; both forms carry data-once.
+               - The preview: the logo with alt "<pharmacy name> logo", else the first two characters of the name in
+                 capitals (mb_substr and mb_strtoupper on the raw name, escaped after).
+Reason:     The settings are the organization's identity and its one expiry rule. A logo served by our own route can be
+            private on any disk (local now, a private bucket on Laravel Cloud) and can only ever be the current file of
+            the right organization, and it fixes the broken /storage address. Checking the content, not the browser's
+            word, keeps script-carrying files out. One row lock keeps the settings writer out of every other lock order.
+Affected:   L19; the shell (Navigation, topbar, shell.js comment), Brand and ReceiptBranding (one URL method), the
+            sign-in pages, receipts (L13), bootstrap/app.php (the too-large redirect), the tests that used System
+            Settings as the "not available yet" example (DashboardShellTest, ProfileNavigationTest,
+            SalesNavigationTest, role-login.spec.cjs), GuestBrandTest, ReceiptContentTest and DashboardShellTest's logo
+            address, L21 (BRANDING_DISK on a private bucket, re-encoding, the profile image). Documents: ROADMAP.md,
+            ROLE_PERMISSION_MATRIX.md sections 27 and 28, FRONTEND_INVENTORY.md, AGENTS.md sections 29 and 67,
+            CLAUDE.md, README.md, .env.example, this plan (sections 63, 64, 93).
+Migration:  none.
+Frontend:   administration/settings/edit.blade.php with the frozen render() markup, settings-page.js. Deliberate
+            differences: the address limit (500) and the maxlength attributes; the invalid-feedback elements under
+            address, header and footer; the 2000 × 2000 limit with its own message; the preview's two capitals taken
+            from the name before escaping; the logo served by the application's own route; the server checks the
+            file's content and extension, not the browser's type; Remove Logo is a separate DELETE form; the empty
+            state for a missing settings row.
+SaaS:       Every read and write is the signed-in Administrator's organization's own row; the logo route serves only
+            the requesting organization's current file (a guest only with exactly one organization). A tenant favicon
+            stays out (the bundled JOCINA_logo.png).
 ```
 
 ---

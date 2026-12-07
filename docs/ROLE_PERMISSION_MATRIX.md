@@ -1349,7 +1349,7 @@ A user must not use the Profile page to:
 - activate themselves;
 - grant themselves permissions.
 
-**As built in L18 (plan D27):** My Profile at `/profile`, the same for all three roles: view own profile, edit own name, email, phone and username, and change own password with the current password. Role, branch assignment and account status are shown read only and never read from the request; there is no user id in any address or form, so a user can reach only their own account. **"Update profile image" is deferred to L19** (plan D27 decision 2), after the logo upload sets the storage pattern; until then the page shows the initials avatar and `profile_image` stays empty.
+**As built in L18 (plan D27):** My Profile at `/profile`, the same for all three roles: view own profile, edit own name, email, phone and username, and change own password with the current password. Role, branch assignment and account status are shown read only and never read from the request; there is no user id in any address or form, so a user can reach only their own account. **"Update profile image" is deferred to L19** (plan D27 decision 2), after the logo upload sets the storage pattern; until then the page shows the initials avatar and `profile_image` stays empty. **Moved again in L19 to L21** (plan D28 decision 4): the profile image is built after the logo upload is proven on Laravel Cloud, with the same pattern (AGENTS.md section 67); the initials avatar stays until then.
 
 ---
 
@@ -1383,6 +1383,8 @@ No Access.
 No Access.
 
 System Settings should not appear in Pharmacist or Cashier navigation.
+
+**As built in L19 (plan D28):** `/settings`, the Administrator only: `role:ADMIN` runs first on every settings route, so the Pharmacist and the Cashier get 403 before anything is read, and neither sees a System Settings item in the sidebar or the account menu. The Administrator views settings and edits the pharmacy name, phone, email and address (Pharmacy Profile), the receipt header and footer (Receipt Settings), the expiry warning threshold (Inventory & Expiry, 1 to 365 days) and the logo (upload, replace, Remove Logo). Always the Administrator's own organization's settings: there is no organization or settings id in any address or form. Not configurable: the currency (shown read-only as UGX; "Configure currency presentation" is not offered, plan section 65), the low-stock default (stock status uses each medicine's reorder level), the timezone, a slogan and other general preferences. The logo is served by the application to the organization's own users, and to the sign-in page only while exactly one organization exists.
 
 ---
 
