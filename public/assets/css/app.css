@@ -201,8 +201,10 @@ button, input, select, textarea { font: inherit; }
 .account-trigger > svg { width: 16px; height: 16px; color: var(--text-muted); }
 .account-dropdown { position: absolute; right: 0; top: calc(100% + .55rem); z-index: 1050; width: 220px; display: none; padding: .45rem; border: 1px solid var(--border-color); border-radius: var(--radius-md); background: #fff; box-shadow: var(--shadow-md); }
 .account-dropdown.is-open { display: block; animation: dropdown-in var(--transition-fast); }
-.account-dropdown button { width: 100%; display: flex; align-items: center; gap: .65rem; padding: .65rem .7rem; color: var(--text-secondary); border: 0; border-radius: var(--radius-sm); background: transparent; text-align: left; }
-.account-dropdown button:hover { color: var(--text-primary); background: var(--bg-page); }
+/* My Profile and Change Password are links (L18), the other items buttons: both look the same. Keyboard focus is the
+   global :focus-visible outline for both. */
+.account-dropdown button, .account-dropdown a { width: 100%; display: flex; align-items: center; gap: .65rem; padding: .65rem .7rem; color: var(--text-secondary); border: 0; border-radius: var(--radius-sm); background: transparent; text-align: left; text-decoration: none; }
+.account-dropdown button:hover, .account-dropdown a:hover { color: var(--text-primary); background: var(--bg-page); }
 .account-dropdown svg { width: 17px; height: 17px; }
 .account-dropdown hr { margin: .4rem 0; border-color: var(--border-color); opacity: 1; }
 .account-dropdown .logout-option { color: var(--danger); }

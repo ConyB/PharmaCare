@@ -96,6 +96,9 @@
     document.getElementById('accountTrigger').setAttribute('aria-expanded', String(open));
   });
   document.addEventListener('click', event => { if (!event.target.closest('.account-menu')) closeAccountMenu(); });
+  // A menu link to the page already open (Change Password on My Profile) changes only the #hash, so no page load
+  // closes the menu: close it here.
+  document.querySelectorAll('#accountDropdown a').forEach(link => link.addEventListener('click', closeAccountMenu));
   document.addEventListener('keydown', event => { if (event.key === 'Escape') { closeMobileSidebar(); closeAccountMenu(); } });
 
   // Pages that do not exist yet: keep the item, say so.

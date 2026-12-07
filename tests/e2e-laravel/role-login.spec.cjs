@@ -36,13 +36,20 @@ for (const role of roles) {
         await expect(page.locator('#appSidebar .nav-link-label', { hasText: new RegExp(`^${label}$`) })).toHaveCount(0);
       }
 
-      // An item without a page says so (Receipts has a page since L13, Low Stock since L15, Reports since L17A; Profile
-      // comes in L18).
-      await expect(page.locator('#appSidebar [data-unavailable="Receipts"]')).toHaveCount(0);
-      await expect(page.locator('#appSidebar [data-unavailable="Low Stock"]')).toHaveCount(0);
-      await expect(page.locator('#appSidebar [data-unavailable="Reports"]')).toHaveCount(0);
-      await page.locator('#appSidebar [data-unavailable="Profile"]').click();
-      await expect(page.locator('.app-toast', { hasText: 'Profile is not available yet.' })).toBeVisible();
+      // An item without a page says so. Since L18 (Profile) only System Settings is left, the Administrator's until L19;
+      // the Pharmacist and the Cashier have no such item at all.
+      if (role.switcher) {
+        await page.locator('#appSidebar [data-unavailable="System Settings"]').click();
+        await expect(page.locator('.app-toast', { hasText: 'System Settings is not available yet.' })).toBeVisible();
+      } else {
+        await expect(page.locator('#appSidebar [data-unavailable]')).toHaveCount(0);
+      }
+
+      // Profile is a page for every role since L18.
+      await page.locator('#appSidebar a.nav-link-item[title="Profile"]').click();
+      await expect(page).toHaveURL(/\/profile$/);
+      await expect(page.locator('#profileTitle')).toHaveText('My Profile');
+      await page.goto('/dashboard');
 
       // Log out through the account menu and its confirmation.
       await page.locator('#accountTrigger').click();

@@ -46,14 +46,17 @@ test('the dashboard shortcuts open the new pages', function (string $role, array
     foreach ($stillButtons as $page) {
         expect($html)->toContain('data-unavailable="'.$page.'"');
     }
+    if ($stillButtons === []) {
+        expect($html)->not->toContain('data-unavailable');
+    }
     // Dashboard figures are real since L16: never a dash, and the sales card is UGX 0 with no sales.
     expect($html)->not->toContain('<strong class="stat-value">—</strong>')->toContain('<strong class="stat-value">UGX 0</strong>');
 })->with([
     // View Reports links to the reports since L17A; System Settings is still a button until L19.
     'admin' => ['admin', ['Open POS' => 'pos.index', 'View All Sales' => 'sales.index', 'View Reports' => 'reports.index'], ['System Settings']],
     // The prescription links exist since L14, the alert links since L15 (AlertNavigationTest); Reports is a link since
-    // L17A and Profile is still a button until L18.
-    'pharmacist' => ['pharmacist', ['Open POS' => 'pos.index', 'View Current Stock' => 'stock.index', 'View All Prescriptions' => 'prescriptions.index', 'Add Prescription' => 'prescriptions.create'], ['Profile']],
-    // Low Stock has a page since L15; Profile is still a button until L18.
-    'cashier' => ['cashier', ['New Sale' => 'pos.index', 'Sales History' => 'sales.index', 'View All Sales' => 'sales.index', 'View Current Stock' => 'stock.index', 'View All Receipts' => 'receipts.index', 'View Receipts' => 'receipts.index'], ['Profile']],
+    // L17A and Profile since L18 (ProfileNavigationTest), so nothing on the page is "not available yet" any more.
+    'pharmacist' => ['pharmacist', ['Open POS' => 'pos.index', 'View Current Stock' => 'stock.index', 'View All Prescriptions' => 'prescriptions.index', 'Add Prescription' => 'prescriptions.create'], []],
+    // Low Stock has a page since L15 and Profile since L18: nothing is "not available yet" for the Cashier either.
+    'cashier' => ['cashier', ['New Sale' => 'pos.index', 'Sales History' => 'sales.index', 'View All Sales' => 'sales.index', 'View Current Stock' => 'stock.index', 'View All Receipts' => 'receipts.index', 'View Receipts' => 'receipts.index'], []],
 ]);

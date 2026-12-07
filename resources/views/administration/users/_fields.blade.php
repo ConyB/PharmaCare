@@ -37,7 +37,7 @@
         <div class="form-text">The user signs in with this password. Share it with them privately.</div>
       @else
         <div class="form-text" data-password-help>Leave blank to keep the current password.</div>
-        <div class="form-text" data-password-self hidden>Change your own password from your Profile page.</div>
+        <div class="form-text" data-password-self hidden>Change your own password from your <a href="{{ route('profile.edit') }}#profileSecurity">Profile page</a>.</div>
       @endif
       <div class="invalid-feedback d-block" data-error-for="password">{{ $passwordError }}</div>
     </div>

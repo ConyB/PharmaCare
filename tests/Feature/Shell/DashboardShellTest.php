@@ -77,10 +77,10 @@ test('only the dashboard is a link; items without a page are keyboard-focusable 
     [$organization, $branch] = organizationWithMainBranch();
 
     // Point of Sale and Sales History have pages since L12, Receipts since L13, Prescriptions since L14, the alerts since
-    // L15 and Reports since L17A; Profile is still a button until L18.
+    // L15, Reports since L17A and Profile since L18; System Settings is still a button until L19.
     $this->actingAs(userWithRole('admin', $organization, $branch))->get('/dashboard')
         ->assertSee('href="'.route('dashboard').'"', false)
-        ->assertSee('<button type="button" class="nav-link-item" data-unavailable="Profile"', false)
+        ->assertSee('<button type="button" class="nav-link-item" data-unavailable="System Settings"', false)
         ->assertSee('aria-current="page"', false);
 });
 
