@@ -5,8 +5,10 @@ use App\Enums\RecordStatus;
 use App\Models\Purchase;
 use App\Models\Supplier;
 
-test('the details show the summary, the items, the supplier and the exact totals', function () {
-    [$admin, $organization, $branch] = signedInAs('admin');
+test('the details show the summary, the items, the supplier and the exact totals', function (string $creatorName) {
+    [$organization, $branch] = organizationWithMainBranch();
+    $admin = userWithRole('admin', $organization, $branch, ['name' => $creatorName]);
+    $this->actingAs($admin);
     $supplier = Supplier::factory()->create(['organization_id' => $organization->id, 'name' => 'Kampala Wholesale', 'contact_person' => 'Jane', 'phone' => '+256 700 000000']);
     $purchase = Purchase::factory()->withItems([[3, '1500.50'], [1, '0.05']])->create([
         'organization_id' => $organization->id, 'branch_id' => $branch->id, 'supplier_id' => $supplier->id, 'created_by' => $admin->id,
@@ -19,7 +21,7 @@ test('the details show the summary, the items, the supplier and the exact totals
         ->toContain('Branch: Main Branch')
         ->toContain('05 Mar 2026')
         ->toContain('INV-77')
-        ->toContain($admin->name)
+        ->toContain(e($admin->name))   // the page prints it escaped: O&#039;Connell
         ->toContain('Not yet received')
         ->toContain('Kampala Wholesale')
         ->toContain('Jane · +256 700 000000')
@@ -27,7 +29,11 @@ test('the details show the summary, the items, the supplier and the exact totals
         ->toContain('UGX 4,501.50')
         ->toContain('UGX 0.05')
         ->toContain('UGX 4,501.55');
-});
+})->with([
+    'a plain name' => 'Grace Nakato',
+    // Faker gives a name with an apostrophe about once in 60 runs (O'Connell, D'Amore); Blade prints it escaped.
+    'a name with an apostrophe' => "Sean O'Connell",
+]);
 
 test('a Draft has the Receive Stock link, 0 Batches and a View Batches modal that says none were received', function (string $role) {
     [, $organization, $branch] = signedInAs($role);
