@@ -447,9 +447,9 @@ Run the full Pest and Playwright suites; review role-by-role in the browser.
 
 **Split into L20A and L20B (plan D29).**
 
-### L20A — Integrity audit (built, plan D29)
+### L20A — Integrity audit (complete, plan D29)
 **Built in L20A:** `App\Support\IntegrityAudit`, eight read-only checks over one organization (Batch ledger, Movements, Sales, Prescriptions, Purchases, Reference numbers, Organization links over 16 foreign keys, Settings), each returning problem lines that hold ids, reference numbers, statuses, movement types and counts only. `php artisan pharmacare:audit [--organization=<id>]` runs them inside ONE `START TRANSACTION WITH CONSISTENT SNAPSHOT, READ ONLY` ended by a rollback (no lock, no write; it refuses to start inside an open transaction); exit 0 clean, 1 problems found, 2 could not run; the summary line first and last. `scripts/concurrency-check.php` calls the class instead of its own four functions, and round AU runs the command during checkouts and cancellations (0 retries; the next round is AV). Tests `tests/Feature/Audit/` (one test per problem kind, history never rewritten, a busy day in two organizations and two branches with every report and export reconciled against the pages, the command) with workflow helpers in `tests/Pest.php`. Findings and the coverage map: `docs/L20_AUDIT_FINDINGS.md`. No migration, no UI change, no writer changed.
-- [ ] L20A complete
+- [x] L20A complete
 
 ### L20B — Browser review and test fixes
 - The browser review: a written checklist `docs/L20_BROWSER_REVIEW.md` (every page per role at 1366, 768 and 390 px, plus printing) and a read-only `audit-sweep.spec.cjs` that creates nothing (D29 decision 5).

@@ -5351,7 +5351,7 @@ SaaS:       Every read and write is the signed-in Administrator's organization's
             stays out (the bundled JOCINA_logo.png).
 ```
 
-**D29 — L20 split; L20A Integrity Audit (approved; built, awaiting sign-off)**
+**D29 — L20 split; L20A Integrity Audit (approved; built and signed off)**
 
 ```text
 Decision:   1. ONE CLASS, THREE CALLERS: App\Support\IntegrityAudit (read-only) is called by Pest, by the read-only
