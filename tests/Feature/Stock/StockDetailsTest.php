@@ -109,7 +109,9 @@ test('the receiving and cost details are in the HTML for the administrator and t
 
     $html = $this->get(route('stock.show', $medicine))->assertOk()->getContent();
 
-    foreach (['Quantity Received', 'Received Date', 'Purchase Cost', '777', '03 Mar 2026', 'Manufacture Date', '02 Feb 2025', 'Visible Supplier Ltd', $purchase->purchase_reference, 'UGX 4,321.50'] as $value) {
+    // The received quantity is looked for in its own cell and modal line: a bare "777" also matched random factory
+    // names ("Sample Medicine 47771") and the CSRF token, which failed the Cashier's case now and then (F3).
+    foreach (['Quantity Received', 'Received Date', 'Purchase Cost', '<td class="numeric">777</td>', '<dt>Quantity Received</dt><dd>777</dd>', '03 Mar 2026', 'Manufacture Date', '02 Feb 2025', 'Visible Supplier Ltd', $purchase->purchase_reference, 'UGX 4,321.50'] as $value) {
         expect(str_contains($html, $value))->toBe($sees, $value);
     }
     // Everyone sees the rest of the batch.
