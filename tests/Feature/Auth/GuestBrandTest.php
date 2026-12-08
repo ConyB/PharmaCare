@@ -15,7 +15,10 @@ test('the logo from system_settings is shown when exactly one organization exist
     $organization = Organization::factory()->create();
     SystemSetting::factory()->for($organization)->create(['pharmacy_name' => 'Kampala Care Pharmacy', 'logo_path' => 'logos/kampala.png']);
 
-    $this->get('/login')->assertSee('auth-custom-logo', false)->assertSee('logos/kampala.png', false);
+    // Through the app's logo route since L19 (plan D28): a /storage address would be refused for a private disk.
+    $this->get('/login')->assertSee('auth-custom-logo', false)
+        ->assertSee('src="'.route('branding.logo', ['file' => 'kampala.png']).'"', false)
+        ->assertDontSee('/storage/', false);
 });
 
 test('with an empty database the default brand is shown', function () {

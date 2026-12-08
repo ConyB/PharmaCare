@@ -4,7 +4,6 @@ namespace App\Support;
 
 use App\Models\Organization;
 use App\Models\SystemSetting;
-use Illuminate\Support\Facades\Storage;
 
 /**
  * The branding printed on a receipt (L13, plan D22 decision 1): the pharmacy name, logo, receipt header and footer of the
@@ -34,8 +33,8 @@ class ReceiptBranding
 
         return new self(
             $settings->pharmacy_name,
-            // The same URL as Brand gives the shell (a path on the configured disk, never base64).
-            $settings->logo_path ? Storage::url($settings->logo_path) : null,
+            // The same address as the shell's logo: Brand::logoUrl() is the one place (L19, plan D28).
+            Brand::logoUrl($settings->logo_path),
             self::text($settings->receipt_header),
             self::text($settings->receipt_footer),
         );

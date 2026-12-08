@@ -5,6 +5,7 @@ use App\Http\Controllers\Auth\ForgotPasswordController;
 use App\Http\Controllers\Auth\LoginController;
 use App\Http\Controllers\BranchController;
 use App\Http\Controllers\BranchSwitchController;
+use App\Http\Controllers\BrandingLogoController;
 use App\Http\Controllers\CategoryController;
 use App\Http\Controllers\ComponentPreviewController;
 use App\Http\Controllers\CsvImportController;
@@ -25,6 +26,7 @@ use App\Http\Controllers\StockAdjustmentController;
 use App\Http\Controllers\StockController;
 use App\Http\Controllers\StockMovementController;
 use App\Http\Controllers\SupplierController;
+use App\Http\Controllers\SystemSettingController;
 use App\Http\Controllers\UserController;
 use Illuminate\Support\Facades\Route;
 
@@ -40,6 +42,11 @@ Route::middleware('guest')->group(function () {
         ->middleware('throttle:forgot-password')
         ->name('password.email');
 });
+
+// The pharmacy logo (L19, plan D28): outside the auth group because the sign-in page shows it, and outside no-store so a
+// browser may keep it (its address changes whenever the logo is replaced). The controller decides whose logo and serves
+// only the current file name. It does not clash with the framework's own /storage/{path} route of the `local` disk.
+Route::get('/branding/logo/{file}', BrandingLogoController::class)->name('branding.logo');
 
 Route::middleware(['auth', 'active', 'no-store'])->group(function () {
     Route::post('/logout', [LoginController::class, 'destroy'])->name('logout');
@@ -267,6 +274,20 @@ Route::middleware(['auth', 'active', 'no-store'])->group(function () {
         Route::get('/profile', 'edit')->name('profile.edit');
         Route::put('/profile', 'update')->name('profile.update');
         Route::put('/profile/password', 'updatePassword')->name('profile.password.update');
+    });
+
+    // System Settings (L19, plan D28): the Administrator only. role:ADMIN runs before anything is read, so the Pharmacist
+    // and the Cashier get 403 on every route. No id in any address: the settings are always the signed-in
+    // Administrator's organization's. Four frozen forms, each with its own route; every save redirects to /settings.
+    Route::middleware('role:ADMIN')->controller(SystemSettingController::class)->prefix('settings')->name('settings.')->group(function () {
+        Route::get('/', 'edit')->name('edit');
+        Route::put('/profile', 'updateProfile')->name('profile.update');
+        Route::put('/receipt', 'updateReceipt')->name('receipt.update');
+        Route::put('/inventory', 'updateInventory')->name('inventory.update');
+        // A real POST, not a spoofed PUT: when an upload is larger than post_max_size PHP drops the whole body, _method
+        // included, and bootstrap/app.php recognises the request by exactly this method and path.
+        Route::post('/logo', 'updateLogo')->name('logo.update');
+        Route::delete('/logo', 'destroyLogo')->name('logo.destroy');
     });
 
     // The shared CSV import for the modules listed in config/csv_import.php (never batches, stock, purchases,

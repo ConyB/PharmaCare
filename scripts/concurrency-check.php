@@ -8,7 +8,8 @@
  * sale cancellations (SaleCancellationService, L12B, plan D21), and it prints how long a cancellation holds it; rounds AH-AP
  * are prescriptions and dispensing (PrescriptionService, SaleCheckoutService::dispense, L14, plan D23), and it prints how
  * long a dispense holds it; rounds AQ-AR are My Profile (UserService::updateOwnProfile / changeOwnPassword, L18, plan
- * D27) against the Users edit and a deactivation. Pest cannot do this: RefreshDatabase wraps each test in ONE transaction, so two requests never really run at the same time. This script starts separate PHP processes that
+ * D27) against the Users edit and a deactivation; rounds AS-AT are System Settings (SystemSettingService, L19, plan D28):
+ * logo uploads, Remove Logo and the other settings forms, on a throw-away disk in the system temp folder. Pest cannot do this: RefreshDatabase wraps each test in ONE transaction, so two requests never really run at the same time. This script starts separate PHP processes that
  * wait for the same instant and then hit the real routes and services together, on `pharmacare_test` ONLY.
  *
  *   WARNING: IT WIPES pharmacare_test (migrate:fresh) and fills it with its own test data.
@@ -44,21 +45,26 @@ use App\Models\PrescriptionItem;
 use App\Models\Purchase;
 use App\Models\PurchaseItem;
 use App\Models\Supplier;
+use App\Models\SystemSetting;
 use App\Models\User;
 use App\Services\BranchService;
 use App\Services\MedicineService;
 use App\Services\SaleCheckoutService;
 use App\Services\SupplierService;
+use App\Services\SystemSettingService;
 use App\Services\UserService;
+use App\Support\Brand;
 use App\Support\PrescriptionFieldRules;
 use Illuminate\Contracts\Http\Kernel as HttpKernel;
 use Illuminate\Database\Events\TransactionBeginning;
 use Illuminate\Database\Events\TransactionCommitted;
 use Illuminate\Http\Request;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Hash;
 
 /** Signs the child's request in as the given user (what actingAs does in a test), before the route middleware runs. */
@@ -88,6 +94,10 @@ final class ScriptBatches
 
 const DATABASE = 'pharmacare_test';
 const PORT = 3307;
+
+// Rounds AS-AT (L19): the logo files go to a throw-away local disk in the system temp folder, never to storage/app or a
+// configured BRANDING_DISK. The parent empties it before the rounds and deletes it after them.
+define('BRANDING_ROOT', sys_get_temp_dir().DIRECTORY_SEPARATOR.'pharmacare-concurrency-branding');
 
 $root = dirname(__DIR__);
 
@@ -154,6 +164,12 @@ if ($problems !== []) {
     exit(2);
 }
 
+// The parent and every child use the same throw-away branding disk (rounds AS-AT).
+config([
+    'filesystems.disks.concurrency-branding' => ['driver' => 'local', 'root' => BRANDING_ROOT, 'throw' => false, 'report' => false],
+    'branding.disk' => 'concurrency-branding',
+]);
+
 if ($isChild) {
     runChild($app, $httpKernel);
     exit(0);
@@ -177,6 +193,7 @@ function runParent(string $root): int
 
     Artisan::call('migrate:fresh', ['--force' => true]);
     Artisan::call('db:seed', ['--class' => 'RoleSeeder', '--force' => true]);
+    File::deleteDirectory(BRANDING_ROOT);
 
     $world = buildWorld();
     $failures = [];
@@ -1102,6 +1119,64 @@ function runParent(string $root): int
         $report("AR$round. own password change + deactivation (".($changed ? 'change first' : 'deactivation first').')', $results, $problems);
     }
 
+    // AS. System Settings (L19, plan D28; 3 rounds): two Administrators upload a logo while the three other settings forms
+    //     are saved and a Cashier checks out. Every request succeeds and nothing waits in a circle (a settings save locks
+    //     ONE row, the organization's settings row, and no stock, sale or user workflow locks it). Each form saves only its
+    //     own columns, so every form's values survive; the row points at one of the two new files and that file is the
+    //     ONLY file left in the organization's logo folder (each upload deletes the file it replaced, after its commit).
+    $settingsId = SystemSetting::factory()->for(Organization::findOrFail($world['org']))->create(['logo_path' => null])->id;
+    $logoFiles = fn (): array => collect(Brand::logoDisk()->allFiles('logos/'.$world['org']))->sort()->values()->all();
+    foreach (range(1, 3) as $round) {
+        $medicine = Medicine::factory()->create(['organization_id' => $world['org'], 'selling_price' => '1000.00']);
+        saleBatch($world, $medicine->id, $world['main'], 5);
+        $values = [
+            'profile' => ['pharmacy_name' => "AS$round Pharmacy", 'phone' => '0700 300 00'.$round, 'email' => "as$round@example.test", 'address' => "Plot $round"],
+            'receipt' => ['receipt_header' => "AS$round header", 'receipt_footer' => "AS$round footer"],
+            'inventory' => ['expiry_warning_days' => 40 + $round],
+        ];
+        $results = runRound($root, [
+            ['task' => 'logo-upload', 'org' => $world['org']],
+            ['task' => 'logo-upload', 'org' => $world['org']],
+            ['task' => 'settings-save', 'org' => $world['org'], 'form' => 'profile', 'values' => $values['profile']],
+            ['task' => 'settings-save', 'org' => $world['org'], 'form' => 'receipt', 'values' => $values['receipt']],
+            ['task' => 'settings-save', 'org' => $world['org'], 'form' => 'inventory', 'values' => $values['inventory']],
+            checkoutJob($world['cashier'], $world['main'], [[$medicine->id, 1]]),
+        ]);
+        $row = (array) DB::table('system_settings')->find($settingsId);
+        $problems = failedOnes(array_slice($results, 0, 5));
+        if (! soldOne($results[5])) {
+            $problems[] = 'the checkout did not complete';
+        }
+        foreach ($values as $form => $formValues) {
+            if (array_intersect_key($row, $formValues) != $formValues) {
+                $problems[] = "the $form form's values did not all survive";
+            }
+        }
+        if (! is_string($row['logo_path']) || $logoFiles() !== [$row['logo_path']]) {
+            $problems[] = 'the logo folder holds '.json_encode($logoFiles()).' but the row points at '.json_encode($row['logo_path']);
+        }
+        $report("AS$round. 2 logo uploads + profile/receipt/inventory saves + checkout", $results, $problems);
+    }
+
+    // AT. Upload and Remove Logo at the same moment (L19, plan D28; 3 rounds). Either order is honest: the upload first
+    //     (the removal then forgets the new logo: no logo, no file) or the removal first (the upload then sets the new
+    //     logo: that file only). Always: the folder holds exactly the file the row points at, or nothing when the row has
+    //     no logo; the logo of before is gone either way.
+    foreach (range(1, 3) as $round) {
+        $before = DB::table('system_settings')->where('id', $settingsId)->value('logo_path');
+        $results = runRound($root, [
+            ['task' => 'logo-upload', 'org' => $world['org']],
+            ['task' => 'logo-remove', 'org' => $world['org']],
+        ]);
+        $after = DB::table('system_settings')->where('id', $settingsId)->value('logo_path');
+        $problems = failedOnes($results);
+        if ($logoFiles() !== ($after === null ? [] : [$after])) {
+            $problems[] = 'the logo folder holds '.json_encode($logoFiles()).' but the row points at '.json_encode($after).' (before: '.json_encode($before).')';
+        }
+        $report("AT$round. logo upload + Remove Logo (".($after === null ? 'upload first' : 'removal first').')', $results, $problems);
+    }
+    File::deleteDirectory(BRANDING_ROOT);
+
     sort($dispenseTimes);
     if ($dispenseTimes !== []) {
         printf("\nDispense transactions (the time the organization row is held): %d measured, median %.1f ms, longest %.1f ms.",
@@ -1659,6 +1734,14 @@ function duplicateReferences(int $org): array
     return $duplicates === [] ? [] : ['duplicate references: '.implode(',', $duplicates)];
 }
 
+/** A real 1 x 1 PNG (8-bit grayscale, white), built from bytes so no GD or Imagick is needed (rounds AS-AT). */
+function onePixelPng(): string
+{
+    $chunk = fn (string $type, string $data): string => pack('N', strlen($data)).$type.$data.pack('N', crc32($type.$data));
+
+    return "\x89PNG\r\n\x1a\n".$chunk('IHDR', pack('NNCCCCC', 1, 1, 8, 0, 0, 0, 0)).$chunk('IDAT', gzcompress("\0\xFF")).$chunk('IEND', '');
+}
+
 /**
  * Starts one PHP process per job, all released at the same instant, and returns each one's result.
  *
@@ -1820,6 +1903,33 @@ function runTask(array $job, HttpKernel $httpKernel): mixed
             } catch (UserRuleViolation $violation) {
                 return 'refused: '.$violation->getMessage();
             }
+
+        case 'logo-upload':
+            // System Settings > Branding (L19): a real 1 x 1 PNG, uploaded as the form's file would be.
+            $path = tempnam(sys_get_temp_dir(), 'logo');
+            file_put_contents($path, onePixelPng());
+            try {
+                (new SystemSettingService)->replaceLogo($job['org'], new UploadedFile($path, 'logo.png', 'image/png', null, true));
+            } finally {
+                @unlink($path);
+            }
+
+            return 'saved';
+
+        case 'logo-remove':
+            (new SystemSettingService)->removeLogo($job['org']);
+
+            return 'saved';
+
+        case 'settings-save':
+            $service = new SystemSettingService;
+            match ($job['form']) {
+                'profile' => $service->updateProfile($job['org'], $job['values']),
+                'receipt' => $service->updateReceipt($job['org'], $job['values']),
+                'inventory' => $service->updateInventory($job['org'], $job['values']['expiry_warning_days']),
+            };
+
+            return 'saved';
 
         case 'branch-create':
             (new BranchService)->create($job['org'], ['name' => 'Check '.$job['tag'], 'code' => 'C'.strtoupper(substr(md5($job['tag']), 0, 8)), 'phone' => null, 'email' => null, 'address' => 'Test road'], false);

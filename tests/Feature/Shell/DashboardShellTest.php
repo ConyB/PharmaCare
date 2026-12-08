@@ -4,6 +4,7 @@ use App\Enums\RoleCode;
 use App\Models\Organization;
 use App\Models\SystemSetting;
 use App\Support\Navigation;
+use Illuminate\Support\Facades\Blade;
 
 test('each role gets its own dashboard', function (string $role, string $heading) {
     [$organization, $branch] = organizationWithMainBranch();
@@ -73,15 +74,26 @@ test('the sidebar is defined once and matches the matrix per role', function () 
         ->and(Navigation::labelsFor(RoleCode::Admin))->toContain('Users', 'Branches', 'System Settings');
 });
 
-test('only the dashboard is a link; items without a page are keyboard-focusable buttons that announce themselves', function () {
+test('every sidebar item is a link since L19: System Settings opens the settings page; no item says "not available yet"', function () {
     [$organization, $branch] = organizationWithMainBranch();
 
     // Point of Sale and Sales History have pages since L12, Receipts since L13, Prescriptions since L14, the alerts since
-    // L15, Reports since L17A and Profile since L18; System Settings is still a button until L19.
+    // L15, Reports since L17A, Profile since L18 and System Settings since L19.
     $this->actingAs(userWithRole('admin', $organization, $branch))->get('/dashboard')
         ->assertSee('href="'.route('dashboard').'"', false)
-        ->assertSee('<button type="button" class="nav-link-item" data-unavailable="System Settings"', false)
+        ->assertSee('<a href="'.route('settings.edit').'" class="nav-link-item " title="System Settings"', false)
+        ->assertDontSee('data-unavailable', false)
         ->assertSee('aria-current="page"', false);
+});
+
+test('the shared fallback stays for future pages: an item or action without a route is a focusable button that announces itself', function () {
+    $item = view('partials.sidebar-item', ['item' => ['label' => 'Future Page', 'icon' => 'sparkles', 'route' => null]])->render();
+    $section = Blade::render('<x-dashboard.section title="Soon" action="Future Page" action-label="Open">body</x-dashboard.section>');
+    $actions = Blade::render('<x-dashboard.quick-actions :actions="$actions" />', ['actions' => [['label' => 'Future', 'description' => 'Later', 'icon' => 'sparkles', 'page' => 'Future Page']]]);
+
+    expect($item)->toContain('<button type="button" class="nav-link-item" data-unavailable="Future Page" title="Future Page">')
+        ->and($section)->toContain('<button type="button" data-unavailable="Future Page">Open')
+        ->and($actions)->toContain('<button type="button" class="quick-action " data-unavailable="Future Page">');
 });
 
 test('the topbar shows the user, role, and the account menu with logout', function () {
@@ -91,14 +103,15 @@ test('the topbar shows the user, role, and the account menu with logout', functi
         ->assertSee('Pat Pharmacist')
         ->assertSee('Pharmacist')
         ->assertSee('id="logoutButton"', false)
-        ->assertDontSee('data-unavailable="System Settings" role="menuitem"', false);
+        ->assertDontSee('System Settings');
 });
 
-test('the administrator account menu includes System Settings', function () {
+test('the administrator account menu links System Settings', function () {
     [$organization, $branch] = organizationWithMainBranch();
 
     $this->actingAs(userWithRole('admin', $organization, $branch))->get('/dashboard')
-        ->assertSee('data-unavailable="System Settings" role="menuitem"', false);
+        ->assertSee('<a href="'.route('settings.edit').'" role="menuitem"><i data-lucide="settings" aria-hidden="true"></i>System Settings</a>', false)
+        ->assertDontSee('data-unavailable="System Settings"', false);
 });
 
 test('the pharmacy name and logo come from system_settings', function () {
@@ -107,7 +120,8 @@ test('the pharmacy name and logo come from system_settings', function () {
 
     $this->actingAs(userWithRole('cashier', $organization, $branch))->get('/dashboard')
         ->assertSee('Kampala Care Pharmacy')
-        ->assertSee('logos/k.png', false)
+        ->assertSee('<img src="'.route('branding.logo', ['file' => 'k.png']).'" alt="">', false)
+        ->assertDontSee('/storage/', false)
         ->assertSee('<title>Dashboard | Kampala Care Pharmacy</title>', false);
 });
 

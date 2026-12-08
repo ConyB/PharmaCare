@@ -101,7 +101,9 @@
   document.querySelectorAll('#accountDropdown a').forEach(link => link.addEventListener('click', closeAccountMenu));
   document.addEventListener('keydown', event => { if (event.key === 'Escape') { closeMobileSidebar(); closeAccountMenu(); } });
 
-  // Pages that do not exist yet: keep the item, say so.
+  // Pages that do not exist yet: keep the item, say so. Since L19 every sidebar and account menu item is a link; what
+  // still uses data-unavailable is the shared fallback of the sidebar item and the dashboard components (an item or
+  // action given no route), kept for future pages.
   document.querySelectorAll('[data-unavailable]').forEach(item => item.addEventListener('click', () => {
     closeAccountMenu();
     ui.showToast('info', `${item.dataset.unavailable} is not available yet.`);
