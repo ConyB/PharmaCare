@@ -1,5 +1,6 @@
 const crypto = require('node:crypto');
 const { test, expect } = require('playwright/test');
+const { modalReady, openModal } = require('./helpers.cjs');
 
 // These specs CREATE and CHANGE users, and a user can never be deleted, so they only run through
 // scripts/e2e-isolated.ps1: it starts its own server on the throw-away pharmacare_test database, sets
@@ -19,10 +20,11 @@ const baseURL = process.env.E2E_BASE_URL;
 const run = Date.now().toString(36);
 let counter = 0;
 const newPassword = () => `${crypto.randomBytes(12).toString('hex')}Aa1`;
-// Each call gives a person nobody else has: a unique name, email and username.
+// Each call gives a person nobody else has: a unique name, email and username. The closing `x` keeps a search for
+// "...-1x" from also finding "...-12x" (a search is a "contains" match; -RepeatEach keeps counting).
 function person(label = 'Person') {
   const n = ++counter;
-  return { name: `E2E ${label} ${run}-${n}`, email: `e2e.${label.toLowerCase()}.${run}.${n}@example.test`, username: `e2e${label.toLowerCase()}${run}${n}`, password: newPassword() };
+  return { name: `E2E ${label} ${run}-${n}x`, email: `e2e.${label.toLowerCase()}.${run}.${n}@example.test`, username: `e2e${label.toLowerCase()}${run}${n}x`, password: newPassword() };
 }
 
 async function signIn(page, identity, password, path = '/users') {
@@ -47,8 +49,7 @@ async function showOnly(page, text) {
 }
 
 async function fillAdd(page, { name, email, username = '', phone = '', role = 'CASHIER', branch = 'Main Branch', password, status = 'Active' }) {
-  await page.locator('.page-header-actions [data-modal-open="user-add"]').click();
-  await expect(addModal(page)).toBeVisible();
+  await openModal(page, page.locator('.page-header-actions [data-modal-open="user-add"]'), '#user-add');
   await page.locator('#user-add-name').fill(name);
   await page.locator('#user-add-email').fill(email);
   await page.locator('#user-add-phone').fill(phone);
@@ -92,14 +93,14 @@ test.describe('Users & Staff (Administrator)', () => {
     await expect(page.locator('#filterStatus option')).toHaveText(['All Statuses', 'Active', 'Inactive']);
     await expect(page.locator('thead th')).toHaveText(['User', 'Role', 'Branch', 'Phone', 'Status', 'Actions']);
     await expect(page.locator('#appSidebar .nav-link-item.active .nav-link-label')).toHaveText('Users');
+    // Search for the seeded account: once enough users exist (a long run, -RepeatEach) it is no longer on the first page.
+    await showOnly(page, 'admin@jocina.test');
     await expect(rowFor(page, 'admin@jocina.test')).toContainText('Organization-wide');
     await expect(rowFor(page, 'admin@jocina.test').locator('small')).toHaveText('admin@jocina.test · @admin');
   });
 
   test('the add modal has its defaults, and the Branch field follows the role', async ({ page }) => {
-    await page.locator('.page-header-actions [data-modal-open="user-add"]').click();
-    await expect(addModal(page)).toBeVisible();
-    await page.waitForTimeout(600);
+    await openModal(page, page.locator('.page-header-actions [data-modal-open="user-add"]'), '#user-add');
 
     await expect(page.locator('#user-add-role')).toHaveValue('CASHIER');
     await expect(page.locator('#user-add-status')).toHaveValue('Active');
@@ -118,9 +119,7 @@ test.describe('Users & Staff (Administrator)', () => {
   });
 
   test('the modal fields are spaced like the frozen screen', async ({ page }) => {
-    await page.locator('.page-header-actions [data-modal-open="user-add"]').click();
-    await expect(addModal(page)).toBeVisible();
-    await page.waitForTimeout(600);
+    await openModal(page, page.locator('.page-header-actions [data-modal-open="user-add"]'), '#user-add');
 
     // Two columns: name beside email, phone beside username, one 16px gap between the columns.
     const name = await page.locator('#user-add-name').boundingBox();
@@ -177,8 +176,7 @@ test.describe('Users & Staff (Administrator)', () => {
   });
 
   test('the password can be shown and hidden', async ({ page }) => {
-    await page.locator('.page-header-actions [data-modal-open="user-add"]').click();
-    await expect(addModal(page)).toBeVisible();
+    await openModal(page, page.locator('.page-header-actions [data-modal-open="user-add"]'), '#user-add');
     await page.locator('#user-add-password').fill('visible-test-value');
 
     const toggle = page.locator('#user-add [data-user-password-toggle]');
@@ -207,6 +205,7 @@ test.describe('Users & Staff (Administrator)', () => {
     await expect(detailsModal(page).locator('[data-detail="status"]')).toHaveText('Active');
     await expect(detailsModal(page).locator('[data-detail="created"]')).toHaveText(/^\d{2} \w{3} \d{4}$/);
 
+    await modalReady(page, '#user-details');
     await detailsModal(page).locator('[data-user-detail-edit]').click();
     await expect(editModal(page)).toBeVisible();
     await expect(page.locator('#user-edit-name')).toHaveValue(who.name);
@@ -218,8 +217,7 @@ test.describe('Users & Staff (Administrator)', () => {
     await expect(toast(page, 'User added successfully.')).toBeVisible();
     await showOnly(page, who.email);
 
-    await page.locator(`button[aria-label="Edit ${who.name}"]`).click();
-    await expect(editModal(page)).toBeVisible();
+    await openModal(page, page.locator(`button[aria-label="Edit ${who.name}"]`), '#user-edit');
     await expect(page.locator('#user-edit-status')).toBeDisabled();
     await expect(page.locator('#user-edit-status')).toHaveValue('Active');
     await expect(page.locator('#user-edit-password')).toHaveValue('');
@@ -242,7 +240,7 @@ test.describe('Users & Staff (Administrator)', () => {
     await expect(rowFor(page, who.email)).toContainText('Organization-wide');
 
     // Edit with the password left blank, then sign in with the original one in a second browser.
-    await page.locator(`button[aria-label="Edit ${who.name}"]`).click();
+    await openModal(page, page.locator(`button[aria-label="Edit ${who.name}"]`), '#user-edit');
     await expect(page.locator('#user-edit [data-branch-field]')).toBeHidden();
     await page.locator('#user-edit-phone').fill('0700 111 222');
     await editModal(page).locator('button[type="submit"]').click();
@@ -269,6 +267,7 @@ test.describe('Users & Staff (Administrator)', () => {
     await page.locator(`button[aria-label="Deactivate ${who.name}"]`).click();
     await expect(page.locator('#confirmModalTitle')).toHaveText('Deactivate User?');
     await expect(page.locator('#confirmModalText')).toHaveText('This account will no longer be able to sign in. Historical transactions remain unchanged.');
+    await modalReady(page, '#confirmModal');
     await page.locator('#confirmModalAction').click();
     await expect(toast(page, 'User deactivated successfully.')).toBeVisible();
     await expect(rowFor(page, who.email)).toContainText('Inactive');
@@ -279,6 +278,7 @@ test.describe('Users & Staff (Administrator)', () => {
     await showOnly(page, who.email);
     await page.locator(`button[aria-label="Activate ${who.name}"]`).click();
     await expect(page.locator('#confirmModalTitle')).toHaveText('Activate User?');
+    await modalReady(page, '#confirmModal');
     await page.locator('#confirmModalAction').click();
     await expect(toast(page, 'User activated successfully.')).toBeVisible();
 
@@ -314,8 +314,7 @@ test.describe('Users & Staff (Administrator)', () => {
     await expect(toast(page, 'You cannot deactivate your current account.')).toBeVisible();
 
     // The sole administrator cannot change their own role: the warning, with the modal still open and the typed text kept.
-    await page.locator('button[aria-label="Edit Test Administrator"]').click();
-    await expect(editModal(page)).toBeVisible();
+    await openModal(page, page.locator('button[aria-label="Edit Test Administrator"]'), '#user-edit');
     await expect(page.locator('#user-edit-password')).toBeDisabled();
     await expect(page.locator('#user-edit')).toContainText('Change your own password from your Profile page.');
     await page.locator('#user-edit-role').selectOption('PHARMACIST');
@@ -330,7 +329,9 @@ test.describe('Users & Staff (Administrator)', () => {
   });
 
   test('search, filters and pagination work and keep each other', async ({ page }) => {
-    const tag = `Pg${run}`;
+    // Unique per call, so -RepeatEach (same worker, same `run`) finds only this repeat's seven users;
+    // the closing `x` stops tag n1x from matching the users of a later tag n17x.
+    const tag = `Pg${run}n${++counter}x`;
     const people = [];
     for (let i = 0; i < 7; i++) {
       const who = { ...person(tag), role: i === 0 ? 'PHARMACIST' : 'CASHIER' };
@@ -402,9 +403,7 @@ test.describe('Users & Staff (phone)', () => {
     const scrolls = await page.locator('.users-table .table-responsive').evaluate(element => element.scrollWidth > element.clientWidth);
     expect(scrolls).toBe(true);
 
-    await page.locator('.page-header-actions [data-modal-open="user-add"]').click();
-    await expect(addModal(page)).toBeVisible();
-    await page.waitForTimeout(600);
+    await openModal(page, page.locator('.page-header-actions [data-modal-open="user-add"]'), '#user-add');
     expect(await overflow()).toBeLessThanOrEqual(0);
     const name = await page.locator('#user-add-name').boundingBox();
     const phone = await page.locator('#user-add-phone').boundingBox();

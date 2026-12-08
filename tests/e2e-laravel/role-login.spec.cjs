@@ -1,4 +1,5 @@
 const { test, expect } = require('playwright/test');
+const { modalReady } = require('./helpers.cjs');
 
 // Credentials come from the environment and are never stored in the repository.
 // Set E2E_ADMIN_PASSWORD, E2E_PHARMACIST_PASSWORD and E2E_CASHIER_PASSWORD (same values as the
@@ -62,6 +63,7 @@ for (const role of roles) {
       // Log out through the account menu and its confirmation.
       await page.locator('#accountTrigger').click();
       await page.locator('#logoutButton').click();
+      await modalReady(page, '#confirmModal');
       await page.locator('#confirmModalAction').click();
       await expect(page).toHaveURL(/\/login$/);
 

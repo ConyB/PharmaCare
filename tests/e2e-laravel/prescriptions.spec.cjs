@@ -1,4 +1,5 @@
 const { test, expect } = require('playwright/test');
+const { modalReady, openModal } = require('./helpers.cjs');
 
 // L14: Prescriptions and Dispensing. These specs CREATE records (a category, medicines, Opening Stock, prescriptions, a
 // dispensing sale and its cancellation), so they only run through scripts/e2e-isolated.ps1 (E2E_ISOLATED=1, the
@@ -42,12 +43,13 @@ async function addMedicine(page, name, price) {
 
   await page.goto(`/stock?search=${encodeURIComponent(name)}`);
   await page.locator('.stock-table tbody tr', { hasText: name }).locator('a[aria-label^="View stock details"]').click();
-  await page.locator('.page-header-actions [data-modal-open="stock-opening"]').click();
+  await openModal(page, page.locator('.page-header-actions [data-modal-open="stock-opening"]'), '#stock-opening');
   await page.locator('#stock-opening-batch_number').fill(`RX-${run}-${price}`);
   await page.locator('#stock-opening-quantity').fill('20');
   await page.locator('#stock-opening-expiry_date').fill(`${nextYear}-06-01`);
   await page.locator('#stock-opening-unit_cost').fill('100');
   await page.locator('#stock-opening button[type="submit"]').click();
+  await modalReady(page, '#confirmModal');
   await page.locator('#confirmModalAction').click();
   await expect(toast(page, 'Opening stock recorded')).toBeVisible();
 }
@@ -90,7 +92,7 @@ test.describe('Prescriptions and dispensing (L14)', () => {
   test('setup: two medicines (UGX 500 and UGX 800) with 20 units each', async ({ page }) => {
     await signIn(page);
     await page.goto('/categories');
-    await page.locator('.page-header-actions [data-modal-open="category-add"]').click();
+    await openModal(page, page.locator('.page-header-actions [data-modal-open="category-add"]'), '#category-add');
     await page.locator('#category-add-name').fill(names.category);
     await page.locator('#category-add button[type="submit"]').click();
     await expect(toast(page, 'Category added successfully.')).toBeVisible();
@@ -115,6 +117,7 @@ test.describe('Prescriptions and dispensing (L14)', () => {
     await page.goto(`/prescriptions?search=${reference}`);
     const row = page.locator('.prescriptions-table tbody tr', { hasText: reference });
     await row.getByRole('button', { name: `Process ${reference}` }).click();
+    await modalReady(page, '#confirmModal');
     await page.locator('#confirmModalAction').click();
     await expect(toast(page, 'Prescription marked as processing.')).toBeVisible();
     await expect(page.locator('.prescriptions-table tbody tr', { hasText: reference })).toContainText('Processing');
@@ -137,6 +140,7 @@ test.describe('Prescriptions and dispensing (L14)', () => {
     await expect(page.locator('#posChange')).toHaveText('UGX 1,600');
     await page.locator('#completeSale').click();
     await expect(page.locator('#confirmModal')).toContainText('Complete Sale?');
+    await modalReady(page, '#confirmModal');
     await page.locator('#confirmModalAction').click();
 
     await expect(page).toHaveURL(/\/receipts\/\d+$/);
@@ -174,6 +178,7 @@ test.describe('Prescriptions and dispensing (L14)', () => {
     // Cancel Dispensing goes back to the prescription and changes nothing.
     await page.locator('#clearSale').click();
     await expect(page.locator('#confirmModal')).toContainText('Cancel prescription dispensing?');
+    await modalReady(page, '#confirmModal');
     await page.locator('#confirmModalAction').click();
     await expect(page).toHaveURL(detailsUrl);
     await expect(statusBadge(page)).toHaveText('Pending');
@@ -184,6 +189,7 @@ test.describe('Prescriptions and dispensing (L14)', () => {
     const other = await recordPrescription(page, [[names.first, 1]], 'Dr. E2E Other');
     await page.locator('.prescription-detail-actions').getByRole('button', { name: `Cancel ${other}` }).click();
     await expect(page.locator('#confirmModal')).toContainText('Cancel prescription?');
+    await modalReady(page, '#confirmModal');
     await page.locator('#confirmModalAction').click();
     await expect(toast(page, 'Prescription cancelled.')).toBeVisible();
     await expect(statusBadge(page)).toHaveText('Cancelled');

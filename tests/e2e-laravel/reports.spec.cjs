@@ -1,4 +1,5 @@
 const { test, expect } = require('playwright/test');
+const { modalReady, openModal } = require('./helpers.cjs');
 const { execFileSync } = require('node:child_process');
 const fs = require('node:fs');
 
@@ -61,7 +62,7 @@ test.describe('Reports (L17A)', () => {
 
   test('setup: a second branch, nine medicines by CSV import, one with low, expiring, expired and depleted stock', async ({ page }) => {
     await signIn(page, 'admin', '/branches');
-    await page.locator('.page-header-actions [data-modal-open="branch-add"]').click();
+    await openModal(page, page.locator('.page-header-actions [data-modal-open="branch-add"]'), '#branch-add');
     await page.locator('#branch-add-name').fill(names.branch);
     await page.locator('#branch-add-code').fill(`R${run}`.slice(0, 20));
     await page.locator('#branch-add-phone').fill('+256 700 111222');
@@ -70,7 +71,7 @@ test.describe('Reports (L17A)', () => {
     await expect(toast(page, 'Branch added successfully.')).toBeVisible();
 
     await page.goto('/categories');
-    await page.locator('.page-header-actions [data-modal-open="category-add"]').click();
+    await openModal(page, page.locator('.page-header-actions [data-modal-open="category-add"]'), '#category-add');
     await page.locator('#category-add-name').fill(names.category);
     await page.locator('#category-add button[type="submit"]').click();
     await expect(toast(page, 'Category added successfully.')).toBeVisible();
@@ -86,12 +87,13 @@ test.describe('Reports (L17A)', () => {
 
     await page.goto(`/stock?search=${encodeURIComponent(names.medicine(1))}`);
     await page.locator('.stock-table tbody tr', { hasText: names.medicine(1) }).locator('a[aria-label^="View stock details"]').click();
-    await page.locator('.page-header-actions [data-modal-open="stock-opening"]').click();
+    await openModal(page, page.locator('.page-header-actions [data-modal-open="stock-opening"]'), '#stock-opening');
     await page.locator('#stock-opening-batch_number').fill(`SOON-${run}`);
     await page.locator('#stock-opening-quantity').fill('5');
     await page.locator('#stock-opening-expiry_date').fill(soon);
     await page.locator('#stock-opening-unit_cost').fill('1500');
     await page.locator('#stock-opening button[type="submit"]').click();
+    await modalReady(page, '#confirmModal');
     await page.locator('#confirmModalAction').click();
     await expect(toast(page, `Opening stock recorded: batch SOON-${run}`)).toBeVisible();
 
@@ -326,17 +328,18 @@ test.describe('Reports (L17B)', () => {
 
     await page.goto(`/stock?search=${encodeURIComponent(periodNames.medicine)}`);
     await page.locator('.stock-table tbody tr', { hasText: periodNames.medicine }).locator('a[aria-label^="View stock details"]').click();
-    await page.locator('.page-header-actions [data-modal-open="stock-opening"]').click();
+    await openModal(page, page.locator('.page-header-actions [data-modal-open="stock-opening"]'), '#stock-opening');
     await page.locator('#stock-opening-batch_number').fill(`PER-${period}`);
     await page.locator('#stock-opening-quantity').fill('50');
     await page.locator('#stock-opening-expiry_date').fill(`${nextYear}-10-01`);
     await page.locator('#stock-opening-unit_cost').fill('1000');
     await page.locator('#stock-opening button[type="submit"]').click();
+    await modalReady(page, '#confirmModal');
     await page.locator('#confirmModalAction').click();
     await expect(toast(page, `Opening stock recorded: batch PER-${period}`)).toBeVisible();
 
     await page.goto('/suppliers');
-    await page.locator('.page-header-actions [data-modal-open="supplier-add"]').click();
+    await openModal(page, page.locator('.page-header-actions [data-modal-open="supplier-add"]'), '#supplier-add');
     await page.locator('#supplier-add-name').fill(periodNames.supplier);
     await page.locator('#supplier-add button[type="submit"]').click();
     await expect(toast(page, 'Supplier added successfully.')).toBeVisible();

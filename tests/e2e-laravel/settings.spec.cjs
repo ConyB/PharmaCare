@@ -1,5 +1,6 @@
 const zlib = require('node:zlib');
 const { test, expect } = require('playwright/test');
+const { modalReady, openModal } = require('./helpers.cjs');
 const { execFileSync } = require('node:child_process');
 
 // L19: System Settings (plan D28). These specs CHANGE the organization's settings and upload, replace and remove a logo,
@@ -84,7 +85,7 @@ test.describe('System Settings (L19)', () => {
     expect(original.name).not.toBe('');
 
     await page.goto('/categories');
-    await page.locator('.page-header-actions [data-modal-open="category-add"]').click();
+    await openModal(page, page.locator('.page-header-actions [data-modal-open="category-add"]'), '#category-add');
     await page.locator('#category-add-name').fill(names.category);
     await page.locator('#category-add button[type="submit"]').click();
     await expect(toast(page, 'Category added successfully.')).toBeVisible();
@@ -100,12 +101,13 @@ test.describe('System Settings (L19)', () => {
     await expect(toast(page, 'Medicine added successfully.')).toBeVisible();
     await page.goto(`/stock?search=${encodeURIComponent(names.medicine)}`);
     await page.locator('.stock-table tbody tr', { hasText: names.medicine }).locator('a[aria-label^="View stock details"]').click();
-    await page.locator('.page-header-actions [data-modal-open="stock-opening"]').click();
+    await openModal(page, page.locator('.page-header-actions [data-modal-open="stock-opening"]'), '#stock-opening');
     await page.locator('#stock-opening-batch_number').fill(`SET-${run}`);
     await page.locator('#stock-opening-quantity').fill('10');
     await page.locator('#stock-opening-expiry_date').fill(`${nextYear}-09-01`);
     await page.locator('#stock-opening-unit_cost').fill('500');
     await page.locator('#stock-opening button[type="submit"]').click();
+    await modalReady(page, '#confirmModal');
     await page.locator('#confirmModalAction').click();
     await expect(toast(page, `Opening stock recorded: batch SET-${run}`)).toBeVisible();
 
@@ -206,6 +208,7 @@ test.describe('System Settings (L19)', () => {
     // After logging out, the sign-in page shows it too (one organization in this database).
     await page.locator('#accountTrigger').click();
     await page.locator('#logoutButton').click();
+    await modalReady(page, '#confirmModal');
     await page.locator('#confirmModalAction').click();
     await expect(page).toHaveURL(/\/login$/);
     // The sign-in page shows the brand twice (the wide-screen panel and the phone header).
@@ -272,6 +275,7 @@ test.describe('System Settings (L19)', () => {
       await page.goto('/dashboard');
       await page.locator('#accountTrigger').click();
       await page.locator('#logoutButton').click();
+      await modalReady(page, '#confirmModal');
       await page.locator('#confirmModalAction').click();
       await expect(page).toHaveURL(/\/login$/);
     }

@@ -1,4 +1,5 @@
 const { test, expect } = require('playwright/test');
+const { modalReady } = require('./helpers.cjs');
 
 // These specs CREATE and CHANGE customers, and a customer can never be deleted, so they only run through
 // scripts/e2e-isolated.ps1: it starts its own server on the throw-away pharmacare_test database, sets
@@ -226,12 +227,14 @@ test.describe('Customers (Administrator)', () => {
     await page.locator(`button[aria-label="Deactivate ${name}"]`).click();
     await expect(page.locator('#confirmModalTitle')).toHaveText('Deactivate Customer?');
     await expect(page.locator('#confirmModalText')).toHaveText('This customer will not be available for selection in new POS sales. Their existing sales, receipts, and prescriptions remain unchanged.');
+    await modalReady(page, '#confirmModal');
     await page.locator('#confirmModalAction').click();
     await expect(toast(page, 'Customer deactivated successfully.')).toBeVisible();
     await expect(rowFor(page, name).locator('.badge-status')).toHaveText('Inactive');
 
     await page.locator(`button[aria-label="Activate ${name}"]`).click();
     await expect(page.locator('#confirmModalTitle')).toHaveText('Activate Customer?');
+    await modalReady(page, '#confirmModal');
     await page.locator('#confirmModalAction').click();
     await expect(toast(page, 'Customer activated successfully.')).toBeVisible();
     await expect(rowFor(page, name).locator('.badge-status')).toHaveText('Active');

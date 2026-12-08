@@ -1,4 +1,5 @@
 const { test, expect } = require('playwright/test');
+const { modalReady, openModal } = require('./helpers.cjs');
 const { execFileSync } = require('node:child_process');
 
 // L12B: Cancel Sale on Sale Details. These specs CREATE and CANCEL records, so they only run through
@@ -35,12 +36,13 @@ async function openSale(page, reference) {
 }
 
 async function addOpeningStock(page, batch, quantity, expiry) {
-  await page.locator('.page-header-actions [data-modal-open="stock-opening"]').click();
+  await openModal(page, page.locator('.page-header-actions [data-modal-open="stock-opening"]'), '#stock-opening');
   await page.locator('#stock-opening-batch_number').fill(batch);
   await page.locator('#stock-opening-quantity').fill(String(quantity));
   await page.locator('#stock-opening-expiry_date').fill(expiry);
   await page.locator('#stock-opening-unit_cost').fill('200');
   await page.locator('#stock-opening button[type="submit"]').click();
+  await modalReady(page, '#confirmModal');
   await page.locator('#confirmModalAction').click();
   await expect(toast(page, `Opening stock recorded: batch ${batch}`)).toBeVisible();
 }
@@ -71,7 +73,7 @@ test.describe('Sale cancellation (L12B)', () => {
   test('setup: a medicine with two batches (3 and 20 units), a sale of 5 across both and a sale of 1', async ({ page }) => {
     await signIn(page);
     await page.goto('/categories');
-    await page.locator('.page-header-actions [data-modal-open="category-add"]').click();
+    await openModal(page, page.locator('.page-header-actions [data-modal-open="category-add"]'), '#category-add');
     await page.locator('#category-add-name').fill(names.category);
     await page.locator('#category-add button[type="submit"]').click();
     await expect(toast(page, 'Category added successfully.')).toBeVisible();
@@ -120,6 +122,7 @@ test.describe('Sale cancellation (L12B)', () => {
     await expect(page.locator('#sale-cancel .invalid-feedback[data-error-for="note"]')).toHaveText('Add a note explaining this change.');
     await expect(page.locator('#sale-cancel-reason')).toHaveValue('Other');
     await expect(toast(page, 'Please correct the highlighted fields.')).toBeVisible();
+    await modalReady(page, '#sale-cancel');
     await page.locator('#sale-cancel').getByRole('button', { name: 'Keep Sale' }).click();
     await expect(page.locator('.sale-title-line .badge-status')).toHaveText('Completed');
   });
@@ -127,7 +130,7 @@ test.describe('Sale cancellation (L12B)', () => {
   test('the Administrator cancels the two-batch sale: toast, Cancelled badge, the card, the voided receipt, the stock back', async ({ page }) => {
     await signIn(page);
     await openSale(page, twoBatchSale);
-    await page.locator('.sale-detail-actions').getByRole('button', { name: 'Cancel Sale' }).click();
+    await openModal(page, page.locator('.sale-detail-actions').getByRole('button', { name: 'Cancel Sale' }), '#sale-cancel');
     await expect(page.locator('#sale-cancel')).toContainText('1 item · 5 units · UGX 2,500');
     await page.locator('#sale-cancel-reason').selectOption('Duplicate sale');
     await page.locator('#sale-cancel-note').fill('Rang up twice');
@@ -170,8 +173,7 @@ test.describe('Sale cancellation (L12B)', () => {
     await signIn(page);
     await openSale(page, otherSale);
     expect(await noSidewaysScroll(page)).toBe(true);
-    await page.locator('.sale-detail-actions').getByRole('button', { name: 'Cancel Sale' }).click();
-    await expect(page.locator('#sale-cancel')).toBeVisible();
+    await openModal(page, page.locator('.sale-detail-actions').getByRole('button', { name: 'Cancel Sale' }), '#sale-cancel');
     expect(await noSidewaysScroll(page)).toBe(true);
     await page.locator('#sale-cancel').getByRole('button', { name: 'Keep Sale' }).click();
 

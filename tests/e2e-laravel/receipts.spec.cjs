@@ -1,4 +1,5 @@
 const { test, expect } = require('playwright/test');
+const { modalReady, openModal } = require('./helpers.cjs');
 const { execFileSync } = require('node:child_process');
 
 // L13: Receipts (the list, the receipt page and the print page). These specs CREATE records (a category, a medicine, a
@@ -50,7 +51,7 @@ test.describe('Receipts (L13)', () => {
   test('setup: a medicine with stock and a Pharmacist\'s sale; the Administrator finds its receipt', async ({ page }) => {
     await signIn(page);
     await page.goto('/categories');
-    await page.locator('.page-header-actions [data-modal-open="category-add"]').click();
+    await openModal(page, page.locator('.page-header-actions [data-modal-open="category-add"]'), '#category-add');
     await page.locator('#category-add-name').fill(names.category);
     await page.locator('#category-add button[type="submit"]').click();
     await expect(toast(page, 'Category added successfully.')).toBeVisible();
@@ -66,12 +67,13 @@ test.describe('Receipts (L13)', () => {
     await expect(toast(page, 'Medicine added successfully.')).toBeVisible();
     await page.goto(`/stock?search=${encodeURIComponent(names.medicine)}`);
     await page.locator('.stock-table tbody tr', { hasText: names.medicine }).locator('a[aria-label^="View stock details"]').click();
-    await page.locator('.page-header-actions [data-modal-open="stock-opening"]').click();
+    await openModal(page, page.locator('.page-header-actions [data-modal-open="stock-opening"]'), '#stock-opening');
     await page.locator('#stock-opening-batch_number').fill(`RCPT-${run}`);
     await page.locator('#stock-opening-quantity').fill('30');
     await page.locator('#stock-opening-expiry_date').fill(`${nextYear}-08-01`);
     await page.locator('#stock-opening-unit_cost').fill('400');
     await page.locator('#stock-opening button[type="submit"]').click();
+    await modalReady(page, '#confirmModal');
     await page.locator('#confirmModalAction').click();
     await expect(toast(page, `Opening stock recorded: batch RCPT-${run}`)).toBeVisible();
 
@@ -91,6 +93,7 @@ test.describe('Receipts (L13)', () => {
     await page.locator('.pos-medicine', { hasText: names.medicine }).click();
     await page.locator('#posAmount').fill('5000');
     await page.locator('#completeSale').click();
+    await modalReady(page, '#confirmModal');
     await page.locator('#confirmModalAction').click();
 
     await expect(page).toHaveURL(/\/receipts\/\d+$/);

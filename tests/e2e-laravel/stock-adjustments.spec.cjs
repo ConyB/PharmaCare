@@ -1,4 +1,5 @@
 const { test, expect } = require('playwright/test');
+const { modalReady, openModal } = require('./helpers.cjs');
 const { execFileSync } = require('node:child_process');
 
 // L11B: Record Opening Stock and Adjust / Write Off on Stock Details (Administrator only). These specs CREATE and CHANGE
@@ -72,6 +73,7 @@ async function fillAdjust(page, { type, batch, quantity, reason, note }) {
 async function saveAndConfirm(page, modalId, title) {
   await page.locator(`#${modalId} button[type="submit"]`).click();
   await expect(page.locator('#confirmModal.show #confirmModalTitle')).toHaveText(title);
+  await modalReady(page, '#confirmModal');
   await page.locator('#confirmModalAction').click();
 }
 
@@ -92,7 +94,7 @@ test.describe('Stock adjustments (L11B)', () => {
   test('setup: a category and two medicines without stock', async ({ page }) => {
     await signIn(page);
     await page.goto('/categories');
-    await page.locator('.page-header-actions [data-modal-open="category-add"]').click();
+    await openModal(page, page.locator('.page-header-actions [data-modal-open="category-add"]'), '#category-add');
     await page.locator('#category-add-name').fill(names.category);
     await page.locator('#category-add button[type="submit"]').click();
     await expect(toast(page, 'Category added successfully.')).toBeVisible();
@@ -129,6 +131,7 @@ test.describe('Stock adjustments (L11B)', () => {
     await expect(text).not.toContainText('a mistake is corrected with another adjustment');
     await expect(page.locator('#confirmModalAction')).toHaveText('Record Opening Stock');
 
+    await modalReady(page, '#confirmModal');
     await page.locator('#confirmModal .btn-secondary', { hasText: 'Cancel' }).click();
     await expect(page.locator('#stock-opening.show')).toHaveCount(1);
     await expect(modal.locator('#stock-opening-batch_number')).toHaveValue(opening);
@@ -187,6 +190,7 @@ test.describe('Stock adjustments (L11B)', () => {
     await expect(modal.locator('[data-quantity-hint]')).toHaveText('Up to 40.');
     await modal.locator('button[type="submit"]').click();
     await expect(page.locator('#confirmModalText')).toHaveText(`Batch ${opening} of ${names.medicine} in Main Branch goes from 40 to 35 units (−5). This cannot be undone; a mistake is corrected with another adjustment.`);
+    await modalReady(page, '#confirmModal');
     await page.locator('#confirmModalAction').click();
     await expect(toast(page, `Adjustment Out recorded: batch ${opening}, −5 units (ADJ-`)).toBeVisible();
     await expect(metric(page, 'Saleable Stock')).toHaveText('35');
@@ -221,6 +225,7 @@ test.describe('Stock adjustments (L11B)', () => {
     await fillAdjust(page, { type: 'DAMAGED', batch: opening, quantity: 1, note: 'Double click check' });
     await page.locator('#stock-adjust button[type="submit"]').dblclick();
     await expect(page.locator('#confirmModal.show')).toHaveCount(1);
+    await modalReady(page, '#confirmModal');
     await page.locator('#confirmModalAction').dblclick();
     await expect(toast(page, `Damaged stock written off: batch ${opening}, 1 unit (ADJ-`)).toBeVisible();
     await expect(metric(page, 'Saleable Stock')).toHaveText('35');
@@ -260,6 +265,7 @@ test.describe('Stock adjustments (L11B)', () => {
     await signIn(page);
     await page.goto(`/medicines?search=${encodeURIComponent(names.inactive)}`);
     await page.locator(`button[aria-label="Deactivate ${names.inactive}"]`).click();
+    await modalReady(page, '#confirmModal');
     await page.locator('#confirmModalAction').click();
     await expect(toast(page, 'Medicine deactivated successfully.')).toBeVisible();
 

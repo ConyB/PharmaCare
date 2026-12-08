@@ -1,4 +1,5 @@
 const { test, expect } = require('playwright/test');
+const { modalReady, openModal } = require('./helpers.cjs');
 
 // These specs CREATE and CHANGE categories, and a category can never be deleted, so they only run through
 // scripts/e2e-isolated.ps1: it starts its own server on the throw-away pharmacare_test database, sets
@@ -11,10 +12,11 @@ const passwords = {
 const isolated = process.env.E2E_ISOLATED === '1';
 const ready = Boolean(passwords.admin && passwords.pharmacist && passwords.cashier && isolated);
 
-// Names are unique per run so repeated runs on the same database never collide.
+// Names are unique per run so repeated runs on the same database never collide. The closing `x` keeps a search
+// for "...-1x" from also finding "...-12x" (a search is a "contains" match; -RepeatEach keeps counting).
 const run = Date.now().toString(36).toUpperCase();
 let counter = 0;
-const uniqueName = (label = 'Cat') => `E2E ${label} ${run}-${++counter}`;
+const uniqueName = (label = 'Cat') => `E2E ${label} ${run}-${++counter}x`;
 
 async function signIn(page, role = 'admin', path = '/categories') {
   await page.goto('/login');
@@ -38,8 +40,7 @@ async function showOnly(page, name) {
 }
 
 async function addCategory(page, { name, description = '', status = 'Active' }) {
-  await page.locator('.page-header-actions [data-modal-open="category-add"]').click();
-  await expect(addModal(page)).toBeVisible();
+  await openModal(page, page.locator('.page-header-actions [data-modal-open="category-add"]'), '#category-add');
   await page.locator('#category-add-name').fill(name);
   await page.locator('#category-add-description').fill(description);
   await page.locator('#category-add-status').selectOption(status);
@@ -81,7 +82,7 @@ test.describe('Categories (Administrator)', () => {
 
   test('adding shows the toast and the row, with Active chosen by default', async ({ page }) => {
     const name = uniqueName();
-    await page.locator('.page-header-actions [data-modal-open="category-add"]').click();
+    await openModal(page, page.locator('.page-header-actions [data-modal-open="category-add"]'), '#category-add');
     await expect(page.locator('#category-add-status')).toHaveValue('Active');
     await expect(page.locator('#category-add-status')).toBeEnabled();
     await page.locator('#category-add .btn-close').click();
@@ -97,7 +98,7 @@ test.describe('Categories (Administrator)', () => {
   });
 
   test('a failed save reopens the same modal with the error and the typed values; a fresh Add is clean', async ({ page }) => {
-    await page.locator('.page-header-actions [data-modal-open="category-add"]').click();
+    await openModal(page, page.locator('.page-header-actions [data-modal-open="category-add"]'), '#category-add');
     await page.locator('#category-add-description').fill('typed description');
     await page.locator('#category-add-status').selectOption('Inactive');
     await addModal(page).locator('button[type="submit"]').click();
@@ -108,9 +109,10 @@ test.describe('Categories (Administrator)', () => {
     await expect(page.locator('#category-add-status')).toHaveValue('Inactive');
     await expect(toast(page, 'Please correct the highlighted fields.')).toBeVisible();
 
+    await modalReady(page, '#category-add');
     await addModal(page).locator('button[data-bs-dismiss="modal"]').first().click();
     await expect(addModal(page)).toBeHidden();
-    await page.locator('.page-header-actions [data-modal-open="category-add"]').click();
+    await openModal(page, page.locator('.page-header-actions [data-modal-open="category-add"]'), '#category-add');
     await expect(page.locator('#category-add-description')).toHaveValue('');
     await expect(page.locator('#category-add-status')).toHaveValue('Active');
     await expect(addModal(page).locator('.is-invalid')).toHaveCount(0);
@@ -151,8 +153,7 @@ test.describe('Categories (Administrator)', () => {
     await addCategory(page, { name, description: 'before' });
     await showOnly(page, name);
 
-    await page.locator(`button[aria-label="Edit ${name}"]`).click();
-    await expect(editModal(page)).toBeVisible();
+    await openModal(page, page.locator(`button[aria-label="Edit ${name}"]`), '#category-edit');
     await expect(page.locator('#category-edit-name')).toHaveValue(name);
     await expect(page.locator('#category-edit-description')).toHaveValue('before');
 
@@ -161,6 +162,7 @@ test.describe('Categories (Administrator)', () => {
     await expect(editModal(page)).toBeVisible();
     await expect(editModal(page).locator('.invalid-feedback', { hasText: 'Category name is required.' })).toBeVisible();
 
+    await modalReady(page, '#category-edit');
     await page.locator('#category-edit-name').fill(renamed);
     await page.locator('#category-edit-status').selectOption('Inactive');
     await editModal(page).locator('button[type="submit"]').click();
@@ -178,12 +180,14 @@ test.describe('Categories (Administrator)', () => {
     await page.locator(`button[aria-label="Deactivate ${name}"]`).click();
     await expect(page.locator('#confirmModalTitle')).toHaveText('Deactivate Category?');
     await expect(page.locator('#confirmModalText')).toContainText('Existing medicine records will remain unchanged.');
+    await modalReady(page, '#confirmModal');
     await page.locator('#confirmModalAction').click();
     await expect(toast(page, 'Category deactivated successfully.')).toBeVisible();
     await expect(rowFor(page, name).locator('.badge-status')).toHaveText('Inactive');
 
     await page.locator(`button[aria-label="Activate ${name}"]`).click();
     await expect(page.locator('#confirmModalTitle')).toHaveText('Activate Category?');
+    await modalReady(page, '#confirmModal');
     await page.locator('#confirmModalAction').click();
     await expect(toast(page, 'Category activated successfully.')).toBeVisible();
     await expect(rowFor(page, name).locator('.badge-status')).toHaveText('Active');
@@ -191,10 +195,12 @@ test.describe('Categories (Administrator)', () => {
 
   test('search, the status filter, reset and the empty states', async ({ page }) => {
     const name = uniqueName('Find');
-    await addCategory(page, { name, description: 'unique-description-text' });
+    // Unique per call: with a fixed text, repeated runs (-RepeatEach) fill the first page with older matches.
+    const description = `unique-description-${run}n${counter}x`;
+    await addCategory(page, { name, description });
 
     await page.goto('/categories');
-    await page.locator('#filterSearch').fill('unique-description-text');
+    await page.locator('#filterSearch').fill(description);
     await page.locator('#filterSearch').press('Enter');
     await expect(rowFor(page, name)).toHaveCount(1);
     await expect(page.locator('a', { hasText: 'Reset Filters' })).toBeVisible();
@@ -330,8 +336,7 @@ test.describe('Categories at phone width', () => {
       expect(box.x + box.width).toBeLessThanOrEqual(390);
     }
 
-    await page.locator('.page-header-actions [data-modal-open="category-add"]').click();
-    await expect(addModal(page)).toBeVisible();
+    await openModal(page, page.locator('.page-header-actions [data-modal-open="category-add"]'), '#category-add');
     let box = await addModal(page).locator('.modal-content').boundingBox();
     expect(box.x).toBeGreaterThanOrEqual(0);
     expect(box.x + box.width).toBeLessThanOrEqual(390);
@@ -339,8 +344,7 @@ test.describe('Categories at phone width', () => {
 
     await chooseCsv(page, 'name,description,status\nPhone width import,,\nBad,,Pending\n');
     await expect(importModal(page).locator('[data-csv-result]')).toContainText('2 total');
-    await expect(importModal(page)).toBeVisible();
-    await page.waitForTimeout(500); // let the modal finish fading in before measuring it
+    await modalReady(page, '#csv-import');   // the server reopened it: measure it once it has finished fading in
     box = await importModal(page).locator('.modal-content').boundingBox();
     expect(box.x).toBeGreaterThanOrEqual(0);
     expect(box.x + box.width).toBeLessThanOrEqual(390);

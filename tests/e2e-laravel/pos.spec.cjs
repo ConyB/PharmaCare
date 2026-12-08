@@ -1,4 +1,5 @@
 const { test, expect } = require('playwright/test');
+const { modalReady, openModal } = require('./helpers.cjs');
 const { execFileSync } = require('node:child_process');
 
 // L12: the Point of Sale. These specs CREATE records (categories, medicines, batches, a customer, sales), so they only run
@@ -38,7 +39,7 @@ const noSidewaysScroll = page => page.evaluate(() => document.documentElement.sc
 
 async function addCategory(page, name) {
   await page.goto('/categories');
-  await page.locator('.page-header-actions [data-modal-open="category-add"]').click();
+  await openModal(page, page.locator('.page-header-actions [data-modal-open="category-add"]'), '#category-add');
   await page.locator('#category-add-name').fill(name);
   await page.locator('#category-add button[type="submit"]').click();
   await expect(toast(page, 'Category added successfully.')).toBeVisible();
@@ -60,13 +61,14 @@ async function addMedicine(page, name, category, price) {
 async function openingStock(page, name, batch, quantity, expiry) {
   await page.goto(`/stock?search=${encodeURIComponent(name)}`);
   await page.locator('.stock-table tbody tr', { hasText: name }).locator('a[aria-label^="View stock details"]').click();
-  await page.locator('.page-header-actions [data-modal-open="stock-opening"]').click();
+  await openModal(page, page.locator('.page-header-actions [data-modal-open="stock-opening"]'), '#stock-opening');
   const modal = page.locator('#stock-opening');
   await modal.locator('#stock-opening-batch_number').fill(batch);
   await modal.locator('#stock-opening-quantity').fill(String(quantity));
   await modal.locator('#stock-opening-expiry_date').fill(expiry);
   await modal.locator('#stock-opening-unit_cost').fill('500');
   await modal.locator('button[type="submit"]').click();
+  await modalReady(page, '#confirmModal');
   await page.locator('#confirmModalAction').click();
   await expect(toast(page, `Opening stock recorded: batch ${batch}`)).toBeVisible();
 }
@@ -75,6 +77,7 @@ async function completeSale(page) {
   await page.locator('#completeSale').click();
   await expect(page.locator('#confirmModal.show #confirmModalTitle')).toHaveText('Complete Sale?');
   await expect(page.locator('#confirmModalText')).toHaveText('This will reduce FEFO batches and create immutable sale, movement and receipt records.');
+  await modalReady(page, '#confirmModal');
   await page.locator('#confirmModalAction').click();
 }
 
@@ -209,6 +212,7 @@ test.describe('Point of Sale (L12)', () => {
     await page.locator('#clearSale').click();
     await expect(page.locator('#confirmModal.show #confirmModalTitle')).toHaveText('Clear current sale?');
     await expect(page.locator('#confirmModalText')).toHaveText('This only clears the uncommitted cart. No inventory will change.');
+    await modalReady(page, '#confirmModal');
     await page.locator('#confirmModalAction').click();
     await expect(page.locator('.cart-line')).toHaveCount(0);
     await expect(page.locator('#posEmptyCart')).toBeVisible();
@@ -244,6 +248,7 @@ test.describe('Point of Sale (L12)', () => {
     await tile(page, names.paracetamol).click();
     await page.locator('#posAmount').fill('1500');
     await page.locator('#completeSale').click();
+    await modalReady(page, '#confirmModal');
     await page.locator('#confirmModalAction').dblclick();
     await expect(page).toHaveURL(/\/receipts\/\d+$/);
     await page.goto('/sales');

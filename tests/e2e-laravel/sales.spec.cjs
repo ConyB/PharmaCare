@@ -1,4 +1,5 @@
 const { test, expect } = require('playwright/test');
+const { modalReady, openModal } = require('./helpers.cjs');
 const { execFileSync } = require('node:child_process');
 
 // L12: Sales History, Sale Details and a customer's sales. These specs CREATE records, so they only run through
@@ -49,7 +50,7 @@ test.describe('Sales History and Sale Details (L12)', () => {
   test('setup: a medicine with stock, a customer, eleven Cashier sales and one Mobile Money sale by the Administrator', async ({ page }) => {
     await signIn(page);
     await page.goto('/categories');
-    await page.locator('.page-header-actions [data-modal-open="category-add"]').click();
+    await openModal(page, page.locator('.page-header-actions [data-modal-open="category-add"]'), '#category-add');
     await page.locator('#category-add-name').fill(names.category);
     await page.locator('#category-add button[type="submit"]').click();
     await expect(toast(page, 'Category added successfully.')).toBeVisible();
@@ -65,12 +66,13 @@ test.describe('Sales History and Sale Details (L12)', () => {
     await expect(toast(page, 'Medicine added successfully.')).toBeVisible();
     await page.goto(`/stock?search=${encodeURIComponent(names.medicine)}`);
     await page.locator('.stock-table tbody tr', { hasText: names.medicine }).locator('a[aria-label^="View stock details"]').click();
-    await page.locator('.page-header-actions [data-modal-open="stock-opening"]').click();
+    await openModal(page, page.locator('.page-header-actions [data-modal-open="stock-opening"]'), '#stock-opening');
     await page.locator('#stock-opening-batch_number').fill(`HIST-${run}`);
     await page.locator('#stock-opening-quantity').fill('60');
     await page.locator('#stock-opening-expiry_date').fill(`${nextYear}-10-01`);
     await page.locator('#stock-opening-unit_cost').fill('300');
     await page.locator('#stock-opening button[type="submit"]').click();
+    await modalReady(page, '#confirmModal');
     await page.locator('#confirmModalAction').click();
     await expect(toast(page, `Opening stock recorded: batch HIST-${run}`)).toBeVisible();
     await page.goto('/customers/create');
@@ -157,6 +159,7 @@ test.describe('Sales History and Sale Details (L12)', () => {
     await page.locator('#posCustomer').selectOption({ label: names.customer });
     await page.locator('#posAmount').fill('2000');
     await page.locator('#completeSale').click();
+    await modalReady(page, '#confirmModal');
     await page.locator('#confirmModalAction').click();
     await expect(page).toHaveURL(/\/receipts\/\d+$/);   // L13: the checkout lands on the receipt
     const reference = (await page.locator('.receipt').innerText()).match(/SAL-\d{4}-\d{6}/)[0];

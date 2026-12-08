@@ -1,4 +1,5 @@
 const { test, expect } = require('playwright/test');
+const { modalReady, openModal } = require('./helpers.cjs');
 
 // These specs CREATE and CHANGE medicines and categories, which can never be deleted, so they only run through
 // scripts/e2e-isolated.ps1: it starts its own server on the throw-away pharmacare_test database, sets
@@ -32,7 +33,7 @@ const rowFor = (page, name) => page.locator('tbody tr', { hasText: name });
 // A category made through the Categories page (nothing is seeded, and medicines need an active category).
 async function createCategory(page, name) {
   await page.goto('/categories');
-  await page.locator('.page-header-actions [data-modal-open="category-add"]').click();
+  await openModal(page, page.locator('.page-header-actions [data-modal-open="category-add"]'), '#category-add');
   await page.locator('#category-add-name').fill(name);
   await page.locator('#category-add button[type="submit"]').click();
   await expect(toast(page, 'Category added successfully.')).toBeVisible();
@@ -171,6 +172,7 @@ test.describe('Medicines (Administrator)', () => {
     await page.locator(`button[aria-label="Deactivate ${name}"]`).click();
     await expect(page.locator('#confirmModalTitle')).toHaveText('Deactivate Medicine?');
     await expect(page.locator('#confirmModalText')).toContainText('Existing stock and historical records will remain unchanged.');
+    await modalReady(page, '#confirmModal');
     await page.locator('#confirmModalAction').click();
     await expect(toast(page, 'Medicine deactivated successfully.')).toBeVisible();
     // The row has two badges since L11A: the stock status, then the medicine status.
@@ -179,6 +181,7 @@ test.describe('Medicines (Administrator)', () => {
     await page.locator(`a[aria-label="View ${name}"]`).click();
     await page.locator('button', { hasText: 'Activate' }).click();
     await expect(page.locator('#confirmModalTitle')).toHaveText('Activate Medicine?');
+    await modalReady(page, '#confirmModal');
     await page.locator('#confirmModalAction').click();
     await expect(toast(page, 'Medicine activated successfully.')).toBeVisible();
     await expect(page.locator('.medicine-definition .badge-status')).toHaveText('Active');

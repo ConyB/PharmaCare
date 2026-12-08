@@ -1,4 +1,5 @@
 const { test, expect } = require('playwright/test');
+const { modalReady, openModal } = require('./helpers.cjs');
 
 // These specs CREATE records (a category, a supplier, medicines, Draft purchases) and RECEIVE stock, so they only run through
 // scripts/e2e-isolated.ps1: it starts its own server on the throw-away pharmacare_test database, sets E2E_ISOLATED=1 and random
@@ -77,13 +78,13 @@ test.describe('Receiving', () => {
   test('setup: a category, a supplier, two medicines and three Drafts', async ({ page }) => {
     await signIn(page, 'admin', '/dashboard');
     await page.goto('/categories');
-    await page.locator('.page-header-actions [data-modal-open="category-add"]').click();
+    await openModal(page, page.locator('.page-header-actions [data-modal-open="category-add"]'), '#category-add');
     await page.locator('#category-add-name').fill(names.category);
     await page.locator('#category-add button[type="submit"]').click();
     await expect(toast(page, 'Category added successfully.')).toBeVisible();
 
     await page.goto('/suppliers');
-    await page.locator('.page-header-actions [data-modal-open="supplier-add"]').click();
+    await openModal(page, page.locator('.page-header-actions [data-modal-open="supplier-add"]'), '#supplier-add');
     await page.locator('#supplier-add-name').fill(names.supplier);
     await page.locator('#supplier-add button[type="submit"]').click();
     await expect(toast(page, 'Supplier added successfully.')).toBeVisible();
@@ -146,6 +147,7 @@ test.describe('Receiving', () => {
     await page.locator('#receiveForm [data-confirm-trigger]').click();
     await expect(page.locator('#confirmModalTitle')).toHaveText('Receive Purchase?');
     await expect(page.locator('#confirmModalText')).toHaveText('This creates batches and stock-in movements for Main Branch.');
+    await modalReady(page, '#confirmModal');
     await page.locator('#confirmModalAction').click();
 
     await expect(toast(page, 'Please correct the highlighted fields.')).toBeVisible();
@@ -162,6 +164,7 @@ test.describe('Receiving', () => {
     await expect(a.locator('[data-total]')).toHaveText('10 / 10');
     await batchRows(b).first().locator('input[name$="[expiry_date]"]').fill(expiryB);
     await page.locator('#receiveForm [data-confirm-trigger]').click();
+    await modalReady(page, '#confirmModal');
     await page.locator('#confirmModalAction').dblclick();
 
     await expect(toast(page, 'Stock received successfully.')).toBeVisible();
@@ -182,6 +185,7 @@ test.describe('Receiving', () => {
     await expect(modal.locator('.batch-breakdown > div')).toHaveCount(2);
     await expect(modal.locator('.batch-breakdown > div').first()).toContainText(`A1-${run}`);
     await expect(modal.locator('.batch-breakdown > div').first()).toContainText('6 units · Main Branch · Expiry:');
+    await modalReady(page, '.modal.show');
     await modal.locator('.modal-footer button', { hasText: 'Close' }).click();
     await expect(modal).toHaveCount(0);
   });
@@ -214,6 +218,7 @@ test.describe('Receiving', () => {
     await page.locator(`a[aria-label="Receive ${drafts.pharmacist.reference}"]`).click();
     await fillRow(batchRows(card(page, names.medicineA)).first(), { number: `P1-${run}`, expiry: expiryA });
     await page.locator('#receiveForm [data-confirm-trigger]').click();
+    await modalReady(page, '#confirmModal');
     await page.locator('#confirmModalAction').click();
     await expect(toast(page, 'Stock received successfully.')).toBeVisible();
     await expect(page.locator('.badge-status', { hasText: 'Received' }).first()).toBeVisible();

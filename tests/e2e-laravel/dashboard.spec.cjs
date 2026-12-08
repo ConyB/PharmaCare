@@ -1,4 +1,5 @@
 const { test, expect } = require('playwright/test');
+const { modalReady, openModal } = require('./helpers.cjs');
 
 // L16: the three role dashboards show real figures. These specs CREATE records (a category, a medicine, Opening Stock, a
 // sale and a prescription), so they only run through scripts/e2e-isolated.ps1 (E2E_ISOLATED=1, the throw-away
@@ -69,7 +70,7 @@ test.describe('Dashboards (L16)', () => {
   test('setup: a medicine with Opening Stock, and every role\'s figures before the sale', async ({ page }) => {
     await signIn(page, 'admin');
     await page.goto('/categories');
-    await page.locator('.page-header-actions [data-modal-open="category-add"]').click();
+    await openModal(page, page.locator('.page-header-actions [data-modal-open="category-add"]'), '#category-add');
     await page.locator('#category-add-name').fill(names.category);
     await page.locator('#category-add button[type="submit"]').click();
     await expect(toast(page, 'Category added successfully.')).toBeVisible();
@@ -85,12 +86,13 @@ test.describe('Dashboards (L16)', () => {
     await expect(toast(page, 'Medicine added successfully.')).toBeVisible();
     await page.goto(`/stock?search=${encodeURIComponent(names.medicine)}`);
     await page.locator('.stock-table tbody tr', { hasText: names.medicine }).locator('a[aria-label^="View stock details"]').click();
-    await page.locator('.page-header-actions [data-modal-open="stock-opening"]').click();
+    await openModal(page, page.locator('.page-header-actions [data-modal-open="stock-opening"]'), '#stock-opening');
     await page.locator('#stock-opening-batch_number').fill(`DASH-${run}`);
     await page.locator('#stock-opening-quantity').fill('20');
     await page.locator('#stock-opening-expiry_date').fill(`${nextYear}-06-01`);
     await page.locator('#stock-opening-unit_cost').fill('100');
     await page.locator('#stock-opening button[type="submit"]').click();
+    await modalReady(page, '#confirmModal');
     await page.locator('#confirmModalAction').click();
     await expect(toast(page, 'Opening stock recorded')).toBeVisible();
 
@@ -113,6 +115,7 @@ test.describe('Dashboards (L16)', () => {
     await tile.click();
     await page.locator('#posAmount').fill('2400');
     await page.locator('#completeSale').click();
+    await modalReady(page, '#confirmModal');
     await page.locator('#confirmModalAction').click();
     await expect(page).toHaveURL(/\/receipts\/\d+$/);
     const receiptText = await page.locator('.receipt').innerText();
