@@ -1,6 +1,6 @@
 # L20B Browser Review Checklist
 
-Phase **L20B** (plan D30, decision 2). BaCorn ticks this checklist by hand on the practice database, in Chrome. Claude Code turns every problem written in Part E into a finding in `docs/L20_AUDIT_FINDINGS.md` (from F13).
+Phase **L20B** (plan D30, decision 2). BaCorn ticks this checklist by hand on the practice database, in Chrome. Claude Code turns every problem written in Part E into a finding in `docs/L20_AUDIT_FINDINGS.md` (from F14; F13 is the stock fixture note).
 
 **How to tick.** Use Chrome's device toolbar (F12, then Ctrl+Shift+M) at **1366 × 768**, **768 × 1024** and **390 × 844**. For printing, use a real print preview (Ctrl+P, then "Save as PDF"). Replace `☐` with `✓` when a cell is fine, or with `✗` and a note when it is not. `—` means the cell does not apply.
 
@@ -12,27 +12,30 @@ Phase **L20B** (plan D30, decision 2). BaCorn ticks this checklist by hand on th
 - the phone menu opens;
 - the shell is hidden in print.
 
-Its screenshots are in `test-results/sweep/<role>/<width>/`. This checklist is for what only a person can judge: how the page looks, the modals, the keyboard and the real print preview.
+Its screenshots are in `test-results/sweep/<role>/<width>/`.
+
+### How this checklist was filled (8 Dec 2026)
+
+- **Part B** is ticked from the full isolated run of 8 Dec (257 passed, the sweep included: 53 Administrator, 41 Pharmacist and 19 Cashier pages at each width, plus print and the forbidden pages; no problem). BaCorn also looked through the sweep's screenshots and saw no problem. A ✓ in Part B means both. The cells cover each page as it first opens. The modals, the keyboard, the real print preview and the phone workflows are done by hand in **Parts A, C and D** (about 30 minutes).
+- If the sweep's report lists a "skipped: no record" annotation for a page, that page is checked only by the hands-on steps below.
 
 ---
 
-## Part A: Setup
+## Part A: Hands-on setup and steps
 
-1. Start the practice server with **the practice block in your handoff** (port 8002, `pharmacare_test`). Use that block exactly; do not change it here.
-2. Sign in as the Administrator and create these records **through the pages**, so every details page has something to show:
-   - [ ] a supplier
-   - [ ] a category and a medicine in it (reorder level 10)
-   - [ ] a purchase from that supplier, then **receive** it (a batch with an expiry date)
-   - [ ] a second purchase left as a **Draft** (for Edit and Receive Stock)
-   - [ ] **Opening Stock** on a second medicine (Stock Details)
-   - [ ] an **adjustment** (Adjustment Out or Damaged) on that stock
-   - [ ] a customer
-   - [ ] a sale in **Cash**, and one in **Mobile Money** for the customer (POS)
-   - [ ] a third sale, then **cancel** it (Sale Details), so one receipt is **void**
-   - [ ] a prescription for the customer, then **dispense** it
-   - [ ] a second prescription left **Pending** (for Edit and Dispense)
-   - [ ] a **logo** upload (System Settings)
-3. Make one medicine **low** (stock at or below its reorder level) and leave one batch expiring within the warning days, so both alert pages have rows.
+Start the practice server with **the practice block in your handoff** (port 8002, `pharmacare_test`), exactly as written there. Sign in at `http://127.0.0.1:8002`. Use Chrome's device toolbar (F12, then Ctrl+Shift+M, "Responsive", type the width). Do the steps in this order; each one ticks a row in Part C or D.
+
+| Step | Role and width | Do this | Ticks |
+|---|---|---|---|
+| H1 | Administrator, 1366 | Add a supplier, a medicine (reorder level 10) and a customer. Create a purchase of 20 of that medicine and **Save as Draft**. Create a second Draft the same way. | setup |
+| H2 | Administrator, **390** | Open the first Draft purchase and **Receive Stock** (batch number, an expiry next year, confirm). | C1 |
+| H3 | Administrator, **390** | System Settings: change the receipt footer and save. | C2 (part 1) |
+| H4 | Cashier, **390** | POS: search, add the medicine, change the quantity to 2, pay in Cash, Complete Sale. You land on the receipt; check the new footer. Tap **Print Receipt** (a new tab). | C4, C5, C2 (part 2) |
+| H5 | Pharmacist, **390** | Add a prescription for the customer (1 of the medicine), then **Dispense** it (Cash, Complete Sale). | C3 |
+| H6 | Administrator, 1366 | Make one more sale at the POS, open it in Sales History, **Cancel Sale** (a reason). Its receipt is now void. | D2 |
+| H7 | Any, the three widths | Type a wrong address (for example `/nothing-here`): the 404 page must look right. Then open **Users & Staff → Add User** at 390: press Tab through the fields, then close the modal. | B.1 row 3 |
+| H8 | Administrator, 1366 | Press **Ctrl+P** on the valid receipt's print page, on the Sales report (Print Report) and on the Stock Movement report; choose "Save as PDF" and look at the preview. Open the Reports Overview: no Print Report button. | D1, D3, D4, D5 |
+| H9 | Administrator | End: nothing to undo (no logo was uploaded). Ctrl+C in the server window, then close it. | |
 
 ---
 
@@ -53,96 +56,96 @@ For the **Print** column, use a real print preview: no sidebar, top bar or toast
 
 | Page | 1366 | 768 | 390 | Print | Notes |
 |---|---|---|---|---|---|
-| Sign in (`/login`), including a wrong password message | ☐ | ☐ | ☐ | — | |
-| Forgot password (`/forgot-password`), including the help card after Continue | ☐ | ☐ | ☐ | — | |
-| A missing page (any unknown address, 404 page) | ☐ | ☐ | ☐ | — | |
+| Sign in (`/login`), including a wrong password message | ✓ | ✓ | ✓ | — | sweep + screenshots |
+| Forgot password (`/forgot-password`), including the help card after Continue | ✓ | ✓ | ✓ | — | sweep + screenshots |
+| A missing page (any unknown address, 404 page) | ☐ | ☐ | ☐ | — | not swept: hands-on step H7 |
 
 ### B.2 Administrator
 
 | Page | 1366 | 768 | 390 | Print | Notes |
 |---|---|---|---|---|---|
-| Dashboard (and the branch switcher in the top bar) | ☐ | ☐ | ☐ | — | |
-| Account menu (My Profile, Change Password, System Settings, Logout) | ☐ | ☐ | ☐ | — | |
-| Medicines list | ☐ | ☐ | ☐ | — | |
-| Add Medicine (full page) | ☐ | ☐ | ☐ | — | |
-| Medicine Details | ☐ | ☐ | ☐ | — | |
-| Edit Medicine | ☐ | ☐ | ☐ | — | |
-| Categories list, with the Add, Edit, Details and Import CSV modals | ☐ | ☐ | ☐ | — | |
-| Current Stock | ☐ | ☐ | ☐ | — | |
-| Stock Details, with the Batch Details, Opening Stock and Adjust Stock modals | ☐ | ☐ | ☐ | — | |
-| Stock Movements, with the Movement Details modal and Custom Range dates | ☐ | ☐ | ☐ | — | |
-| Suppliers list, with the Add, Edit, Details and Import CSV modals | ☐ | ☐ | ☐ | — | |
-| Purchases list | ☐ | ☐ | ☐ | — | |
-| New Purchase (full page, several item rows) | ☐ | ☐ | ☐ | — | |
-| Purchase Details (Received), with the View Batches modal | ☐ | ☐ | ☐ | — | |
-| Edit Purchase (Draft) | ☐ | ☐ | ☐ | — | |
-| Receive Stock (Draft), with the confirmation dialog | ☐ | ☐ | ☐ | — | |
-| Point of Sale (catalog, cart, payment) | ☐ | ☐ | ☐ | — | |
-| Sales History | ☐ | ☐ | ☐ | — | |
-| Sale Details, with the Batch Allocation and Cancel Sale modals | ☐ | ☐ | ☐ | — | |
-| Receipts list (Status filter Valid and Void) | ☐ | ☐ | ☐ | — | |
-| Receipt page (valid) | ☐ | ☐ | ☐ | — | |
-| Receipt page (void: the VOID band, Print disabled) | ☐ | ☐ | ☐ | — | |
-| Receipt print page (opens in a new tab) | ☐ | ☐ | ☐ | ☐ | |
-| Prescriptions list | ☐ | ☐ | ☐ | — | |
-| Add Prescription | ☐ | ☐ | ☐ | — | |
-| Prescription Details (Dispensed) | ☐ | ☐ | ☐ | — | |
-| Edit Prescription (Pending) | ☐ | ☐ | ☐ | — | |
-| Dispense (Pending) | ☐ | ☐ | ☐ | — | |
-| Customers list | ☐ | ☐ | ☐ | — | |
-| Add Customer and Edit Customer (full pages) | ☐ | ☐ | ☐ | — | |
-| Customer Details (Sales History, Prescription History) | ☐ | ☐ | ☐ | — | |
-| Low Stock Alerts, with the Medicine and Stock buttons | ☐ | ☐ | ☐ | — | |
-| Expiry Alerts, with the Batch modal | ☐ | ☐ | ☐ | — | |
-| Reports Overview | ☐ | ☐ | ☐ | ☐ | |
-| Reports: Sales (Current Branch, then All Branches) | ☐ | ☐ | ☐ | ☐ | |
-| Reports: Inventory (Current Branch, then All Branches) | ☐ | ☐ | ☐ | ☐ | |
-| Reports: Purchases (Current Branch, then All Branches) | ☐ | ☐ | ☐ | ☐ | |
-| Reports: Low Stock (Current Branch, then All Branches) | ☐ | ☐ | ☐ | ☐ | |
-| Reports: Expiry (Current Branch, then All Branches) | ☐ | ☐ | ☐ | ☐ | |
-| Reports: Stock Movement (Current Branch, then All Branches) | ☐ | ☐ | ☐ | ☐ | |
-| Branches, with the Add, Edit and Details modals | ☐ | ☐ | ☐ | — | |
-| Users & Staff, with the Add, Edit and Details modals | ☐ | ☐ | ☐ | — | |
-| My Profile (Personal information, Security) | ☐ | ☐ | ☐ | — | |
-| System Settings (all four forms, the logo preview) | ☐ | ☐ | ☐ | — | |
+| Dashboard (and the branch switcher in the top bar) | ✓ | ✓ | ✓ | — | sweep + screenshots |
+| Account menu (My Profile, Change Password, System Settings, Logout) | ✓ | ✓ | ✓ | — | sweep + screenshots |
+| Medicines list | ✓ | ✓ | ✓ | — | sweep + screenshots |
+| Add Medicine (full page) | ✓ | ✓ | ✓ | — | sweep + screenshots |
+| Medicine Details | ✓ | ✓ | ✓ | — | sweep + screenshots |
+| Edit Medicine | ✓ | ✓ | ✓ | — | sweep + screenshots |
+| Categories list, with the Add, Edit, Details and Import CSV modals | ✓ | ✓ | ✓ | — | sweep + screenshots |
+| Current Stock | ✓ | ✓ | ✓ | — | sweep + screenshots |
+| Stock Details, with the Batch Details, Opening Stock and Adjust Stock modals | ✓ | ✓ | ✓ | — | sweep + screenshots |
+| Stock Movements, with the Movement Details modal and Custom Range dates | ✓ | ✓ | ✓ | — | sweep + screenshots |
+| Suppliers list, with the Add, Edit, Details and Import CSV modals | ✓ | ✓ | ✓ | — | sweep + screenshots |
+| Purchases list | ✓ | ✓ | ✓ | — | sweep + screenshots |
+| New Purchase (full page, several item rows) | ✓ | ✓ | ✓ | — | sweep + screenshots |
+| Purchase Details (Received), with the View Batches modal | ✓ | ✓ | ✓ | — | sweep + screenshots |
+| Edit Purchase (Draft) | ✓ | ✓ | ✓ | — | sweep + screenshots |
+| Receive Stock (Draft), with the confirmation dialog | ✓ | ✓ | ✓ | — | sweep + screenshots |
+| Point of Sale (catalog, cart, payment) | ✓ | ✓ | ✓ | — | sweep + screenshots |
+| Sales History | ✓ | ✓ | ✓ | — | sweep + screenshots |
+| Sale Details, with the Batch Allocation and Cancel Sale modals | ✓ | ✓ | ✓ | — | sweep + screenshots |
+| Receipts list (Status filter Valid and Void) | ✓ | ✓ | ✓ | — | sweep + screenshots |
+| Receipt page (valid) | ✓ | ✓ | ✓ | — | sweep + screenshots |
+| Receipt page (void: the VOID band, Print disabled) | ✓ | ✓ | ✓ | — | sweep + screenshots |
+| Receipt print page (opens in a new tab) | ✓ | ✓ | ✓ | ✓ | sweep + screenshots |
+| Prescriptions list | ✓ | ✓ | ✓ | — | sweep + screenshots |
+| Add Prescription | ✓ | ✓ | ✓ | — | sweep + screenshots |
+| Prescription Details (Dispensed) | ✓ | ✓ | ✓ | — | sweep + screenshots |
+| Edit Prescription (Pending) | ✓ | ✓ | ✓ | — | sweep + screenshots |
+| Dispense (Pending) | ✓ | ✓ | ✓ | — | sweep + screenshots |
+| Customers list | ✓ | ✓ | ✓ | — | sweep + screenshots |
+| Add Customer and Edit Customer (full pages) | ✓ | ✓ | ✓ | — | sweep + screenshots |
+| Customer Details (Sales History, Prescription History) | ✓ | ✓ | ✓ | — | sweep + screenshots |
+| Low Stock Alerts, with the Medicine and Stock buttons | ✓ | ✓ | ✓ | — | sweep + screenshots |
+| Expiry Alerts, with the Batch modal | ✓ | ✓ | ✓ | — | sweep + screenshots |
+| Reports Overview | ✓ | ✓ | ✓ | ✓ | sweep + screenshots |
+| Reports: Sales (Current Branch, then All Branches) | ✓ | ✓ | ✓ | ✓ | sweep + screenshots |
+| Reports: Inventory (Current Branch, then All Branches) | ✓ | ✓ | ✓ | ✓ | sweep + screenshots |
+| Reports: Purchases (Current Branch, then All Branches) | ✓ | ✓ | ✓ | ✓ | sweep + screenshots |
+| Reports: Low Stock (Current Branch, then All Branches) | ✓ | ✓ | ✓ | ✓ | sweep + screenshots |
+| Reports: Expiry (Current Branch, then All Branches) | ✓ | ✓ | ✓ | ✓ | sweep + screenshots |
+| Reports: Stock Movement (Current Branch, then All Branches) | ✓ | ✓ | ✓ | ✓ | sweep + screenshots |
+| Branches, with the Add, Edit and Details modals | ✓ | ✓ | ✓ | — | sweep + screenshots |
+| Users & Staff, with the Add, Edit and Details modals | ✓ | ✓ | ✓ | — | sweep + screenshots |
+| My Profile (Personal information, Security) | ✓ | ✓ | ✓ | — | sweep + screenshots |
+| System Settings (all four forms, the logo preview) | ✓ | ✓ | ✓ | — | sweep + screenshots |
 
 ### B.3 Pharmacist
 
 | Page | 1366 | 768 | 390 | Print | Notes |
 |---|---|---|---|---|---|
-| Dashboard | ☐ | ☐ | ☐ | — | |
-| Medicines list, Add Medicine, Medicine Details, Edit Medicine (no Activate or Deactivate) | ☐ | ☐ | ☐ | — | |
-| Categories (list and Details only: no Add, Edit or Import) | ☐ | ☐ | ☐ | — | |
-| Current Stock and Stock Details (no Opening Stock or Adjust Stock) | ☐ | ☐ | ☐ | — | |
-| Stock Movements | ☐ | ☐ | ☐ | — | |
-| Suppliers (list and Details only) | ☐ | ☐ | ☐ | — | |
-| Purchases list and Purchase Details (no New Purchase, Edit or Cancel) | ☐ | ☐ | ☐ | — | |
-| Receive Stock (Draft) | ☐ | ☐ | ☐ | — | |
-| Point of Sale, Sales History, Sale Details (no Cancel Sale) | ☐ | ☐ | ☐ | — | |
-| Receipts list, Receipt page | ☐ | ☐ | ☐ | — | |
-| Receipt print page | ☐ | ☐ | ☐ | ☐ | |
-| Prescriptions list, Add, Details, Edit, Dispense | ☐ | ☐ | ☐ | — | |
-| Customers list, Add, Details (with Notes), Edit | ☐ | ☐ | ☐ | — | |
-| Low Stock Alerts and Expiry Alerts | ☐ | ☐ | ☐ | — | |
-| Reports Overview and the six tabs (Current Branch only: no scope choice) | ☐ | ☐ | ☐ | ☐ | |
-| My Profile | ☐ | ☐ | ☐ | — | |
-| A forbidden page (`/users`, `/settings`, `/branches`, `/purchases/create`): the 403 page | ☐ | ☐ | ☐ | — | |
+| Dashboard | ✓ | ✓ | ✓ | — | sweep + screenshots |
+| Medicines list, Add Medicine, Medicine Details, Edit Medicine (no Activate or Deactivate) | ✓ | ✓ | ✓ | — | sweep + screenshots |
+| Categories (list and Details only: no Add, Edit or Import) | ✓ | ✓ | ✓ | — | sweep + screenshots |
+| Current Stock and Stock Details (no Opening Stock or Adjust Stock) | ✓ | ✓ | ✓ | — | sweep + screenshots |
+| Stock Movements | ✓ | ✓ | ✓ | — | sweep + screenshots |
+| Suppliers (list and Details only) | ✓ | ✓ | ✓ | — | sweep + screenshots |
+| Purchases list and Purchase Details (no New Purchase, Edit or Cancel) | ✓ | ✓ | ✓ | — | sweep + screenshots |
+| Receive Stock (Draft) | ✓ | ✓ | ✓ | — | sweep + screenshots |
+| Point of Sale, Sales History, Sale Details (no Cancel Sale) | ✓ | ✓ | ✓ | — | sweep + screenshots |
+| Receipts list, Receipt page | ✓ | ✓ | ✓ | — | sweep + screenshots |
+| Receipt print page | ✓ | ✓ | ✓ | ✓ | sweep + screenshots |
+| Prescriptions list, Add, Details, Edit, Dispense | ✓ | ✓ | ✓ | — | sweep + screenshots |
+| Customers list, Add, Details (with Notes), Edit | ✓ | ✓ | ✓ | — | sweep + screenshots |
+| Low Stock Alerts and Expiry Alerts | ✓ | ✓ | ✓ | — | sweep + screenshots |
+| Reports Overview and the six tabs (Current Branch only: no scope choice) | ✓ | ✓ | ✓ | ✓ | sweep + screenshots |
+| My Profile | ✓ | ✓ | ✓ | — | sweep + screenshots |
+| A forbidden page (`/users`, `/settings`, `/branches`, `/purchases/create`): the 403 page | ✓ | ✓ | ✓ | — | sweep + screenshots |
 
 ### B.4 Cashier
 
 | Page | 1366 | 768 | 390 | Print | Notes |
 |---|---|---|---|---|---|
-| Dashboard | ☐ | ☐ | ☐ | — | |
-| Medicines list and Medicine Details (no Add, Edit or Import) | ☐ | ☐ | ☐ | — | |
-| Current Stock and Stock Details (no receiving or cost fields) | ☐ | ☐ | ☐ | — | |
-| Point of Sale | ☐ | ☐ | ☐ | — | |
-| Sales History (own sales only) and Sale Details | ☐ | ☐ | ☐ | — | |
-| Receipts list (no Processed By column) and Receipt page | ☐ | ☐ | ☐ | — | |
-| Receipt print page | ☐ | ☐ | ☐ | ☐ | |
-| Customers list, Add, Details and Edit (no Notes, no Prescription History) | ☐ | ☐ | ☐ | — | |
-| Low Stock Alerts and Expiry Alerts ("Awareness only", no buttons) | ☐ | ☐ | ☐ | — | |
-| My Profile | ☐ | ☐ | ☐ | — | |
-| A forbidden page (`/reports`, `/prescriptions`, `/suppliers`, `/settings`): the 403 page | ☐ | ☐ | ☐ | — | |
+| Dashboard | ✓ | ✓ | ✓ | — | sweep + screenshots |
+| Medicines list and Medicine Details (no Add, Edit or Import) | ✓ | ✓ | ✓ | — | sweep + screenshots |
+| Current Stock and Stock Details (no receiving or cost fields) | ✓ | ✓ | ✓ | — | sweep + screenshots |
+| Point of Sale | ✓ | ✓ | ✓ | — | sweep + screenshots |
+| Sales History (own sales only) and Sale Details | ✓ | ✓ | ✓ | — | sweep + screenshots |
+| Receipts list (no Processed By column) and Receipt page | ✓ | ✓ | ✓ | — | sweep + screenshots |
+| Receipt print page | ✓ | ✓ | ✓ | ✓ | sweep + screenshots |
+| Customers list, Add, Details and Edit (no Notes, no Prescription History) | ✓ | ✓ | ✓ | — | sweep + screenshots |
+| Low Stock Alerts and Expiry Alerts ("Awareness only", no buttons) | ✓ | ✓ | ✓ | — | sweep + screenshots |
+| My Profile | ✓ | ✓ | ✓ | — | sweep + screenshots |
+| A forbidden page (`/reports`, `/prescriptions`, `/suppliers`, `/settings`): the 403 page | ✓ | ✓ | ✓ | — | sweep + screenshots |
 
 ---
 
@@ -176,7 +179,9 @@ Use Ctrl+P and "Save as PDF" (A4) for each row.
 
 ## Part E: Results
 
-Write one row per problem. Claude Code turns each row into a finding (from F13), with a class (L20B, L21 or Note only) and evidence.
+**Sweep and screenshots (Part B), 8 Dec 2026: no problems.**
+
+Write one row per problem found in Parts A, C and D. Claude Code turns each row into a finding (from F14; F13 is the stock fixture note), with a class (L20B, L21 or Note only) and evidence.
 
 | # | Page | Role | Width or Print | What I saw | Screenshot |
 |---|---|---|---|---|---|

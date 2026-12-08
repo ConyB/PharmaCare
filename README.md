@@ -95,6 +95,18 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\e2e-isolated.ps1 -
 
 Every spec named in `-Specs` is checked before anything is migrated; a missing one stops the run with "Spec not found: … Nothing was changed.". Do not run it at the same time as `php artisan test` (both use `pharmacare_test`).
 
+**Browser sweep and review** (since L20B). The last spec of every isolated run, `tests/e2e-laravel/zz-audit-sweep.spec.cjs`, only reads:
+
+- It signs in as each role and opens every page the role can reach: the sidebar and account menu links, the first record of each list, and the pages linked from it.
+- It also opens the pages each role must not reach, which must show the 403 page.
+- Every page is opened at 1366, 768 and 390 px wide, and the receipt print page and the reports are also opened as printed.
+- It fails on a server error, a console error, a failed request, a page that scrolls sideways, a phone menu that does not open, or the sidebar showing in print.
+- It saves a screenshot of every page in `test-results/sweep/<role>/<width>/`.
+
+It submits nothing, so a new page in the sidebar is swept without changing the spec. What only a person can judge (modals, the keyboard, a real print preview, the phone workflows) is in the checklist `docs/L20_BROWSER_REVIEW.md`.
+
+A spec that opens a modal and then types into it waits for the modal first (`openModal()` / `modalReady()` in `tests/e2e-laravel/helpers.cjs`).
+
 **Concurrency check (real parallel processes).** Pest cannot show two requests running at the same moment, so `scripts/concurrency-check.php` starts separate PHP processes that hit the purchase, Receive Stock, stock adjustment and Point of Sale routes and the supplier, medicine, user and branch services together (and prints how long a checkout holds the organization row); since L20A it also runs the integrity audit command during checkouts and cancellations. **It WIPES `pharmacare_test`** and refuses to start unless the environment is `testing`, the server is MySQL (not MariaDB) on port 3307 and the connected database is `pharmacare_test`; the parent and every child process check this first. Run it from the project folder, never together with Pest or Playwright:
 
 ```powershell
@@ -151,7 +163,7 @@ The governing documents are in [`docs/`](docs/):
 | `SAAS_EVOLUTION_PLAN.md` | Future multi-tenant direction |
 | `PILOT_EVALUATION_PLAN.md` | How the pilot will be evaluated |
 
-`ARCHITECTURAL_CONSISTENCY_AUDIT.md` is kept for history only and is superseded by the documents above. `L20_AUDIT_FINDINGS.md` is a working record of the L20 audit's findings and coverage map, not a source of truth.
+`ARCHITECTURAL_CONSISTENCY_AUDIT.md` is kept for history only and is superseded by the documents above. `L20_AUDIT_FINDINGS.md` is a working record of the L20 audit's findings and coverage map, and `L20_BROWSER_REVIEW.md` is the L20B browser review checklist; neither is a source of truth.
 
 ## Working with AI coding agents
 

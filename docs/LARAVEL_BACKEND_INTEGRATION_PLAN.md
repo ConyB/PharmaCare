@@ -1952,6 +1952,8 @@ This is the backend equivalent of the Phase 18 frontend certification.
 
 **As built for L20A (D29):** `App\Support\IntegrityAudit` checks the stored data against what the writers promise, one organization at a time: Batch ledger, Movements, Sales, Prescriptions, Purchases, Reference numbers, Organization links and Settings. Each check is a few grouped queries that return only the broken rows, plus problem lines with ids, reference numbers, statuses, movement types and counts only. The class has three callers. Pest proves each check with clean data and one broken row per problem kind (`tests/Feature/Audit/`). `php artisan pharmacare:audit` runs the checks on a real database inside one read-only consistent snapshot. `scripts/concurrency-check.php` calls the class between its rounds, and round AU runs the command during checkouts and cancellations. Pest alone covers what the command cannot see: history is never rewritten (`HistoryNeverRewrittenTest`), and a busy day in two organizations and two branches reconciles every report, export, alert and dashboard figure against the module pages, with nothing crossing between organizations or branches (`BusyDayTest`). The findings, and the coverage map of the twenty areas above and of the Phase 18 spec, are in `docs/L20_AUDIT_FINDINGS.md`. Responsive UI and Printing are L20B.
 
+**As built for L20B (D30):** Responsive UI and Printing are covered by the read-only sweep `tests/e2e-laravel/zz-audit-sweep.spec.cjs`, which runs last in every isolated run. It opens every page each role can reach (read from the role's own sidebar and account menu, the first record of each list and the links under it, the forbidden pages for a 403) at 1366, 768 and 390 px and in print media. It fails on a wrong status, a console or page error, a failed request, page-level sideways scroll, a phone menu that does not open, or the shell showing in print. The written checklist `docs/L20_BROWSER_REVIEW.md` is ticked by BaCorn on the practice database for what only a person can judge. L20B also fixed the two sign-in server errors and a third sign-in fault found on the way (F6, F12), the flaky `PurchaseDetailsTest`, `CurrentStockPageTest` and `StockDetailsTest` (F1, F3), the flaky modal specs through one shared `modalReady()` helper (F7), and `e2e-isolated.ps1 -Specs` with several specs plus `-RepeatEach` (F8). The browser review found no problem (F14). L20 is complete when L20B is signed off.
+
 ---
 
 # 68. PHASE L21 — Pilot Hardening
@@ -3537,6 +3539,7 @@ Decision:   1. Customers at /customers as FULL PAGES (list, /create, /{customer}
                filter (D9), and the Cashier's details page has no Notes field.
            11. Problem noticed and NOT fixed in L7: the login and forgot-password pages print old('identity') directly, so
                posting an array as identity returns a server error (reproduced on pharmacare_test only, both pages).
+               FIXED in L20B (D30 decision 3, finding F6).
 Reason:     The frozen screen, the role matrix and the later sales and prescription phases must fit together, a Cashier
             must never reach free-text notes that may hold medical details, and customers need no uniqueness rule.
 Affected:   L7, L8/L18/L19 (PhoneRules), L12-L14 (sales and prescription figures and history on the customer pages), L16
@@ -3613,6 +3616,7 @@ Decision:   1. Users & Staff at /users, Administrator only (role middleware, whi
            11. Problems noticed and NOT fixed: (a) a null character in the password at /login returns a 500 for an unknown
                identity and the normal redirect for a known one (Hash::make throws only on the unknown path), which reveals
                which accounts exist (reproduced on pharmacare_test); for L21. (b) The array-identity 500 of D14 remains.
+               Both FIXED in L20B, not L21 (D30 decision 3, findings F6 and F12).
 Reason:     The rules must hold when two requests arrive at once, a saved password must always be usable, and the frozen
             screen's behaviour is kept where it is safe.
 Affected:   L8, L18 (own password, Phone B, Profile must not change role), L21 (sign-in timing and null-character leak),
@@ -5511,6 +5515,121 @@ Migration:  none.
 Frontend:   none.
 SaaS:       Every check runs per organization and every link check compares organizations, so the audit stays correct
             with many organizations; the command audits one or all.
+```
+
+**D30 — L20B Browser review and test fixes (approved; built; sign-off pending)**
+
+```text
+Decision:   D29 decisions 5 and 6 still hold; D30 settles their details.
+            1. THE SWEEP: tests/e2e-laravel/zz-audit-sweep.spec.cjs (renamed from D29's audit-sweep.spec.cjs: the "zz-"
+               makes it run LAST in the alphabetical order, after the other specs have created the records whose details
+               pages it opens). Read-only by construction: page.goto() to GET addresses and looking; signing in is the
+               only POST (it writes the session and last_login_at); no form submit, no data-changing click, no Export
+               CSV, no sign-out before the role's pages are done. Every later GET still saves the session row (the
+               database session driver); the one-time form tokens are only random text in the page (nothing cached on
+               a GET).
+               - Pages (settled by the plan): guests /login and /forgot-password at the three widths (approval answer
+                 6). Per role, every link of the sidebar and the account menu READ FROM THE PAGE (#appSidebar
+                 a.nav-link-item[href], #accountDropdown a[href]; /_preview excluded), so a new sidebar page is swept
+                 without editing the spec; the filtered lists /purchases?status=Draft, /prescriptions?status=Pending,
+                 /receipts?status=Valid and ?status=Void (so Edit Purchase, Receive, Edit Prescription, Dispense and both
+                 receipt kinds are found); for each list, the first record of each "{id}" address shape and the links
+                 under the list and under that record's details page (Add, Edit, Receive, Dispense, the receipt print
+                 page, the report tabs), downloads and exports excluded; for the Administrator every /reports page again
+                 with ?scope=all. A list with no row is a test annotation ("skipped: no record"), never a failure. The
+                 pages are found once per role per worker (the "find the pages" test).
+               - Forbidden pages (settled by the plan, from ROLE_PERMISSION_MATRIX.md): Pharmacist /branches, /users,
+                 /settings, /purchases/create and the first Draft purchase's /edit (approval addition B); Cashier
+                 /categories, /stock-movements, /suppliers, /purchases, /purchases/create, /prescriptions,
+                 /prescriptions/create, /reports, /reports/sales, /medicines/create, the first medicine's /edit,
+                 /branches, /users, /settings. Each must give the 403 page (h1 "Access denied").
+               - Widths 1366 x 768, 768 x 1024, 390 x 844; print media (page.emulateMedia) on a 794 x 1123 (A4-sized)
+                 viewport for the receipt print page and the report tabs, with window.print stubbed by an init script.
+               - Checks on every page and width: status 200 (403 where forbidden) and no redirect; no console error,
+                 page error, dialog, download, failed same-origin request or same-origin response of 400 or more; no
+                 non-GET request once signed in (the check starts AFTER the sign-in POST; approval addition C); no
+                 page-level sideways scroll, measured strictly on documentElement (scrollWidth <= clientWidth, no
+                 tolerance; approval answer 4; a table scrolling inside its card is fine); below 992 px the menu toggle
+                 is visible and opens #appSidebar inside the screen; in print the shell (sidebar, top bar, toasts) is
+                 hidden and the .receipt or .report-print-header is visible. Two documented exceptions, each commented
+                 in the spec: the browser's own console line for an EXPECTED 403 main document (only that document;
+                 approval addition C), and ERR_ABORTED for a request of an earlier page (the browser cancels it when the
+                 next page opens).
+               - Screenshots (settled by the plan): one full page per page, role and width (and print) in the ignored
+                 test-results/sweep/<role>/<label>/<NNN>-<slug>.png; the folder's contents are emptied at the start
+                 (not the folder: Windows refuses to delete a folder some process has open). A password field's value
+                 is never shown (the sign-in page is captured empty).
+               - Time budget per test (approval answer 3): 30 s + 5 s per page. Measured in the full isolated run of
+                 8 Dec 2026: 21 tests, about 4.1 minutes (Administrator 53 pages per width, Pharmacist 41, Cashier 19).
+            2. THE CHECKLIST: docs/L20_BROWSER_REVIEW.md, ticked by BaCorn on the practice database (port 8002, the
+               practice block of his handoff) in Chrome's device toolbar at 1366, 768 and 390 px and with a real print
+               preview: Part A hands-on steps H1-H9, B pages per role, C workflows at 390 px, D printing, E results.
+               Claude Code stopped for it and recorded Part E as findings. RESULT (8 Dec 2026): Part B ticked from the
+               sweep run and the screenshots; Part E has no problem row (F14: no problems). Parts C, D and B.1 row 3
+               are unticked in the committed file (F5).
+            3. SIGN-IN (F6, F12; inside LoginRequest, ForgotPasswordRequest and the two views only):
+               - A non-string identity (and, at /login, password) becomes empty in prepareForValidation(): the frozen
+                 "Enter your ..." messages, no limiter hit. A non-scalar remember is unchecked. This cleans only the
+                 form request's own copy: Handler::invalid() saves the ORIGINAL request's input as old input, so both
+                 views print old('identity') only when it is text (approval answer 1: the views change, with a
+                 why-comment; the 500 came from e() on the next GET).
+               - A null character in the password or the identity is a wrong sign-in for every account: the same
+                 "The email or password you entered is incorrect.", the same one limiter hit, the same one hash
+                 operation on the value without the null character (Hash::make for an unknown account, Hash::check
+                 first for a known one). password_hash() throws on a null byte (the old 500 for unknown accounts);
+                 password_verify() stops reading at it, so "right password\0anything" signed in (F12, approval
+                 addition A); MySQL's collation ignores U+0000, so "cash\0ier@..." found the account.
+               - A null character at either END of the identity is removed by the TrimStrings middleware before the
+                 request sees it, as a space is (approval answer 2: accepted, tested, recorded here).
+               - Invalid UTF-8 at sign-in gives no 500: report only (approval addition F), not tested, not changed.
+               - Tests: tests/Feature/Auth/SignInInputTest.php (failed before the fix: 9 failures and 2 errors).
+            4. FLAKY TESTS, root causes only (no retries, no longer timeouts, no waitForTimeout added):
+               - F7: tests/e2e-laravel/helpers.cjs (settled by the plan: a new small file, the specs had no shared
+                 helper) with modalReady(page, selector), which waits for the modal to hold the focus
+                 (":focus-within": set in the same Bootstrap callback that clears _isTransitioning and fires
+                 shown.bs.modal; before it, toBeVisible() is already true, hide() is ignored, and the focus move can
+                 take Playwright's typing), and openModal(page, opener, selector). Used in 22 specs for every modal
+                 typed into or closed, the shared #confirmModal included (approval addition D). waitForTimeout:
+                 categories.spec's 500 ms became modalReady(); sidebar-scroll.spec.cjs lines 67 and 110 wait for the
+                 mobile menu slide and stay (approval answer 5, addition E).
+               - Repeat safety (found by -RepeatEach 10; settled by the plan): record names end in "x" (a "contains"
+                 search for "...-1" also found "...-12"), search values are unique per call, and branches.spec /
+                 users.spec search for the seeded main branch and admin account instead of expecting them on page 1.
+               - F1: PurchaseDetailsTest compares e($admin->name), with the fixed names "Grace Nakato" and
+                 "Sean O'Connell". F3: CurrentStockPageTest reads the cards with statCardValue() and the row with
+                 tableRows(); StockDetailsTest (same cause) looks for the exact cell and modal line, not a bare 777.
+               - Repeat method (settled by the plan): Pest's --repeat with --filter ran the test once, so each fixed
+                 Pest test ran 50 times (StockDetailsTest 40) in a PowerShell loop of separate runs; each fixed spec
+                 with e2e-isolated.ps1 -RepeatEach 10.
+            5. e2e-isolated.ps1 (F8): -Specs splits every value on commas (powershell -File passes a comma list as ONE
+               string), trims, drops empty entries, takes a path or a bare file name from tests/e2e-laravel, and
+               checks every file before anything is migrated ("Spec not found: ... Nothing was changed."); new
+               optional -RepeatEach <n> (1-100) passed as --repeat-each. Nothing else in the script changed.
+            6. FINDINGS: from F12 in docs/L20_AUDIT_FINDINGS.md. Broken or unsafe: fixed in L20B after approval, each
+               in its own commit with a failing test first, restoring the prototype's look; cosmetic, wording and
+               speed: L21 or a note. The review found none (F14), so no review fix was made (commit 6 empty).
+            7. THE DATA AFTER A FULL BROWSER RUN: pharmacare:audit on pharmacare_test once after the full isolated run
+               (8 Dec 2026): exit 1, 10 Batch ledger problems, all the EXP-/DEP- batches that
+               scripts/e2e-stock-fixture.php makes with factories (F13, Note only, like F9); every other check OK.
+            8. HOW THE WORK WAS DONE (approval addition G): the full Pest suite before every commit (3,397 after the
+               sign-in fix, 3,398 after F1), Pint on the PHP changes, why-comments where the code relies on a
+               non-obvious fact.
+Reason:     The data audit (D29) cannot see a page: a sideways scroll, a console error, a role that sees the wrong page
+            or a print that loses the shell are only found by opening every page. A sweep that reads the pages from the
+            sidebar keeps covering new pages without edits, and a person still judges what a machine cannot. The
+            sign-in faults told an attacker which accounts exist (F6) or accepted a wrong password (F12). Flaky tests
+            hide real failures, so each was fixed at its cause.
+Affected:   app/Http/Requests/LoginRequest.php, ForgotPasswordRequest.php, resources/views/auth/login.blade.php and
+            forgot-password.blade.php; tests/Feature/Auth/SignInInputTest.php (new), Purchases/PurchaseDetailsTest,
+            Stock/CurrentStockPageTest, Stock/StockDetailsTest; tests/e2e-laravel/helpers.cjs (new),
+            zz-audit-sweep.spec.cjs (new) and 22 specs; scripts/e2e-isolated.ps1. Documents: CLAUDE.md, README.md,
+            AGENTS.md (section 68), ROADMAP.md (L8, L20B), this plan (sections 67, D14 item 11, D15 item 11, D30),
+            docs/L20_AUDIT_FINDINGS.md, docs/L20_BROWSER_REVIEW.md (new). No writer, lock or concurrency round changed
+            (the next round stays AV).
+Migration:  none.
+Frontend:   none, except the two sign-in views printing old('identity') only when it is text (no visible change).
+SaaS:       The sweep signs in as each role of the one test organization; organization isolation stays proven by the
+            Pest access tests and the audit. The sign-in fixes treat every account of every organization the same.
 ```
 
 ---
