@@ -1,6 +1,5 @@
 <?php
 
-use App\Enums\MovementDirection;
 use App\Enums\SaleStatus;
 use App\Models\Branch;
 use App\Models\Purchase;
@@ -32,24 +31,6 @@ dataset('sales windows', [
     'custom range' => [['period' => 'custom', 'from' => '2026-05-16', 'to' => '2026-06-09'], ['date' => 'custom', 'from' => '2026-05-16', 'to' => '2026-06-09']],
     'every date' => [['period' => 'custom'], ['date' => 'all']],
 ]);
-
-/** A Sales Report row as the Sales History columns it shares: reference, date, customer, seller, total, payment, status. */
-function salesReportAsHistoryRow(array $row): array
-{
-    return [$row[0], substr($row[1], 0, 11), $row[2], $row[3], $row[5], $row[4], $row[6]];
-}
-
-/** A Sales History row reduced to the same columns (its Date cell reads "15 Jun 2026", the time is a second element). */
-function historyAsSalesReportRow(array $row): array
-{
-    return [$row[0], $row[1], $row[2], $row[3], $row[5], $row[6], $row[7]];
-}
-
-/** The total of the "UGX ..." texts of some rows' column, in cents. */
-function rowsMoneyCents(array $rows, int $column): int
-{
-    return array_sum(array_map(fn (array $row): int => Money::toCents(str_replace(['UGX ', ','], '', $row[$column])), $rows));
-}
 
 test('Current Branch Sales equals Sales History row for row, for every window, with and without filters', function (array $period, array $window) {
     [, $organization, $main] = signedInAs('admin');
@@ -143,28 +124,6 @@ dataset('purchase windows', [
     'every date' => [['period' => 'custom'], []],
 ]);
 
-/** A Purchases Report row as the Purchases list columns it shares: reference, supplier, date, total, status. */
-function purchaseReportAsListRow(array $row): array
-{
-    return [$row[0], $row[3], $row[2], $row[5], $row[4]];
-}
-
-/** A Purchases list row reduced to the same columns. */
-function purchaseListAsReportRow(array $row): array
-{
-    return [$row[0], $row[1], $row[2], $row[4], $row[5]];
-}
-
-/** Every row of the Purchases list; an empty list is the empty state, with no table or footer. */
-function purchaseListRows(array $query): array
-{
-    if (str_contains(test()->get(route('purchases.index', $query))->assertOk()->getContent(), 'No purchases found.')) {
-        return [];
-    }
-
-    return rowsOfEveryPage('purchases.index', $query);
-}
-
 test('Current Branch Purchases equals the Purchases list row for row, for every window, with and without filters', function (string $role, array $period, array $window) {
     [, $organization, $main] = signedInAs($role);
     $fixture = periodReportFixture($organization, $main);
@@ -222,27 +181,6 @@ test('All Branches Purchases is exactly the branch reports put together; its car
         ->and(statCardValue($html, 'Purchase Value'))->toBe(Money::ugx(Money::fromCents(rowsMoneyCents($rows->where(4, 'Received')->all(), 3))))
         ->and(statCardValue($html, 'Draft Purchases'))->toBe((string) $rows->where(4, 'Draft')->count());
 })->with('purchase windows');
-
-/**
- * A Stock Movement Report row as the Stock Movements page's columns: date, medicine, batch, type, direction, quantity,
- * reference, user (the page's Date cell reads "15 Jun 2026", its time is a second element).
- */
-function movementReportAsLedgerRow(array $row): array
-{
-    return [substr($row[0], 0, 11), ...array_slice($row, 1, 7)];
-}
-
-/** A Stock Movements page row in the report's words: its missing batch and user texts and its IN / OUT. */
-function ledgerAsMovementReportRow(array $row): array
-{
-    return [$row[0], $row[1], $row[2] === 'Unavailable batch' ? '—' : $row[2], $row[3], MovementDirection::from($row[4])->shortLabel(), $row[5], $row[6], $row[7] === 'Unattributed' ? 'Unavailable' : $row[7]];
-}
-
-/** The units of some report-shaped rows (direction at $direction, quantity next to it) moved in one direction. */
-function rowsUnits(array $rows, string $wanted, int $direction): int
-{
-    return array_sum(array_map(fn (array $row): int => $row[$direction] === $wanted ? (int) $row[$direction + 1] : 0, $rows));
-}
 
 // The Stock Movements page takes the same Date select, From and To as Sales History, so the sales windows apply.
 test('Current Branch Stock Movement equals the Stock Movements page row for row, for every window, with and without filters', function (string $role, array $period, array $window) {

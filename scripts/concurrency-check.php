@@ -9,7 +9,10 @@
  * are prescriptions and dispensing (PrescriptionService, SaleCheckoutService::dispense, L14, plan D23), and it prints how
  * long a dispense holds it; rounds AQ-AR are My Profile (UserService::updateOwnProfile / changeOwnPassword, L18, plan
  * D27) against the Users edit and a deactivation; rounds AS-AT are System Settings (SystemSettingService, L19, plan D28):
- * logo uploads, Remove Logo and the other settings forms, on a throw-away disk in the system temp folder. Pest cannot do this: RefreshDatabase wraps each test in ONE transaction, so two requests never really run at the same time. This script starts separate PHP processes that
+ * logo uploads, Remove Logo and the other settings forms, on a throw-away disk in the system temp folder; round AU is the
+ * integrity audit command `pharmacare:audit` (L20A, plan D29) run while checkouts and cancellations commit. The books are
+ * checked between the rounds by App\Support\IntegrityAudit (L20A, plan D29: saleIntegrityProblems, batchLedgerProblems and
+ * the reference functions call it). Pest cannot do this: RefreshDatabase wraps each test in ONE transaction, so two requests never really run at the same time. This script starts separate PHP processes that
  * wait for the same instant and then hit the real routes and services together, on `pharmacare_test` ONLY.
  *
  *   WARNING: IT WIPES pharmacare_test (migrate:fresh) and fills it with its own test data.
@@ -50,10 +53,12 @@ use App\Models\User;
 use App\Services\BranchService;
 use App\Services\MedicineService;
 use App\Services\SaleCheckoutService;
+use App\Services\StockAdjustmentService;
 use App\Services\SupplierService;
 use App\Services\SystemSettingService;
 use App\Services\UserService;
 use App\Support\Brand;
+use App\Support\IntegrityAudit;
 use App\Support\PrescriptionFieldRules;
 use Illuminate\Contracts\Http\Kernel as HttpKernel;
 use Illuminate\Database\Events\TransactionBeginning;
@@ -82,7 +87,8 @@ final class ChildActingAs
 
 /**
  * The batches this script makes DIRECTLY in the database (worldBatch, saleBatch), with the balance the script gave each
- * one: the only batches allowed to have no creating movement in batchLedgerProblems(), and they start from that balance
+ * one: the starting balances batchLedgerProblems() passes to IntegrityAudit::batchLedger() (L20A, plan D29), the only
+ * batches allowed to have no creating movement, and they start from that balance
  * (the script sometimes leaves room below quantity_received for Adjustment In rounds). Every other batch is made by
  * receiving or Opening Stock and must have exactly one creating movement.
  */
@@ -1177,6 +1183,46 @@ function runParent(string $root): int
     }
     File::deleteDirectory(BRANDING_ROOT);
 
+    // AU. The integrity audit while the till is busy (L20A, plan D29): two processes each run the real command
+    //     `pharmacare:audit --organization=<id>` 5 times while 4 checkouts and 2 cancellations of that organization commit.
+    //     The organization is new and made only through the real services (Opening Stock, two batches per medicine, a
+    //     settings row, two parent sales to cancel), so the audit needs no starting balances. Every run reads ONE
+    //     consistent snapshot, so it must exit 0: a sale seen half written would be a problem. The audit sends no locking
+    //     statement (so it never makes a writer wait), nothing waits in a circle, every checkout and cancellation
+    //     completes, and afterwards the parent's full audit of the organization is clean.
+    $audited = auditWorld();
+    [$m1, $m2, $m3] = $audited['medicines'];
+    $results = runRound($root, [
+        ['task' => 'audit', 'org' => $audited['org'], 'runs' => 5],
+        ['task' => 'audit', 'org' => $audited['org'], 'runs' => 5],
+        checkoutJob($audited['cashier'], $audited['main'], [[$m1, 2], [$m2, 1]]),
+        checkoutJob($audited['cashier'], $audited['main'], [[$m2, 3]]),
+        checkoutJob($audited['cashier'], $audited['main'], [[$m3, 4]]),          // more than the first batch: two batches
+        checkoutJob($audited['cashier'], $audited['main'], [[$m1, 1], [$m3, 1]]),
+        cancelJob($audited['sales'][0], $audited['admin']),
+        cancelJob($audited['sales'][1], $audited['admin']),
+    ]);
+    $problems = failedOnes($results);
+    foreach ([0, 1] as $index) {
+        $audit = $results[$index]['data'] ?? [];
+        if (($audit['codes'] ?? []) !== [0, 0, 0, 0, 0]) {
+            $problems[] = 'audit process '.($index + 1).' exited with '.json_encode($audit['codes'] ?? null).': '.($audit['output'] ?? '');
+        }
+        if (($audit['locking'] ?? null) !== 0) {
+            $problems[] = 'audit process '.($index + 1).' sent '.json_encode($audit['locking'] ?? null).' locking statement(s)';
+        }
+    }
+    if (count(array_filter(array_slice($results, 2, 4), 'soldOne')) !== 4
+        || saleStatus($audited['sales'][0]) !== 'Cancelled' || saleStatus($audited['sales'][1]) !== 'Cancelled') {
+        $problems[] = 'not every checkout and cancellation happened';
+    }
+    foreach (app(IntegrityAudit::class)->run($audited['org']) as $check => $found) {
+        foreach ($found as $problem) {
+            $problems[] = "after the round, $check: $problem";
+        }
+    }
+    $report('AU. 2 x 5 audit runs + 4 checkouts + 2 cancellations', $results, $problems);
+
     sort($dispenseTimes);
     if ($dispenseTimes !== []) {
         printf("\nDispense transactions (the time the organization row is held): %d measured, median %.1f ms, longest %.1f ms.",
@@ -1240,6 +1286,39 @@ function buildWorld(): array
         'suppliers' => Supplier::factory()->count(6)->create(['organization_id' => $org->id])->pluck('id')->values()->all(),
         'medicines' => Medicine::factory()->count(12)->create(['organization_id' => $org->id])->pluck('id')->values()->all(),
     ];
+}
+
+/**
+ * Round AU (L20A, plan D29): a new organization made only through the real services, so every batch has its creating
+ * movement and the audit needs no starting balances. One main branch with an Administrator and a Cashier, a settings row
+ * without a logo, three medicines at UGX 1,000 with two Opening Stock batches each (3 units expiring in 6 months, 10 in a
+ * year) and two sales by the Cashier for the round to cancel.
+ *
+ * @return array{org: int, main: int, admin: int, cashier: int, medicines: list<int>, sales: list<int>}
+ */
+function auditWorld(): array
+{
+    $org = Organization::factory()->create();
+    SystemSetting::factory()->for($org)->create(['logo_path' => null]);
+    $main = Branch::factory()->main()->create(['organization_id' => $org->id]);
+    $admin = User::factory()->admin()->create(['organization_id' => $org->id, 'branch_id' => null]);
+    $cashier = User::factory()->cashier()->create(['organization_id' => $org->id, 'branch_id' => $main->id]);
+    $medicines = Medicine::factory()->count(3)->create(['organization_id' => $org->id, 'selling_price' => '1000.00']);
+
+    foreach ($medicines->values() as $n => $medicine) {
+        foreach ([[3, 6], [10, 12]] as $b => [$quantity, $months]) {
+            app(StockAdjustmentService::class)->recordOpeningStock($admin, $main, $medicine, [
+                '_modal' => 'stock-opening', 'form_token' => bin2hex(random_bytes(20)), 'form_branch_id' => (string) $main->id, 'page' => '1',
+                'batch_number' => 'AU-'.$n.'-'.$b, 'quantity' => (string) $quantity, 'manufacture_date' => '',
+                'expiry_date' => now()->addMonths($months)->toDateString(), 'unit_cost' => '500.00', 'notes' => '',
+            ]);
+        }
+    }
+
+    $world = ['org' => $org->id, 'main' => $main->id, 'admin' => $admin->id, 'cashier' => $cashier->id, 'medicines' => $medicines->pluck('id')->values()->all()];
+    $world['sales'] = [parentSale($world, [[$world['medicines'][0], 1]]), parentSale($world, [[$world['medicines'][1], 2]])];
+
+    return $world;
 }
 
 /**
@@ -1453,114 +1532,29 @@ function saleCountFor(int $medicineId): int
 }
 
 /**
- * Every sale must agree with itself (the L20 rule, plan D21): allocations add up to each item; one SALE movement per
- * allocation, with the same quantity per batch; one receipt; every batch in the sale's branch; a Completed sale has no
- * SALE_CANCELLED movement and a receipt that is not void; a Cancelled sale has exactly one SALE_CANCELLED movement per
- * allocation, with the same quantities, and a voided receipt. Since L14 also every prescription against its sales (below).
+ * Every sale must agree with itself (plans D20, D21), and since L14 every prescription against its sales (plan D23): the
+ * sales and prescriptions checks of App\Support\IntegrityAudit (L20A, plan D29), the ONE place of these rules, plus its
+ * reference numbers check (the form of every number; SAL, RCP and PRE duplicates are refused by their unique indexes).
  *
  * @return list<string>
  */
 function saleIntegrityProblems(int $org): array
 {
-    $problems = [];
-    $items = DB::table('sale_items')->join('sales', 'sales.id', '=', 'sale_items.sale_id')->where('sales.organization_id', $org)
-        ->select('sale_items.id', 'sale_items.quantity')->get();
-    foreach ($items as $item) {
-        if ((int) DB::table('sale_item_batches')->where('sale_item_id', $item->id)->sum('quantity') !== (int) $item->quantity) {
-            $problems[] = 'sale item '.$item->id.': the allocations do not add up to its quantity';
-        }
-    }
-    foreach (DB::table('sales')->where('organization_id', $org)->get(['id', 'branch_id', 'status']) as $sale) {
-        $allocations = DB::table('sale_item_batches')->join('sale_items', 'sale_items.id', '=', 'sale_item_batches.sale_item_id')->where('sale_items.sale_id', $sale->id);
-        $rows = (clone $allocations)->count();
-        // Per batch: the units the sale took, and the units each movement type moved (a batch appears once per sale).
-        $allocated = (clone $allocations)->pluck('sale_item_batches.quantity', 'sale_item_batches.medicine_batch_id')->map(fn ($quantity): int => (int) $quantity)->sortKeys()->all();
-        $movements = fn (string $type) => DB::table('stock_movements')->where('reference_type', 'Sale')->where('reference_id', $sale->id)->where('movement_type', $type);
-        $moved = fn (string $type): array => $movements($type)->pluck('quantity', 'medicine_batch_id')->map(fn ($quantity): int => (int) $quantity)->sortKeys()->all();
-        $receipts = DB::table('receipts')->where('sale_id', $sale->id)->get(['voided_at']);
-        $voided = $receipts->first()?->voided_at !== null;
+    $audit = app(IntegrityAudit::class);
 
-        if ($movements('SALE')->count() !== $rows || $moved('SALE') !== $allocated || $receipts->count() !== 1) {
-            $problems[] = 'sale '.$sale->id.': SALE movements or receipt do not match its allocations';
-        }
-        if ($sale->status === 'Completed' && ($movements('SALE_CANCELLED')->count() !== 0 || $voided)) {
-            $problems[] = 'sale '.$sale->id.': Completed, but it has SALE_CANCELLED movements or a voided receipt';
-        }
-        if ($sale->status === 'Cancelled' && ($movements('SALE_CANCELLED')->count() !== $rows || $moved('SALE_CANCELLED') !== $allocated || ! $voided)) {
-            $problems[] = 'sale '.$sale->id.': Cancelled, but its SALE_CANCELLED movements or voided receipt do not match its allocations';
-        }
-        if ((clone $allocations)->join('medicine_batches', 'medicine_batches.id', '=', 'sale_item_batches.medicine_batch_id')->where('medicine_batches.branch_id', '!=', $sale->branch_id)->exists()) {
-            $problems[] = 'sale '.$sale->id.': a batch of another branch was used';
-        }
-    }
-    // L14 (plan D23): a prescription has at most one Completed sale; a Dispensed one has exactly one, the others none; the
-    // Completed sale is in the prescription's branch, for its customer, and sold exactly its items.
-    foreach (DB::table('prescriptions')->where('organization_id', $org)->get(['id', 'branch_id', 'customer_id', 'status']) as $prescription) {
-        $completed = DB::table('sales')->where('prescription_id', $prescription->id)->where('status', 'Completed')->get(['id', 'branch_id', 'customer_id']);
-
-        if ($completed->count() !== ($prescription->status === 'Dispensed' ? 1 : 0)) {
-            $problems[] = 'prescription '.$prescription->id.': '.$prescription->status.' with '.$completed->count().' Completed sale(s)';
-
-            continue;
-        }
-
-        $sale = $completed->first();
-        if ($sale !== null) {
-            $sold = DB::table('sale_items')->where('sale_id', $sale->id)->orderBy('medicine_id')->get(['medicine_id', 'quantity'])->map(fn ($row): string => $row->medicine_id.':'.$row->quantity)->all();
-            $prescribed = DB::table('prescription_items')->where('prescription_id', $prescription->id)->orderBy('medicine_id')->get(['medicine_id', 'quantity'])->map(fn ($row): string => $row->medicine_id.':'.$row->quantity)->all();
-
-            if ($sold !== $prescribed || (int) $sale->branch_id !== (int) $prescription->branch_id || (string) $sale->customer_id !== (string) $prescription->customer_id) {
-                $problems[] = 'prescription '.$prescription->id.': its dispensing sale '.$sale->id.' does not match its items, branch or customer';
-            }
-        }
-    }
-    foreach (['sale_reference' => 'sales', 'receipt_number' => 'receipts', 'prescription_reference' => 'prescriptions'] as $column => $table) {
-        $duplicates = DB::table($table)->where('organization_id', $org)->select($column)->groupBy($column)->havingRaw('count(*) > 1')->pluck($column)->all();
-        if ($duplicates !== []) {
-            $problems[] = 'duplicate '.$column.': '.implode(',', $duplicates);
-        }
-    }
-
-    return $problems;
+    return [...$audit->sales($org), ...$audit->prescriptions($org), ...$audit->referenceNumbers($org)];
 }
 
 /**
- * The per-batch reconciliation of L20 (plan D21): received or Opening Stock + Adjustment In + Sale Cancelled - Adjustment
- * Out - Expired - Damaged - Sale = quantity_remaining, and never above quantity_received. A batch made by receiving or
- * Opening Stock starts from its ONE creating movement (PURCHASE_RECEIPT, or the ADJUSTMENT_IN whose notes start "Opening
- * Stock"). ONLY a batch this script made directly (ScriptBatches) has no creating movement: it starts from the balance
- * the script gave it; any other batch without exactly one creating movement is reported, never accepted as a valid start.
+ * The per-batch reconciliation (plan D21): IntegrityAudit's batch ledger check (L20A, plan D29). A batch made by receiving
+ * or Opening Stock starts from its ONE creating movement; ONLY a batch this script made directly (ScriptBatches) has no
+ * creating movement and starts from the balance the script gave it.
  *
  * @return list<string>
  */
 function batchLedgerProblems(int $org): array
 {
-    $problems = [];
-    $sums = DB::table('stock_movements')->where('organization_id', $org)->whereNotNull('medicine_batch_id')
-        ->select('medicine_batch_id')
-        ->selectRaw("SUM(CASE WHEN direction = 'IN' THEN quantity ELSE 0 END) AS total_in")
-        ->selectRaw("SUM(CASE WHEN direction = 'OUT' THEN quantity ELSE 0 END) AS total_out")
-        ->selectRaw("SUM(movement_type = 'PURCHASE_RECEIPT' OR (movement_type = 'ADJUSTMENT_IN' AND notes LIKE 'Opening Stock%')) AS creating")
-        ->groupBy('medicine_batch_id')->get()->keyBy('medicine_batch_id');
-
-    foreach (DB::table('medicine_batches')->where('organization_id', $org)->get(['id', 'quantity_received', 'quantity_remaining']) as $batch) {
-        $row = $sums->get($batch->id);
-        $creating = (int) ($row->creating ?? 0);
-        $scriptMade = array_key_exists($batch->id, ScriptBatches::$start);
-
-        if ($scriptMade ? $creating !== 0 : $creating !== 1) {
-            $problems[] = 'batch '.$batch->id.': '.$creating.' creating movement(s)'.($scriptMade ? ' on a batch the script made itself' : ' (expected exactly one: receiving or Opening Stock)');
-
-            continue;
-        }
-
-        $expected = ($scriptMade ? ScriptBatches::$start[$batch->id] : 0) + (int) ($row->total_in ?? 0) - (int) ($row->total_out ?? 0);
-        if ($expected !== (int) $batch->quantity_remaining || (int) $batch->quantity_remaining > (int) $batch->quantity_received) {
-            $problems[] = 'batch '.$batch->id.": the ledger gives $expected, the batch holds {$batch->quantity_remaining} of {$batch->quantity_received} received";
-        }
-    }
-
-    return $problems;
+    return app(IntegrityAudit::class)->batchLedger($org, ScriptBatches::$start);
 }
 
 /** A real sale made by the parent through SaleCheckoutService, by the main branch's Cashier; returns its id. */
@@ -1717,21 +1711,26 @@ function adjustmentCount(array $batchIds): int
     return (int) DB::table('stock_movements')->whereIn('medicine_batch_id', $batchIds)->where('reference_type', 'Adjustment')->count();
 }
 
-/** @return list<string> */
+/**
+ * Duplicate ADJ numbers (stock_movements.reference_number has no unique index) and the form of every number:
+ * IntegrityAudit's reference numbers check (L20A, plan D29).
+ *
+ * @return list<string>
+ */
 function duplicateAdjustmentReferences(int $org): array
 {
-    $duplicates = DB::table('stock_movements')->where('organization_id', $org)->where('reference_type', 'Adjustment')
-        ->select('reference_number')->groupBy('reference_number')->havingRaw('count(*) > 1')->pluck('reference_number')->all();
-
-    return $duplicates === [] ? [] : ['duplicate ADJ numbers: '.implode(',', $duplicates)];
+    return app(IntegrityAudit::class)->referenceNumbers($org);
 }
 
-/** @return list<string> */
+/**
+ * Purchase references: unique per organization by their index, so IntegrityAudit's reference numbers check (L20A, plan
+ * D29) checks their form (with every other number's).
+ *
+ * @return list<string>
+ */
 function duplicateReferences(int $org): array
 {
-    $duplicates = DB::table('purchases')->where('organization_id', $org)->select('purchase_reference')->groupBy('purchase_reference')->havingRaw('count(*) > 1')->pluck('purchase_reference')->all();
-
-    return $duplicates === [] ? [] : ['duplicate references: '.implode(',', $duplicates)];
+    return app(IntegrityAudit::class)->referenceNumbers($org);
 }
 
 /** A real 1 x 1 PNG (8-bit grayscale, white), built from bytes so no GD or Imagick is needed (rounds AS-AT). */
@@ -1930,6 +1929,26 @@ function runTask(array $job, HttpKernel $httpKernel): mixed
             };
 
             return 'saved';
+
+        case 'audit':
+            // Round AU (L20A): the real command, several times in a row. Every statement it sends is looked at for a lock;
+            // the output of a run that did not exit 0 is kept (ids, reference numbers and counts only).
+            $codes = [];
+            $locking = 0;
+            $output = '';
+            DB::listen(function ($query) use (&$locking): void {
+                if (preg_match('/\b(for\s+update|for\s+share|lock\s+in\s+share\s+mode)\b/i', $query->sql) === 1) {
+                    $locking++;
+                }
+            });
+            foreach (range(1, $job['runs']) as $ignored) {
+                $codes[] = $code = Artisan::call('pharmacare:audit', ['--organization' => (string) $job['org']]);
+                if ($code !== 0 && $output === '') {
+                    $output = substr(trim(Artisan::output()), 0, 700);
+                }
+            }
+
+            return ['codes' => $codes, 'locking' => $locking, 'output' => $output];
 
         case 'branch-create':
             (new BranchService)->create($job['org'], ['name' => 'Check '.$job['tag'], 'code' => 'C'.strtoupper(substr(md5($job['tag']), 0, 8)), 'phone' => null, 'email' => null, 'address' => 'Test road'], false);

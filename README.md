@@ -91,13 +91,42 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\e2e-isolated.ps1
 
 Do not run it at the same time as `php artisan test` (both use `pharmacare_test`).
 
-**Concurrency check (real parallel processes).** Pest cannot show two requests running at the same moment, so `scripts/concurrency-check.php` starts separate PHP processes that hit the purchase, Receive Stock, stock adjustment and Point of Sale routes and the supplier, medicine, user and branch services together (and prints how long a checkout holds the organization row). **It WIPES `pharmacare_test`** and refuses to start unless the environment is `testing`, the server is MySQL (not MariaDB) on port 3307 and the connected database is `pharmacare_test`; the parent and every child process check this first. Run it from the project folder, never together with Pest or Playwright:
+**Concurrency check (real parallel processes).** Pest cannot show two requests running at the same moment, so `scripts/concurrency-check.php` starts separate PHP processes that hit the purchase, Receive Stock, stock adjustment and Point of Sale routes and the supplier, medicine, user and branch services together (and prints how long a checkout holds the organization row); since L20A it also runs the integrity audit command during checkouts and cancellations. **It WIPES `pharmacare_test`** and refuses to start unless the environment is `testing`, the server is MySQL (not MariaDB) on port 3307 and the connected database is `pharmacare_test`; the parent and every child process check this first. Run it from the project folder, never together with Pest or Playwright:
 
 ```powershell
 php scripts/concurrency-check.php --wipe-pharmacare-test
 ```
 
 Any retry it reports means a deadlock and must be explained (exit code 3).
+
+**Integrity audit** (since L20A). This command checks that the stored data agrees with itself:
+
+```powershell
+php artisan pharmacare:audit                      # every organization
+php artisan pharmacare:audit --organization=1     # one organization
+```
+
+It runs eight checks per organization:
+
+- **Batch ledger:** every batch's balance equals its movements, and it has one creating movement.
+- **Movements:** every movement agrees with its batch, its type and what it refers to.
+- **Sales:** allocations, stock movements, one receipt (void exactly when the sale is cancelled), and the money.
+- **Prescriptions:** a dispensed prescription has exactly one completed sale with exactly its items.
+- **Purchases:** received purchases match their batches and movements, and the money.
+- **Reference numbers:** every number has its form, and there are no duplicate adjustment numbers.
+- **Organization links:** no record points into another organization.
+- **Settings:** each organization has one settings row, with the logo path inside its own folder.
+
+**It only reads.** The whole run is one read-only database snapshot, rolled back at the end: it takes no lock, so it never makes a sale wait, and it writes and fixes nothing.
+
+Output and exit codes:
+
+- One line per check (`OK` or the number of problems), then each problem.
+- Problems show ids, reference numbers, statuses and counts only, never a name, phone or email.
+- A summary line is printed first and last.
+- Exit code 0 means no problem, 1 means problems were found, and 2 means the audit could not run.
+
+Run it on production after the first real day of the pilot (L21).
 
 The old prototype specs in `tests/e2e` cannot run, because the prototype pages moved to `resources/prototype/`.
 
@@ -118,7 +147,7 @@ The governing documents are in [`docs/`](docs/):
 | `SAAS_EVOLUTION_PLAN.md` | Future multi-tenant direction |
 | `PILOT_EVALUATION_PLAN.md` | How the pilot will be evaluated |
 
-`ARCHITECTURAL_CONSISTENCY_AUDIT.md` is kept for history only and is superseded by the documents above.
+`ARCHITECTURAL_CONSISTENCY_AUDIT.md` is kept for history only and is superseded by the documents above. `L20_AUDIT_FINDINGS.md` is a working record of the L20 audit's findings and coverage map, not a source of truth.
 
 ## Working with AI coding agents
 
