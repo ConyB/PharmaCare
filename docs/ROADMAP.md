@@ -459,7 +459,7 @@ Run the full Pest and Playwright suites; review role-by-role in the browser.
 - [ ] L20B complete
 
 ### L21 — Pilot hardening
-Backups and a proven restore test, error pages, rate limits, logging, seed data clearly separated from production data, no hardcoded credentials, deployment checklist. On Laravel Cloud: migrations run as a deploy command, the roles must exist in production, and the local/testing setup seeder and test users never run there. How the first production organization, branch and administrator are created is decided here. **From L20A (plan D29):** run `php artisan pharmacare:audit` on production after the first real day, and record every problem it reports in `docs/L20_AUDIT_FINDINGS.md`.
+Backups and a proven restore test, error pages, rate limits, logging, seed data clearly separated from production data, no hardcoded credentials, deployment checklist. On Laravel Cloud: migrations run as a deploy command, the roles must exist in production, and the local/testing setup seeder and test users never run there. How the first production organization, branch and administrator are created is decided here. **From L20A (plan D29):** run `php artisan pharmacare:audit` on production after the first real day, and record every problem it reports in `docs/L20_AUDIT_FINDINGS.md`. The production database user must have rights on its own database only (finding F10: locally, `db:show` as the `pharmacare` user also lists `pharmacare_test`'s tables).
 - [ ] L21 complete
 
 ---

@@ -5441,7 +5441,9 @@ Decision:   1. ONE CLASS, THREE CALLERS: App\Support\IntegrityAudit (read-only) 
                exception: the class and the database's message only; for a QueryException the PDO message, never the SQL
                or its bound values). It never fixes anything and never suggests a fix.
             4. RUN ON pharmacare: once, read-only, by BaCorn, after he agrees at that step; the output is pasted back and
-               every problem becomes a finding.
+               every problem becomes a finding. RUN (8 Dec 2026): db:show MySQL 8.4.13, database pharmacare, port
+               3307; "no problems in 1 organization. 0.06 s, 25 queries", every check OK, exit 0. No finding from the
+               data; db:show also listed pharmacare_test's tables (F10, Note only, an L21 reminder about database rights).
             5. FINDINGS: docs/L20_AUDIT_FINDINGS.md, one row per finding (id, area, what, evidence, class, status) and
                the coverage map of section 67 (twenty areas) and the Phase 18 spec (five checks). Only wrong stock or
                money, a leak between organizations or branches, or an authorization hole is fixed in L20A, after
