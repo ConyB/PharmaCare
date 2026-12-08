@@ -9,7 +9,8 @@
  * are prescriptions and dispensing (PrescriptionService, SaleCheckoutService::dispense, L14, plan D23), and it prints how
  * long a dispense holds it; rounds AQ-AR are My Profile (UserService::updateOwnProfile / changeOwnPassword, L18, plan
  * D27) against the Users edit and a deactivation; rounds AS-AT are System Settings (SystemSettingService, L19, plan D28):
- * logo uploads, Remove Logo and the other settings forms, on a throw-away disk in the system temp folder. The books are
+ * logo uploads, Remove Logo and the other settings forms, on a throw-away disk in the system temp folder; round AU is the
+ * integrity audit command `pharmacare:audit` (L20A, plan D29) run while checkouts and cancellations commit. The books are
  * checked between the rounds by App\Support\IntegrityAudit (L20A, plan D29: saleIntegrityProblems, batchLedgerProblems and
  * the reference functions call it). Pest cannot do this: RefreshDatabase wraps each test in ONE transaction, so two requests never really run at the same time. This script starts separate PHP processes that
  * wait for the same instant and then hit the real routes and services together, on `pharmacare_test` ONLY.
@@ -52,6 +53,7 @@ use App\Models\User;
 use App\Services\BranchService;
 use App\Services\MedicineService;
 use App\Services\SaleCheckoutService;
+use App\Services\StockAdjustmentService;
 use App\Services\SupplierService;
 use App\Services\SystemSettingService;
 use App\Services\UserService;
@@ -1181,6 +1183,46 @@ function runParent(string $root): int
     }
     File::deleteDirectory(BRANDING_ROOT);
 
+    // AU. The integrity audit while the till is busy (L20A, plan D29): two processes each run the real command
+    //     `pharmacare:audit --organization=<id>` 5 times while 4 checkouts and 2 cancellations of that organization commit.
+    //     The organization is new and made only through the real services (Opening Stock, two batches per medicine, a
+    //     settings row, two parent sales to cancel), so the audit needs no starting balances. Every run reads ONE
+    //     consistent snapshot, so it must exit 0: a sale seen half written would be a problem. The audit sends no locking
+    //     statement (so it never makes a writer wait), nothing waits in a circle, every checkout and cancellation
+    //     completes, and afterwards the parent's full audit of the organization is clean.
+    $audited = auditWorld();
+    [$m1, $m2, $m3] = $audited['medicines'];
+    $results = runRound($root, [
+        ['task' => 'audit', 'org' => $audited['org'], 'runs' => 5],
+        ['task' => 'audit', 'org' => $audited['org'], 'runs' => 5],
+        checkoutJob($audited['cashier'], $audited['main'], [[$m1, 2], [$m2, 1]]),
+        checkoutJob($audited['cashier'], $audited['main'], [[$m2, 3]]),
+        checkoutJob($audited['cashier'], $audited['main'], [[$m3, 4]]),          // more than the first batch: two batches
+        checkoutJob($audited['cashier'], $audited['main'], [[$m1, 1], [$m3, 1]]),
+        cancelJob($audited['sales'][0], $audited['admin']),
+        cancelJob($audited['sales'][1], $audited['admin']),
+    ]);
+    $problems = failedOnes($results);
+    foreach ([0, 1] as $index) {
+        $audit = $results[$index]['data'] ?? [];
+        if (($audit['codes'] ?? []) !== [0, 0, 0, 0, 0]) {
+            $problems[] = 'audit process '.($index + 1).' exited with '.json_encode($audit['codes'] ?? null).': '.($audit['output'] ?? '');
+        }
+        if (($audit['locking'] ?? null) !== 0) {
+            $problems[] = 'audit process '.($index + 1).' sent '.json_encode($audit['locking'] ?? null).' locking statement(s)';
+        }
+    }
+    if (count(array_filter(array_slice($results, 2, 4), 'soldOne')) !== 4
+        || saleStatus($audited['sales'][0]) !== 'Cancelled' || saleStatus($audited['sales'][1]) !== 'Cancelled') {
+        $problems[] = 'not every checkout and cancellation happened';
+    }
+    foreach (app(IntegrityAudit::class)->run($audited['org']) as $check => $found) {
+        foreach ($found as $problem) {
+            $problems[] = "after the round, $check: $problem";
+        }
+    }
+    $report('AU. 2 x 5 audit runs + 4 checkouts + 2 cancellations', $results, $problems);
+
     sort($dispenseTimes);
     if ($dispenseTimes !== []) {
         printf("\nDispense transactions (the time the organization row is held): %d measured, median %.1f ms, longest %.1f ms.",
@@ -1244,6 +1286,39 @@ function buildWorld(): array
         'suppliers' => Supplier::factory()->count(6)->create(['organization_id' => $org->id])->pluck('id')->values()->all(),
         'medicines' => Medicine::factory()->count(12)->create(['organization_id' => $org->id])->pluck('id')->values()->all(),
     ];
+}
+
+/**
+ * Round AU (L20A, plan D29): a new organization made only through the real services, so every batch has its creating
+ * movement and the audit needs no starting balances. One main branch with an Administrator and a Cashier, a settings row
+ * without a logo, three medicines at UGX 1,000 with two Opening Stock batches each (3 units expiring in 6 months, 10 in a
+ * year) and two sales by the Cashier for the round to cancel.
+ *
+ * @return array{org: int, main: int, admin: int, cashier: int, medicines: list<int>, sales: list<int>}
+ */
+function auditWorld(): array
+{
+    $org = Organization::factory()->create();
+    SystemSetting::factory()->for($org)->create(['logo_path' => null]);
+    $main = Branch::factory()->main()->create(['organization_id' => $org->id]);
+    $admin = User::factory()->admin()->create(['organization_id' => $org->id, 'branch_id' => null]);
+    $cashier = User::factory()->cashier()->create(['organization_id' => $org->id, 'branch_id' => $main->id]);
+    $medicines = Medicine::factory()->count(3)->create(['organization_id' => $org->id, 'selling_price' => '1000.00']);
+
+    foreach ($medicines->values() as $n => $medicine) {
+        foreach ([[3, 6], [10, 12]] as $b => [$quantity, $months]) {
+            app(StockAdjustmentService::class)->recordOpeningStock($admin, $main, $medicine, [
+                '_modal' => 'stock-opening', 'form_token' => bin2hex(random_bytes(20)), 'form_branch_id' => (string) $main->id, 'page' => '1',
+                'batch_number' => 'AU-'.$n.'-'.$b, 'quantity' => (string) $quantity, 'manufacture_date' => '',
+                'expiry_date' => now()->addMonths($months)->toDateString(), 'unit_cost' => '500.00', 'notes' => '',
+            ]);
+        }
+    }
+
+    $world = ['org' => $org->id, 'main' => $main->id, 'admin' => $admin->id, 'cashier' => $cashier->id, 'medicines' => $medicines->pluck('id')->values()->all()];
+    $world['sales'] = [parentSale($world, [[$world['medicines'][0], 1]]), parentSale($world, [[$world['medicines'][1], 2]])];
+
+    return $world;
 }
 
 /**
@@ -1854,6 +1929,26 @@ function runTask(array $job, HttpKernel $httpKernel): mixed
             };
 
             return 'saved';
+
+        case 'audit':
+            // Round AU (L20A): the real command, several times in a row. Every statement it sends is looked at for a lock;
+            // the output of a run that did not exit 0 is kept (ids, reference numbers and counts only).
+            $codes = [];
+            $locking = 0;
+            $output = '';
+            DB::listen(function ($query) use (&$locking): void {
+                if (preg_match('/\b(for\s+update|for\s+share|lock\s+in\s+share\s+mode)\b/i', $query->sql) === 1) {
+                    $locking++;
+                }
+            });
+            foreach (range(1, $job['runs']) as $ignored) {
+                $codes[] = $code = Artisan::call('pharmacare:audit', ['--organization' => (string) $job['org']]);
+                if ($code !== 0 && $output === '') {
+                    $output = substr(trim(Artisan::output()), 0, 700);
+                }
+            }
+
+            return ['codes' => $codes, 'locking' => $locking, 'output' => $output];
 
         case 'branch-create':
             (new BranchService)->create($job['org'], ['name' => 'Check '.$job['tag'], 'code' => 'C'.strtoupper(substr(md5($job['tag']), 0, 8)), 'phone' => null, 'email' => null, 'address' => 'Test road'], false);
