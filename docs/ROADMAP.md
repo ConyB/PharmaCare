@@ -433,7 +433,7 @@ Administrator-only. Logo stored through the Laravel `Storage` facade and a confi
 **What later phases must respect:**
 - **L20 (audit):** a settings save writes only `system_settings`; receipt branding stays live (D22); every logo address goes through `Brand::logoUrl()`, never `Storage::url()`.
 - **L21 (hardening):** set `BRANDING_DISK` to a **private** Laravel Cloud Object Storage bucket and test an upload, the sign-in page, a receipt and a replace there; no `storage:link` is needed. Uploads are not re-encoded (no GD or Imagick): decide whether to re-encode (it would strip hidden data and odd chunks). Build the profile image (`users.profile_image`, every role, matrix §27) with the same pattern (AGENTS.md §67), after the logo is proven on Cloud. A missing logo file logs a warning on every page load until the logo is replaced or removed (accepted in L19).
-- [ ] L19 complete
+- [x] L19 complete
 
 ### L20 — Cross-module integration audit
 Run reconciliation checks:

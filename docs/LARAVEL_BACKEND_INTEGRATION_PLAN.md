@@ -5180,7 +5180,7 @@ Frontend:   profile/edit.blade.php with the frozen markup; profile-page.js. Deli
 SaaS:       None. A user reaches only their own row; the unique email and username stay table-wide, as in D15.
 ```
 
-**D28 — L19 System Settings and Branding (approved; built, not yet signed off)**
+**D28 — L19 System Settings and Branding (approved; built and signed off)**
 
 ```text
 Decision:   1. EDITABLE: the frozen four forms only. Pharmacy Profile: pharmacy name (required, mb_scrub, trimmed and
