@@ -73,6 +73,15 @@ class IntegrityAuditCommand extends Command
             $connection->unprepared('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ');
             $connection->unprepared('START TRANSACTION WITH CONSISTENT SNAPSHOT, READ ONLY');
 
+            // The snapshot lives on THIS PDO (finding F11). The raw START TRANSACTION leaves Laravel's transaction level at
+            // 0, so if the connection is lost during the audit, Connection::handleQueryException() calls
+            // tryAgainIfCausedByLostConnection(): it connects again and repeats the query on a NEW PDO, and every later
+            // read runs outside the snapshot without an error. Nothing can be written there, but the result can be wrong,
+            // so a run whose connection changed is refused. The object itself is kept, not spl_object_id(): Laravel drops
+            // the old PDO when it reconnects, and PHP may give the freed id to the new one.
+            $snapshotPdo = $connection->getPdo();
+            $lostConnection = false;
+
             try {
                 $counting = true;
                 $organizationIds = $audit->organizationIds();
@@ -92,8 +101,16 @@ class IntegrityAuditCommand extends Command
                 }
                 $counting = false;
             } finally {
+                $lostConnection = $connection->getPdo() !== $snapshotPdo;
+                $snapshotPdo = null;
                 $connection->unprepared('ROLLBACK');
                 $connection->useWriteConnectionWhenReading(false);
+            }
+
+            if ($lostConnection) {
+                $this->error('Could not run: the database connection was lost during the audit. Run it again.');
+
+                return self::COULD_NOT_RUN;
             }
 
             $seconds = (hrtime(true) - $started) / 1e9;

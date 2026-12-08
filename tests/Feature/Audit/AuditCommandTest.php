@@ -1,5 +1,6 @@
 <?php
 
+use App\Models\Organization;
 use App\Support\IntegrityAudit;
 use Illuminate\Database\Connection;
 use Illuminate\Support\Facades\Artisan;
@@ -169,6 +170,27 @@ test('it sees the data as it was when the snapshot started, not a change committ
 
     $second->disconnect();
     DB::purge('audit_second');
+});
+
+test('it refuses a result read across a lost connection (exit 2, no summary)', function () {
+    escapeRefreshDatabase();
+    Organization::factory()->create();
+
+    // The connection drops during the audit and Laravel connects again, as Connection::tryAgainIfCausedByLostConnection()
+    // does at transaction level 0: every read after it runs on a new connection, outside the snapshot (finding F11).
+    $this->partialMock(IntegrityAudit::class, function ($mock): void {
+        $mock->shouldReceive('run')->andReturnUsing(function (): array {
+            DB::reconnect();
+            DB::table('organizations')->count();
+
+            return array_fill_keys(array_keys(IntegrityAudit::CHECKS), []);
+        });
+    });
+
+    [$code, $lines] = audit();
+    expect($code)->toBe(2)
+        ->and($lines)->toBe(['Could not run: the database connection was lost during the audit. Run it again.'])
+        ->and(implode("\n", $lines))->not->toContain('Summary: no problems');
 });
 
 test('it refuses to start while Laravel has a transaction open (exit 2, nothing read)', function () {

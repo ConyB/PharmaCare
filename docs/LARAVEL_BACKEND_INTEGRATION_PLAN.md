@@ -5437,7 +5437,9 @@ Decision:   1. ONE CLASS, THREE CALLERS: App\Support\IntegrityAudit (read-only) 
                one line per check (OK or the number of problems) and its problem lines, then the summary again (first and
                last, so a long output still shows the result at both ends; no cap). The summary's time and query count
                cover the snapshot only (from START TRANSACTION to ROLLBACK), not the printing. Exit codes: 0 no problem,
-               1 a problem found, 2 could not run (a bad option, an unknown organization, an open transaction, any
+               1 a problem found, 2 could not run (a bad option, an unknown organization, an open transaction, a
+               connection lost during the audit (F11: the command keeps the snapshot's PDO object and refuses the result
+               when the connection changed, because Laravel reconnects silently at transaction level 0), any
                exception: the class and the database's message only; for a QueryException the PDO message, never the SQL
                or its bound values). It never fixes anything and never suggests a fix.
             4. RUN ON pharmacare: once, read-only, by BaCorn, after he agrees at that step; the output is pasted back and
