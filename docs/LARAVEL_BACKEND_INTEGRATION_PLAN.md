@@ -1948,6 +1948,10 @@ Printing
 
 This is the backend equivalent of the Phase 18 frontend certification.
 
+**Split (D29) into L20A (the data audit) and L20B (the browser review and the test fixes).**
+
+**As built for L20A (D29):** `App\Support\IntegrityAudit` checks the stored data against what the writers promise, one organization at a time: Batch ledger, Movements, Sales, Prescriptions, Purchases, Reference numbers, Organization links and Settings. Each check is a few grouped queries that return only the broken rows, plus problem lines with ids, reference numbers, statuses, movement types and counts only. The class has three callers. Pest proves each check with clean data and one broken row per problem kind (`tests/Feature/Audit/`). `php artisan pharmacare:audit` runs the checks on a real database inside one read-only consistent snapshot. `scripts/concurrency-check.php` calls the class between its rounds, and round AU runs the command during checkouts and cancellations. Pest alone covers what the command cannot see: history is never rewritten (`HistoryNeverRewrittenTest`), and a busy day in two organizations and two branches reconciles every report, export, alert and dashboard figure against the module pages, with nothing crossing between organizations or branches (`BusyDayTest`). The findings, and the coverage map of the twenty areas above and of the Phase 18 spec, are in `docs/L20_AUDIT_FINDINGS.md`. Responsive UI and Printing are L20B.
+
 ---
 
 # 68. PHASE L21 — Pilot Hardening
@@ -1965,7 +1969,8 @@ Before JOCINA Pharmacy starts real use:
 - confirm Branch data;
 - verify receipt formatting;
 - verify error logging;
-- verify deployment rollback procedure.
+- verify deployment rollback procedure;
+- run `php artisan pharmacare:audit` on production after the first real day (D29; read-only) and record every problem in `docs/L20_AUDIT_FINDINGS.md`.
 
 Then use:
 
@@ -2432,7 +2437,7 @@ duplicate dispensing submit
 
 The database must protect integrity even when the UI behaves unexpectedly.
 
-**As built:** `scripts/concurrency-check.php` runs these with real parallel processes on `pharmacare_test` (it wipes it): rounds A-F purchases (D16), G-K receiving (D17), L-Q stock adjustments (D19), R-Z checkouts (D20), AA-AG sale cancellations (D21), AH-AP prescriptions and dispensing (D23), AQ-AR My Profile against the Users edit and a deactivation (D27), AS-AT System Settings: logo uploads, Remove Logo and the other settings forms (D28). The next new round is **AU**.
+**As built:** `scripts/concurrency-check.php` runs these with real parallel processes on `pharmacare_test` (it wipes it): rounds A-F purchases (D16), G-K receiving (D17), L-Q stock adjustments (D19), R-Z checkouts (D20), AA-AG sale cancellations (D21), AH-AP prescriptions and dispensing (D23), AQ-AR My Profile against the Users edit and a deactivation (D27), AS-AT System Settings: logo uploads, Remove Logo and the other settings forms (D28), AU the integrity audit command during checkouts and cancellations (D29). Since L20A the books are checked between the rounds by `App\Support\IntegrityAudit`. The next new round is **AV**.
 
 ---
 
@@ -5344,6 +5349,164 @@ Frontend:   administration/settings/edit.blade.php with the frozen render() mark
 SaaS:       Every read and write is the signed-in Administrator's organization's own row; the logo route serves only
             the requesting organization's current file (a guest only with exactly one organization). A tenant favicon
             stays out (the bundled JOCINA_logo.png).
+```
+
+**D29 — L20 split; L20A Integrity Audit (approved; built, awaiting sign-off)**
+
+```text
+Decision:   1. ONE CLASS, THREE CALLERS: App\Support\IntegrityAudit (read-only) is called by Pest, by the read-only
+               command `php artisan pharmacare:audit` (App\Console\Commands\IntegrityAuditCommand) and by
+               scripts/concurrency-check.php. The script's four functions are now thin wrappers with the same names:
+               saleIntegrityProblems() = sales + prescriptions + referenceNumbers, batchLedgerProblems() =
+               batchLedger($org, ScriptBatches::$start), duplicateAdjustmentReferences() and duplicateReferences() =
+               referenceNumbers. No other line of the script's rounds A-AT changed, and every round passed with 0 retries
+               on the class before round AU was added.
+            2. THE CHECKS (each a public method returning list<string>, in this order; run() returns all of them keyed
+               by name). Every read is a plain query-builder read, never a model (a model throws on a row it considers
+               wrong, for example an unknown movement type), and each check is a few grouped queries that return ONLY the
+               broken rows. Money is compared in SQL DECIMAL arithmetic (DECIMAL(15,2) x INT), never a float, and no
+               amount is read into PHP. Each fact has ONE owner check, so one broken row gives one problem where it can.
+               - Batch ledger: exactly one creating movement per batch (a PURCHASE_RECEIPT, or an ADJUSTMENT_IN whose
+                 notes are exactly "Opening Stock" or start "Opening Stock: ", compared as binary); the creating movement
+                 moved exactly quantity_received; creating + IN - OUT (by the direction column) = quantity_remaining;
+                 quantity_remaining <= quantity_received. Optional $startingBalances (batch id => start) for the
+                 concurrency script's own batches only: such a batch must have NO creating movement and starts from that
+                 balance; everyone else passes nothing, so a factory-made batch is always reported.
+               - Movements: has a batch; the batch's organization, branch and medicine are its own; quantity > 0; a known
+                 type (MovementType::cases()); the direction is MovementType::direction(); the reference_type values
+                 written today: PURCHASE_RECEIPT -> 'Purchase' with reference_id (purchases.purchase_reference), SALE and
+                 SALE_CANCELLED -> 'Sale' with reference_id (sales.sale_reference), ADJUSTMENT_IN / ADJUSTMENT_OUT /
+                 EXPIRED / DAMAGED -> 'Adjustment' with NO reference_id (its own ADJ- number); a referenced purchase or
+                 sale is of the movement's organization and branch and has exactly the number the movement copied. The
+                 CASE lists are built from MovementType, so a new type is checked as soon as it exists. MovementType and
+                 DATABASE_DESIGN.md section 20 agree.
+               - Sales: allocations add up to each item; per batch, one SALE movement per allocation with the same units;
+                 a Completed sale has no SALE_CANCELLED movement, a Cancelled one gives every batch back exactly what it
+                 took; exactly one receipt, of the sale's organization and branch, void exactly when the sale is
+                 Cancelled; every batch in the sale's branch and of the item's medicine; the items' medicines, the
+                 customer and the user of its organization; subtotal = total = the sum of the line totals, each line
+                 total = quantity x unit price, change = paid - total, a Mobile Money sale paid exactly its total (all
+                 hold by design: SaleCheckoutService::totals() computes them in integer cents). sales.status needs no
+                 check: the CHECK constraint sales_cancellation_check refuses anything else.
+               - Prescriptions: a Dispensed prescription has exactly one Completed sale, any other status none; that sale
+                 is for the prescription's customer and sells exactly its items; a dispensing sale (Completed or
+                 Cancelled) dispenses a prescription of its own organization and branch; the prescription's customer and
+                 medicines are of its organization. After a cancellation the prescription is Pending and may be edited,
+                 so only the Completed sale is compared with it.
+               - Purchases: a known status; received_by and received_at set exactly when Received; a Received item's
+                 batches add up to quantity_ordered and quantity_received equals it (0 for a Draft or Cancelled
+                 purchase); each batch of a purchase line is of the purchase's organization and branch, the line's
+                 medicine, the purchase's supplier and the line's unit cost, with ONE PURCHASE_RECEIPT movement that
+                 refers to that purchase; a Draft or Cancelled purchase has no batch; a PURCHASE_RECEIPT is only on a
+                 batch of a purchase line; line_total = quantity_ordered x unit_cost and subtotal = total_amount = the sum
+                 (PurchaseFieldRules::calculate() computes them in integer cents). NOT checked: received_date against the
+                 date of received_at (finding F2: receive() reads today before now, so a receive across midnight stores
+                 two dates legally).
+               - Reference numbers: every PUR, SAL, RCP, PRE and ADJ number matches PREFIX-YYYY-NNNNNN, letter case
+                 included (REGEXP_LIKE with 'c'). Worth it: ReferenceNumberService::next() reads the year's highest number
+                 with a case-insensitive LIKE and refuses to continue from a malformed one, so one bad number would stop
+                 every new record of that type in the organization. Duplicates for ADJ only: PUR, SAL, RCP and PRE have
+                 unique indexes per organization; stock_movements.reference_number has none.
+               - Organization links: no row points at another organization's row, over IntegrityAudit::LINKS (16
+                 foreign keys from the migrations): users.branch_id; medicines.medicine_category_id; purchases.branch_id,
+                 supplier_id, created_by, received_by; purchase_items.medicine_id (through its purchase, which has the
+                 organization); medicine_batches.branch_id, medicine_id, supplier_id; stock_movements.user_id;
+                 sales.branch_id, cancelled_by; receipts.issued_by; prescriptions.branch_id, created_by. The other
+                 foreign keys between two organization-owned rows are owned by the checks above (a movement's batch,
+                 branch and medicine; a sale's customer, user, items, batches and receipt; a sale's prescription; a
+                 prescription's customer and medicines; a batch's purchase line). users.role_id is not checked: roles
+                 are global. The restrictive foreign keys make sure the parent exists; only this check makes sure it is
+                 the same organization's.
+               - Settings: exactly one system_settings row (organization_id is unique, so never two); a logo_path, when
+                 set, is inside logos/<organization id>/ with no "..". The disk is NOT checked (the L21 bucket question;
+                 Brand::logoUrl() already logs a missing file).
+               Problem texts hold only ids, reference numbers, statuses, movement types and counts, never a name, phone,
+               email or amount; they are sorted by [group, id, position], so two runs print the same lines in the same
+               order. The texts in the class are the reference (the tests assert them exactly).
+            3. THE COMMAND: `pharmacare:audit {--organization=}` (default: every organization in id order; the option
+               must be a positive whole number of an existing organization). It refuses to start when a transaction is
+               already open (DB::transactionLevel() > 0 OR the PDO's inTransaction(): starting a transaction would commit
+               it, MySQL manual 15.3.1; the PDO flag also catches a raw START TRANSACTION Laravel does not know about).
+               Then useWriteConnectionWhenReading() (every read through the PDO that holds the snapshot, even with a
+               read replica), SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, START TRANSACTION WITH CONSISTENT SNAPSHOT,
+               READ ONLY (manual 15.3.1 and 17.7.2.3: the snapshot is taken at once, so a checkout committed during the
+               run is in it entirely or not at all; a consistent read sets no row lock), the checks, and ROLLBACK in a
+               finally block. A write inside fails with error 1792 (SQLSTATE 25006); a DB::transaction() inside fails
+               because the PDO refuses a second beginTransaction(). The only lock held is each table's metadata lock until
+               the rollback: it blocks DDL, never a sale. Output: the title line, the summary line, then per organization
+               one line per check (OK or the number of problems) and its problem lines, then the summary again (first and
+               last, so a long output still shows the result at both ends; no cap). The summary's time and query count
+               cover the snapshot only (from START TRANSACTION to ROLLBACK), not the printing. Exit codes: 0 no problem,
+               1 a problem found, 2 could not run (a bad option, an unknown organization, an open transaction, any
+               exception: the class and the database's message only; for a QueryException the PDO message, never the SQL
+               or its bound values). It never fixes anything and never suggests a fix.
+            4. RUN ON pharmacare: once, read-only, by BaCorn, after he agrees at that step; the output is pasted back and
+               every problem becomes a finding.
+            5. FINDINGS: docs/L20_AUDIT_FINDINGS.md, one row per finding (id, area, what, evidence, class, status) and
+               the coverage map of section 67 (twenty areas) and the Phase 18 spec (five checks). Only wrong stock or
+               money, a leak between organizations or branches, or an authorization hole is fixed in L20A, after
+               approval, in its own commit with a failing test first; everything else is L20B, L21 or a note.
+            6. L20B: the browser review (docs/L20_BROWSER_REVIEW.md, every page per role at 1366, 768 and 390 px plus
+               printing, and a read-only audit-sweep.spec.cjs that creates nothing), the two sign-in bugs, the flaky
+               users.spec.cjs, PurchaseDetailsTest and CurrentStockPageTest (F3, found in L20A), and
+               e2e-isolated.ps1 -Specs with several specs. composer audit stays in L21.
+            7. ROUND AU (scripts/concurrency-check.php): a new organization made only through the real services
+               (Opening Stock, two batches per medicine, a settings row, two parent sales to cancel), then two child
+               processes each run the real command `pharmacare:audit --organization=<id>` (Artisan::call) 5 times while
+               4 checkouts (one over two batches) and 2 cancellations of that organization commit. Passes when every
+               audit run exits 0, no audit statement is a locking read (FOR UPDATE, FOR SHARE, LOCK IN SHARE MODE),
+               every checkout and cancellation completes, 0 retries, and the parent's full run() afterwards is clean.
+               The next new round is AV.
+               RUN (L20A, after commit 5, MySQL 8.4.13, pharmacare_test, nothing else running): every round A-AU
+               passed (135 round lines, no PROBLEM line, no late process), 0 retries, 14.3 minutes; AU 8/8 ok.
+            8. SETTLED BY THE L20A PLAN AND ITS APPROVAL (items A-K):
+               - Names: IntegrityAudit (CHECKS, LINKS, run(), organizationIds(), one method per check),
+                 IntegrityAuditCommand, `pharmacare:audit`, --organization, exit codes CLEAN 0 / PROBLEMS_FOUND 1 /
+                 COULD_NOT_RUN 2.
+               - No chunking: every check is grouped SQL that returns only broken rows, so PHP never loops over healthy
+                 data; readability won over a few milliseconds where a check could have been folded into another query.
+               - The purchase money check after confirming PurchaseFieldRules::calculate() (A1); SQL DECIMAL only (A2);
+                 the summary first and last, problems in check order then id (A3); no existing round weakened (B); the
+                 busy-day isolation by reference numbers and distinctive names, never bare ids (C); both refusal checks,
+                 each with its own test (D); RefreshDatabase's teardown cited where the command tests leave its
+                 transaction, few such tests, the second connection only ever on pharmacare_test (E); ids, references,
+                 statuses, types and counts only, exit 2 without SQL or values (I).
+               - Tests (tests/Feature/Audit/): BatchLedgerAuditTest, SalesAuditTest, RecordsAuditTest (one test per
+                 problem kind, clean data, a problem in B never in A, the starting balances, the source scan that the
+                 class never writes, locks or caches, and its self-test), HistoryNeverRewrittenTest (a price change, a
+                 role change, a branch move and a deactivation, renames of a branch, medicine and customer),
+                 BusyDayTest (two organizations, two branches, every workflow through the real services; the audit is
+                 clean, every report, export, alert card and the dashboard's Today's Sales equal the module pages, no
+                 page read changes a business row, nothing of one organization or branch on the other's pages),
+                 AuditCommandTest (output and exit codes, reads only, the snapshot against a commit from a second
+                 connection, both refusals, the source scan). Workflow helpers in tests/Pest.php (receivedPurchase,
+                 draftPurchase, openingStockBatch, adjustmentOf, completedSale, cancelSale, recordedPrescription,
+                 dispensedPrescription, auditFixture, expectAudit, auditSourceProblems), and the reconciliation
+                 converters moved there unchanged from ReportReconciliationTest and PeriodReportReconciliationTest so
+                 BusyDayTest reuses them. IntegrityAudit and the command are excluded from no existing scan.
+               - Measurements (MySQL 8.4.13 on port 3307, pharmacare_test; a throw-away runner that first printed
+                 "environment=testing database=pharmacare_test server="8.4.13" port=3307" and would have stopped on any
+                 other database). Busy report fixture (scripts/report-busy-fixture.php: 2,050 medicines, 35,500 batches,
+                 10,300 sales, 2,001 purchases, 41,857 movements in two organizations): the snapshot (SQL and the PHP
+                 of the checks) 2.47 s and 2.41 s, 49 queries (1 organization list + 24 per organization); the
+                 command call 3.6 s with the output discarded and 12.1 s printed to the console (109,884 lines). That
+                 fixture is made by factories, not the writers, so the audit rightly reports it (exit 1, 109,863
+                 problems: finding F9, Note only). Busy-day data (BusyDayTest's two organizations through the real
+                 services): 0 problems, 58-65 ms, 48 queries.
+Reason:     The writers each promise facts about the data (a batch's balance is its movements, a sale has its receipt,
+            nothing points into another organization). One read-only class states them once, so the tests, the
+            concurrency script and a real database are checked by the same rules, and a run on the pilot database can
+            find damage no test would see. A consistent read-only snapshot gives an honest answer while the pharmacy is
+            selling, without making a till wait.
+Affected:   L20A only in code: app/Support/IntegrityAudit.php, app/Console/Commands/IntegrityAuditCommand.php,
+            scripts/concurrency-check.php (the four functions, round AU), tests/Pest.php, tests/Feature/Audit/,
+            ReportReconciliationTest and PeriodReportReconciliationTest (helpers moved, unchanged). Documents:
+            CLAUDE.md, README.md, AGENTS.md (sections 29 and 71), ROADMAP.md (L20 split, the L20 notes, L21), this
+            plan (sections 67, 68, 93), docs/L20_AUDIT_FINDINGS.md (new). No writer changed.
+Migration:  none.
+Frontend:   none.
+SaaS:       Every check runs per organization and every link check compares organizations, so the audit stays correct
+            with many organizations; the command audits one or all.
 ```
 
 ---
