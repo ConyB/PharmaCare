@@ -87,9 +87,13 @@ Specs that create or change records (Branches, Categories, Medicines, Suppliers,
 
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\e2e-isolated.ps1
+# only some specs: separate them with commas (a path, or a bare file name from tests/e2e-laravel)
+powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\e2e-isolated.ps1 -Specs tests/e2e-laravel/users.spec.cjs,tests/e2e-laravel/branches.spec.cjs
+# run each test 10 times in a row, to prove a flaky test is fixed
+powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\e2e-isolated.ps1 -Specs users.spec.cjs -RepeatEach 10
 ```
 
-Do not run it at the same time as `php artisan test` (both use `pharmacare_test`).
+Every spec named in `-Specs` is checked before anything is migrated; a missing one stops the run with "Spec not found: … Nothing was changed.". Do not run it at the same time as `php artisan test` (both use `pharmacare_test`).
 
 **Concurrency check (real parallel processes).** Pest cannot show two requests running at the same moment, so `scripts/concurrency-check.php` starts separate PHP processes that hit the purchase, Receive Stock, stock adjustment and Point of Sale routes and the supplier, medicine, user and branch services together (and prints how long a checkout holds the organization row); since L20A it also runs the integrity audit command during checkouts and cancellations. **It WIPES `pharmacare_test`** and refuses to start unless the environment is `testing`, the server is MySQL (not MariaDB) on port 3307 and the connected database is `pharmacare_test`; the parent and every child process check this first. Run it from the project folder, never together with Pest or Playwright:
 
