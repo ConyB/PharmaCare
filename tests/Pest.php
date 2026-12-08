@@ -19,7 +19,13 @@ use App\Models\StockMovement;
 use App\Models\Supplier;
 use App\Models\SystemSetting;
 use App\Models\User;
+use App\Services\PrescriptionService;
+use App\Services\PurchaseService;
+use App\Services\SaleCancellationService;
+use App\Services\SaleCheckoutService;
+use App\Services\StockAdjustmentService;
 use App\Support\Brand;
+use App\Support\IntegrityAudit;
 use App\Support\Money;
 use App\Support\PrescriptionFieldRules;
 use Dom\HTMLDocument;
@@ -977,6 +983,198 @@ function signedInSettingsAdministrator(array $settings = []): array
     [$admin, $organization, $main] = signedInAdministrator();
 
     return [$admin, $organization, $main, SystemSetting::factory()->for($organization)->create($settings)];
+}
+
+/**
+ * A Received purchase made through the real services (L20A): PurchaseService::create() as a Draft in this branch, then
+ * PurchaseService::receive(). $lines: [medicine, quantity, unit cost]; $batches: per line index, the [batch number,
+ * quantity, expiry date] rows to receive (default one row, LOT-<item id>, a year away).
+ *
+ * @param  list<array{0: Medicine, 1: int, 2: string}>  $lines
+ * @param  array<int, list<array{0: string, 1: int, 2: string}>>  $batches
+ */
+function receivedPurchase(User $actor, Branch $branch, Supplier $supplier, array $lines, array $batches = []): Purchase
+{
+    $purchase = draftPurchase($actor, $branch, $supplier, $lines);
+    $rows = [];
+
+    foreach ($purchase->items()->orderBy('id')->get()->values() as $index => $item) {
+        if (isset($batches[$index])) {
+            $rows[$item->id] = array_map(fn (array $row): array => [$row[0], $row[1], null, $row[2]], $batches[$index]);
+        }
+    }
+
+    return app(PurchaseService::class)->receive($actor, $branch, $purchase, receivePayload($purchase, $rows));
+}
+
+/**
+ * A Draft purchase made through PurchaseService::create() (L20A). $lines: [medicine, quantity, unit cost].
+ *
+ * @param  list<array{0: Medicine, 1: int, 2: string}>  $lines
+ */
+function draftPurchase(User $actor, Branch $branch, Supplier $supplier, array $lines): Purchase
+{
+    return app(PurchaseService::class)->create($actor, $branch,
+        ['supplier_id' => $supplier->id, 'supplier_invoice_number' => null, 'purchase_date' => now()->toDateString(), 'notes' => null],
+        array_map(fn (array $line): array => ['medicine_id' => $line[0]->id, 'quantity' => $line[1], 'unit_cost' => $line[2]], $lines),
+    );
+}
+
+/** A batch made by Record Opening Stock through StockAdjustmentService (L20A), a year away unless an expiry is given. */
+function openingStockBatch(User $admin, Branch $branch, Medicine $medicine, int $quantity, string $batchNumber, ?string $expiry = null): MedicineBatch
+{
+    $movement = app(StockAdjustmentService::class)->recordOpeningStock($admin, $branch, $medicine, openingStockPayload($branch, [
+        'batch_number' => $batchNumber, 'quantity' => (string) $quantity, 'expiry_date' => $expiry ?? now()->addYear()->toDateString(),
+    ]));
+
+    return MedicineBatch::findOrFail($movement->medicine_batch_id);
+}
+
+/** An Adjustment In / Out, Expired or Damaged action on this batch through StockAdjustmentService (L20A). */
+function adjustmentOf(User $admin, MedicineBatch $batch, string $type, int $quantity): StockMovement
+{
+    $batch = $batch->fresh();
+
+    return app(StockAdjustmentService::class)->adjust($admin, Branch::findOrFail($batch->branch_id), Medicine::findOrFail($batch->medicine_id), stockAdjustPayload($batch, $type, $quantity));
+}
+
+/**
+ * A checkout through SaleCheckoutService (L20A): [medicine, quantity] lines, Cash for exactly the total unless overridden.
+ *
+ * @param  list<array{0: Medicine, 1: int}>  $lines
+ * @param  array<string, mixed>  $overrides
+ */
+function completedSale(User $seller, Branch $branch, array $lines, array $overrides = []): Sale
+{
+    return app(SaleCheckoutService::class)->checkout($seller, $branch, salePayload($branch, $lines, $overrides));
+}
+
+/** Cancel Sale through SaleCancellationService (L20A), as the modal sends it. */
+function cancelSale(User $admin, Sale $sale): Sale
+{
+    return app(SaleCancellationService::class)->cancel($admin, Branch::findOrFail($sale->branch_id), $sale, ['reason' => 'Duplicate sale', 'note' => '', 'form_complete' => '1']);
+}
+
+/**
+ * A prescription made through PrescriptionService::create() (L20A) in this branch: [medicine, quantity] lines.
+ *
+ * @param  list<array{0: Medicine, 1: int}>  $lines
+ */
+function recordedPrescription(User $user, Branch $branch, array $lines, ?Customer $customer = null): Prescription
+{
+    return app(PrescriptionService::class)->create($user, $branch,
+        ['customer_id' => $customer?->id, 'prescriber_name' => 'Dr. Audit', 'prescription_date' => now()->toDateString(), 'notes' => null],
+        array_map(fn (array $line): array => ['medicine_id' => $line[0]->id, 'quantity' => $line[1], 'dosage_instructions' => null, 'duration' => null, 'notes' => null], $lines),
+    );
+}
+
+/**
+ * A prescription recorded and then dispensed through SaleCheckoutService::dispense() (L20A). Returns the prescription
+ * and its dispensing sale.
+ *
+ * @param  list<array{0: Medicine, 1: int}>  $lines
+ * @return array{0: Prescription, 1: Sale}
+ */
+function dispensedPrescription(User $user, Branch $branch, array $lines, ?Customer $customer = null): array
+{
+    $prescription = recordedPrescription($user, $branch, $lines, $customer);
+    $sale = app(SaleCheckoutService::class)->dispense($user, $branch, $prescription, dispensePayload($prescription));
+
+    return [$prescription->fresh(), $sale];
+}
+
+/**
+ * The L20A audit fixture: one organization in which every workflow was done through the real services, so the audit
+ * finds nothing. Only the organization, branches, users, medicines (with their categories), the supplier, the customer
+ * and the settings row come from factories. Day 0: a purchase received into Main with its first line split into two
+ * batches, a Draft and a Cancelled purchase, Opening Stock in Main (one batch expiring in two days) and in Second. Then
+ * the clock moves 3 days on: an Expired write-off, an Adjustment Out, an Adjustment In and a Damaged write-off, a Cash
+ * sale over two batches (FEFO), a customer sale, a Mobile Money sale, a cancelled sale, a sale in Second, a dispensed
+ * prescription and a Pending one.
+ *
+ * @return array<string, mixed>
+ */
+function auditFixture(): array
+{
+    [$organization, $main] = organizationWithMainBranch();
+    $second = Branch::factory()->create(['organization_id' => $organization->id, 'name' => 'Second Branch']);
+    $admin = userWithRole('admin', $organization, $main);
+    $pharmacist = userWithRole('pharmacist', $organization, $main);
+    $cashier = userWithRole('cashier', $organization, $main);
+    $supplier = Supplier::factory()->create(['organization_id' => $organization->id]);
+    $customer = Customer::factory()->create(['organization_id' => $organization->id]);
+    $settings = SystemSetting::factory()->for($organization)->create();
+    [$m1, $m2, $m3, $m4] = [saleMedicine($organization, '1000.00'), saleMedicine($organization, '2500.50'), saleMedicine($organization, '700.00'), saleMedicine($organization, '300.00')];
+
+    $received = receivedPurchase($admin, $main, $supplier, [[$m1, 10, '400.00'], [$m2, 6, '1200.25']], [
+        0 => [['LOT-A1', 4, now()->addMonths(6)->toDateString()], ['LOT-A2', 6, now()->addYear()->toDateString()]],
+    ]);
+    $draft = draftPurchase($admin, $main, $supplier, [[$m3, 5, '100.00']]);
+    $cancelledPurchase = draftPurchase($admin, $main, $supplier, [[$m4, 2, '50.00']]);
+    app(PurchaseService::class)->cancel($admin, $main, $cancelledPurchase);
+    $openingM3 = openingStockBatch($admin, $main, $m3, 20, 'OPEN-M3');
+    $shortM4 = openingStockBatch($admin, $main, $m4, 10, 'OPEN-M4', now()->addDays(2)->toDateString());
+    $openingSecond = openingStockBatch($admin, $second, $m1, 8, 'OPEN-S1');
+
+    test()->travel(3)->days();
+
+    $expired = adjustmentOf($admin, $shortM4, 'EXPIRED', 4);
+    $adjustmentOut = adjustmentOf($admin, $openingM3, 'ADJUSTMENT_OUT', 3);
+    $adjustmentIn = adjustmentOf($admin, $openingM3, 'ADJUSTMENT_IN', 1);
+    $damaged = adjustmentOf($admin, $openingM3, 'DAMAGED', 1);
+    $sale = completedSale($cashier, $main, [[$m1, 6]]);
+    $customerSale = completedSale($cashier, $main, [[$m2, 1]], ['customer_id' => (string) $customer->id]);
+    $mobileSale = completedSale($pharmacist, $main, [[$m3, 2]], ['payment_method' => 'Mobile Money', 'amount_paid' => '']);
+    $cancelledSale = cancelSale($admin, completedSale($admin, $main, [[$m2, 2]]));
+    $secondSale = completedSale($admin, $second, [[$m1, 1]]);
+    [$dispensed, $dispensingSale] = dispensedPrescription($pharmacist, $main, [[$m3, 1]], $customer);
+    $pending = recordedPrescription($pharmacist, $main, [[$m2, 1]], $customer);
+
+    return compact('organization', 'main', 'second', 'admin', 'pharmacist', 'cashier', 'supplier', 'customer', 'settings',
+        'm1', 'm2', 'm3', 'm4', 'received', 'draft', 'cancelledPurchase', 'openingM3', 'shortM4', 'openingSecond',
+        'expired', 'adjustmentOut', 'adjustmentIn', 'damaged', 'sale', 'customerSale', 'mobileSale', 'cancelledSale',
+        'secondSale', 'dispensed', 'dispensingSale', 'pending');
+}
+
+/**
+ * Asserts the WHOLE audit of an organization (L20A): every check empty except the ones given, which must hold exactly
+ * these problems in this order.
+ *
+ * @param  array<string, list<string>>  $problems  check name => problems
+ */
+function expectAudit(int $organizationId, array $problems = []): void
+{
+    $expected = array_map(fn (): array => [], IntegrityAudit::CHECKS);
+
+    foreach ($problems as $check => $list) {
+        expect(array_key_exists($check, $expected))->toBeTrue();
+        $expected[$check] = $list;
+    }
+
+    expect(app(IntegrityAudit::class)->run($organizationId))->toBe($expected);
+}
+
+/**
+ * What the audit's source must never contain (L20A; comments are left out first): a write, a lock or a cache call.
+ *
+ * @return list<string>
+ */
+function auditSourceProblems(string $code): array
+{
+    $source = '';
+    foreach (token_get_all($code) as $token) {
+        if (! is_array($token) || ! in_array($token[0], [T_COMMENT, T_DOC_COMMENT], true)) {
+            $source .= is_array($token) ? $token[1] : $token;
+        }
+    }
+
+    $patterns = [
+        'a write' => '/->\s*(insert\w*|update\w*|upsert|delete|truncate|increment\w*|decrement\w*|save\w*|create\w*|forceFill|forceDelete|push|touch)\s*\(|DB::(insert|update|delete|statement|affectingStatement)\b|\b(INSERT|UPDATE|DELETE|REPLACE)\s+(INTO|\w+\s+SET)\b/i',
+        'a lock' => '/\b(lockForUpdate|sharedLock|lock)\s*\(|for\s+update|for\s+share|lock\s+in\s+share\s+mode/i',
+        'a cache call' => '/\bCache::|\bcache\s*\(|->\s*remember\w*\s*\(/i',
+    ];
+
+    return array_keys(array_filter($patterns, fn (string $pattern): bool => preg_match($pattern, $source) === 1));
 }
 
 /**
