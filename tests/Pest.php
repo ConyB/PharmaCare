@@ -905,6 +905,90 @@ function periodReportFixture(Organization $organization, Branch $main): array
         'customer' => $customer, 'supplier' => $supplier, 'oldSupplier' => $oldSupplier, 'medicine' => $medicine];
 }
 
+/*
+ * Row mappings between a report and its module page (moved unchanged from ReportReconciliationTest and
+ * PeriodReportReconciliationTest in L20A so the busy-day test uses the same ones; L17A / L17B reconciliation).
+ */
+
+/** An Inventory Report row as the Current Stock columns it shares: medicine, category, saleable, reorder, status, nearest expiry. */
+function inventoryAsStockRow(array $row): array
+{
+    return [$row[0], $row[1], $row[3], $row[4], $row[5], $row[6] === 'No valid batch' ? '—' : $row[6]];
+}
+
+/** A Current Stock row reduced to the same columns. */
+function stockAsInventoryRow(array $row): array
+{
+    return [$row[0], $row[1], $row[2], $row[3], $row[4], $row[6]];
+}
+
+/** A Low Stock Alerts row without its Actions cell: the Low Stock Report's columns, in the same order. */
+function alertWithoutActions(array $row): array
+{
+    return array_slice($row, 0, -1);
+}
+
+/** A Sales Report row as the Sales History columns it shares: reference, date, customer, seller, total, payment, status. */
+function salesReportAsHistoryRow(array $row): array
+{
+    return [$row[0], substr($row[1], 0, 11), $row[2], $row[3], $row[5], $row[4], $row[6]];
+}
+
+/** A Sales History row reduced to the same columns (its Date cell reads "15 Jun 2026", the time is a second element). */
+function historyAsSalesReportRow(array $row): array
+{
+    return [$row[0], $row[1], $row[2], $row[3], $row[5], $row[6], $row[7]];
+}
+
+/** The total of the "UGX ..." texts of some rows' column, in cents. */
+function rowsMoneyCents(array $rows, int $column): int
+{
+    return array_sum(array_map(fn (array $row): int => Money::toCents(str_replace(['UGX ', ','], '', $row[$column])), $rows));
+}
+
+/** A Purchases Report row as the Purchases list columns it shares: reference, supplier, date, total, status. */
+function purchaseReportAsListRow(array $row): array
+{
+    return [$row[0], $row[3], $row[2], $row[5], $row[4]];
+}
+
+/** A Purchases list row reduced to the same columns. */
+function purchaseListAsReportRow(array $row): array
+{
+    return [$row[0], $row[1], $row[2], $row[4], $row[5]];
+}
+
+/** Every row of the Purchases list; an empty list is the empty state, with no table or footer. */
+function purchaseListRows(array $query): array
+{
+    if (str_contains(test()->get(route('purchases.index', $query))->assertOk()->getContent(), 'No purchases found.')) {
+        return [];
+    }
+
+    return rowsOfEveryPage('purchases.index', $query);
+}
+
+/**
+ * A Stock Movement Report row as the Stock Movements page's columns: date, medicine, batch, type, direction, quantity,
+ * reference, user (the page's Date cell reads "15 Jun 2026", its time is a second element).
+ */
+function movementReportAsLedgerRow(array $row): array
+{
+    return [substr($row[0], 0, 11), ...array_slice($row, 1, 7)];
+}
+
+/** A Stock Movements page row in the report's words: its missing batch and user texts and its IN / OUT. */
+function ledgerAsMovementReportRow(array $row): array
+{
+    return [$row[0], $row[1], $row[2] === 'Unavailable batch' ? '—' : $row[2], $row[3], MovementDirection::from($row[4])->shortLabel(), $row[5], $row[6], $row[7] === 'Unattributed' ? 'Unavailable' : $row[7]];
+}
+
+/** The units of some report-shaped rows (direction at $direction, quantity next to it) moved in one direction. */
+function rowsUnits(array $rows, string $wanted, int $direction): int
+{
+    return array_sum(array_map(fn (array $row): int => $row[$direction] === $wanted ? (int) $row[$direction + 1] : 0, $rows));
+}
+
 /**
  * The reference numbers linked in the dashboard tables (`<a href="..." class="reference text-decoration-none">REF</a>`),
  * in page order. L16 tests.

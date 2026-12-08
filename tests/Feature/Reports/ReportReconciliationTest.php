@@ -20,18 +20,6 @@ beforeEach(function () {
     $this->travelTo(Carbon::parse('2026-06-15 10:00:00'));   // Africa/Kampala; no settings row: 30 warning days
 });
 
-/** An Inventory Report row as the Current Stock columns it shares: medicine, category, saleable, reorder, status, nearest expiry. */
-function inventoryAsStockRow(array $row): array
-{
-    return [$row[0], $row[1], $row[3], $row[4], $row[5], $row[6] === 'No valid batch' ? '—' : $row[6]];
-}
-
-/** A Current Stock row reduced to the same columns. */
-function stockAsInventoryRow(array $row): array
-{
-    return [$row[0], $row[1], $row[2], $row[3], $row[4], $row[6]];
-}
-
 test('Current Branch Inventory equals Current Stock row for row, in the same order, on every page, with and without filters', function (string $role) {
     [, $organization, $main] = signedInAs($role);
     $fixture = reportFixture($organization, $main);
@@ -114,12 +102,6 @@ test('All Branches cards are the sum of each branch\'s Current Stock cards', fun
         ->and($card($all, 'Out of Stock'))->toBe($card($mainPage, 'Out of Stock Medicines') + $card($secondPage, 'Out of Stock Medicines') + $stocks[2]->summary()['outOfStock'])
         ->and($card($all, 'Physical Units'))->toBe($stocks->sum(fn (CurrentStock $stock): int => $stock->physicalUnits()));
 });
-
-/** A Low Stock Alerts row without its Actions cell: the Low Stock Report's columns, in the same order. */
-function alertWithoutActions(array $row): array
-{
-    return array_slice($row, 0, -1);
-}
 
 test('Current Branch Low Stock equals Low Stock Alerts row for row, in the same order, with and without filters', function (string $role) {
     [, $organization, $main] = signedInAs($role);
