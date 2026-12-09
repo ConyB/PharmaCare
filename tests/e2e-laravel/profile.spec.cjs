@@ -1,5 +1,6 @@
 const crypto = require('node:crypto');
 const { test, expect } = require('playwright/test');
+const { openModal } = require('./helpers.cjs');
 
 // My Profile (L18, plan D27). These specs CREATE a user and CHANGE their password, so they only run through
 // scripts/e2e-isolated.ps1 (its own server, the throw-away pharmacare_test database, random passwords); otherwise they
@@ -38,7 +39,7 @@ function watchProblems(page) {
 /** The Administrator adds a Pharmacist on Users & Staff, as a real Administrator would. */
 async function addPharmacist(page, who) {
   await page.goto('/users');
-  await page.locator('.page-header-actions [data-modal-open="user-add"]').click();
+  await openModal(page, page.locator('.page-header-actions [data-modal-open="user-add"]'), '#user-add');
   await page.locator('#user-add-name').fill(who.name);
   await page.locator('#user-add-email').fill(who.email);
   await page.locator('#user-add-username').fill(who.username);

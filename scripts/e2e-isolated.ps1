@@ -1,6 +1,7 @@
 <#
 .SYNOPSIS
-  Runs ALL the Laravel Playwright specs (every module) against a throw-away server and the pharmacare_test database only.
+  Runs the Laravel Playwright specs (all of them, or the ones named in -Specs) against a throw-away server and the
+  pharmacare_test database only.
   Specs that create or change records run only through this script.
 
 .DESCRIPTION
@@ -17,17 +18,52 @@
 
   Never run it at the same time as `php artisan test`: both migrate pharmacare_test.
 
+  -Specs takes one or more spec files, separated by commas: a path from the project folder or a bare file name from
+  tests/e2e-laravel. Every file is checked BEFORE anything else happens; a missing one stops the run with nothing changed.
+  -RepeatEach <n> (1-100) runs each test n times in a row (Playwright's --repeat-each), to prove a flaky test is fixed.
+
 .EXAMPLE
   powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\e2e-isolated.ps1
+.EXAMPLE
   powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\e2e-isolated.ps1 -Specs tests/e2e-laravel/branches.spec.cjs
+.EXAMPLE
+  powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\e2e-isolated.ps1 -Specs tests/e2e-laravel/users.spec.cjs,tests/e2e-laravel/branches.spec.cjs
+.EXAMPLE
+  powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\e2e-isolated.ps1 -Specs "users.spec.cjs, branches.spec.cjs" -RepeatEach 10
 #>
 param(
     [string[]]$Specs = @(),
-    [int]$Port = 8001
+    [int]$Port = 8001,
+    [ValidateRange(1, 100)]
+    [int]$RepeatEach
 )
 
 $ErrorActionPreference = 'Stop'
 Set-Location (Split-Path $PSScriptRoot -Parent)
+
+# Under "powershell -File" every argument arrives as plain text: "-Specs a.cjs,b.cjs" is ONE string "a.cjs,b.cjs",
+# because only PowerShell's own parser (-Command, or a call from another script) turns a comma list into an array.
+# So every value is split on commas, trimmed, and empty entries are dropped; both forms then work.
+$specFiles = @()
+foreach ($value in $Specs) {
+    foreach ($part in ($value -split ',')) {
+        $spec = $part.Trim()
+        if ($spec -eq '') { continue }
+        # Playwright reads each argument as a regular expression over the file path, where "\t" in a Windows path
+        # would mean a tab: use forward slashes, without a leading "./".
+        $spec = ($spec -replace '\\', '/') -replace '^\./', ''
+        if (-not (Test-Path -LiteralPath $spec -PathType Leaf) -and (Test-Path -LiteralPath "tests/e2e-laravel/$spec" -PathType Leaf)) {
+            $spec = "tests/e2e-laravel/$spec"
+        }
+        if (-not (Test-Path -LiteralPath $spec -PathType Leaf)) {
+            Write-Host "Spec not found: $spec. Nothing was changed." -ForegroundColor Red
+            exit 1
+        }
+        $specFiles += $spec
+    }
+}
+$playwrightArgs = @($specFiles)
+if ($PSBoundParameters.ContainsKey('RepeatEach')) { $playwrightArgs += "--repeat-each=$RepeatEach" }
 
 # Every variable this script sets, with its earlier value (null = it was not set) so `finally` can restore it.
 $names = @('APP_ENV', 'DB_CONNECTION', 'DB_DATABASE', 'DB_URL', 'SESSION_DRIVER', 'CACHE_STORE', 'QUEUE_CONNECTION',
@@ -138,7 +174,7 @@ try {
 
     # --- 5. the specs -------------------------------------------------------------------------------
     Write-Host '5/5 Running Playwright...'
-    & npx.cmd playwright test @Specs
+    & npx.cmd playwright test @playwrightArgs
     $exitCode = $LASTEXITCODE
 }
 catch {

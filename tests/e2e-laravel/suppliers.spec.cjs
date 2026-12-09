@@ -1,4 +1,5 @@
 const { test, expect } = require('playwright/test');
+const { modalReady, openModal } = require('./helpers.cjs');
 
 // These specs CREATE and CHANGE suppliers, and a supplier can never be deleted, so they only run through
 // scripts/e2e-isolated.ps1: it starts its own server on the throw-away pharmacare_test database, sets
@@ -11,10 +12,11 @@ const passwords = {
 const isolated = process.env.E2E_ISOLATED === '1';
 const ready = Boolean(passwords.admin && passwords.pharmacist && passwords.cashier && isolated);
 
-// Names are unique per run so repeated runs on the same database never collide.
+// Names are unique per run so repeated runs on the same database never collide. The closing `x` keeps a search
+// for "...-1x" from also finding "...-12x" (a search is a "contains" match; -RepeatEach keeps counting).
 const run = Date.now().toString(36).toUpperCase();
 let counter = 0;
-const uniqueName = (label = 'Sup') => `E2E ${label} ${run}-${++counter}`;
+const uniqueName = (label = 'Sup') => `E2E ${label} ${run}-${++counter}x`;
 
 async function signIn(page, role = 'admin', path = '/suppliers') {
   await page.goto('/login');
@@ -38,8 +40,7 @@ async function showOnly(page, name) {
 }
 
 async function addSupplier(page, { name, contact = '', phone = '', email = '', address = '', notes = '', status = 'Active' }) {
-  await page.locator('.page-header-actions [data-modal-open="supplier-add"]').click();
-  await expect(addModal(page)).toBeVisible();
+  await openModal(page, page.locator('.page-header-actions [data-modal-open="supplier-add"]'), '#supplier-add');
   await page.locator('#supplier-add-name').fill(name);
   await page.locator('#supplier-add-contact_person').fill(contact);
   await page.locator('#supplier-add-phone').fill(phone);
@@ -84,9 +85,7 @@ test.describe('Suppliers (Administrator)', () => {
   });
 
   test('adding shows the toast and the row, and the form fields are spaced like the frozen screen', async ({ page }) => {
-    await page.locator('.page-header-actions [data-modal-open="supplier-add"]').click();
-    await expect(addModal(page)).toBeVisible();
-    await page.waitForTimeout(600); // let the modal finish sliding in before measuring
+    await openModal(page, page.locator('.page-header-actions [data-modal-open="supplier-add"]'), '#supplier-add');
     await expect(page.locator('#supplier-add-status')).toHaveValue('Active');
 
     // Two columns on a desktop width: name beside contact person, phone beside email; one gap of 1rem (16px) below each field.
@@ -128,7 +127,7 @@ test.describe('Suppliers (Administrator)', () => {
   });
 
   test('a failed save reopens the same modal with the error and the typed values; a fresh Add is clean', async ({ page }) => {
-    await page.locator('.page-header-actions [data-modal-open="supplier-add"]').click();
+    await openModal(page, page.locator('.page-header-actions [data-modal-open="supplier-add"]'), '#supplier-add');
     await page.locator('#supplier-add-contact_person').fill('typed contact');
     await page.locator('#supplier-add-phone').fill('12345');
     await page.locator('#supplier-add-status').selectOption('Inactive');
@@ -141,9 +140,10 @@ test.describe('Suppliers (Administrator)', () => {
     await expect(page.locator('#supplier-add-status')).toHaveValue('Inactive');
     await expect(toast(page, 'Please correct the highlighted fields.')).toBeVisible();
 
+    await modalReady(page, '#supplier-add');
     await addModal(page).locator('button[data-bs-dismiss="modal"]').first().click();
     await expect(addModal(page)).toBeHidden();
-    await page.locator('.page-header-actions [data-modal-open="supplier-add"]').click();
+    await openModal(page, page.locator('.page-header-actions [data-modal-open="supplier-add"]'), '#supplier-add');
     await expect(page.locator('#supplier-add-contact_person')).toHaveValue('');
     await expect(page.locator('#supplier-add-status')).toHaveValue('Active');
     await expect(addModal(page).locator('.is-invalid')).toHaveCount(0);
@@ -223,9 +223,9 @@ test.describe('Suppliers (Administrator)', () => {
     await showOnly(page, name);
 
     // From Details.
-    await page.locator(`button[aria-label="View ${name}"]`).click();
+    await openModal(page, page.locator(`button[aria-label="View ${name}"]`), '#supplier-details');
     await detailsModal(page).locator('[data-supplier-detail-edit]').click();
-    await expect(editModal(page)).toBeVisible();
+    await modalReady(page, '#supplier-edit');
     await expect(page.locator('#supplier-edit-name')).toHaveValue(name);
     await expect(page.locator('#supplier-edit-contact_person')).toHaveValue('Before');
     await expect(page.locator('#supplier-edit-notes')).toHaveValue('old note');
@@ -233,13 +233,13 @@ test.describe('Suppliers (Administrator)', () => {
     await expect(editModal(page)).toBeHidden();
 
     // From the row; a failed edit reopens the edit modal for that record.
-    await page.locator(`button[aria-label="Edit ${name}"]`).click();
-    await expect(editModal(page)).toBeVisible();
+    await openModal(page, page.locator(`button[aria-label="Edit ${name}"]`), '#supplier-edit');
     await page.locator('#supplier-edit-name').fill('');
     await editModal(page).locator('button[type="submit"]').click();
     await expect(editModal(page)).toBeVisible();
     await expect(editModal(page).locator('.invalid-feedback', { hasText: 'Supplier name is required.' })).toBeVisible();
 
+    await modalReady(page, '#supplier-edit');
     await page.locator('#supplier-edit-name').fill(renamed);
     await page.locator('#supplier-edit-status').selectOption('Inactive');
     await editModal(page).locator('button[type="submit"]').click();
@@ -257,12 +257,14 @@ test.describe('Suppliers (Administrator)', () => {
     await page.locator(`button[aria-label="Deactivate ${name}"]`).click();
     await expect(page.locator('#confirmModalTitle')).toHaveText('Deactivate Supplier?');
     await expect(page.locator('#confirmModalText')).toContainText('Existing purchase and stock history will remain unchanged.');
+    await modalReady(page, '#confirmModal');
     await page.locator('#confirmModalAction').click();
     await expect(toast(page, 'Supplier deactivated successfully.')).toBeVisible();
     await expect(rowFor(page, name).locator('.badge-status')).toHaveText('Inactive');
 
     await page.locator(`button[aria-label="Activate ${name}"]`).click();
     await expect(page.locator('#confirmModalTitle')).toHaveText('Activate Supplier?');
+    await modalReady(page, '#confirmModal');
     await page.locator('#confirmModalAction').click();
     await expect(toast(page, 'Supplier activated successfully.')).toBeVisible();
     await expect(rowFor(page, name).locator('.badge-status')).toHaveText('Active');
@@ -270,10 +272,13 @@ test.describe('Suppliers (Administrator)', () => {
 
   test('search finds a supplier by contact person, phone or email; the status filter, reset and the empty states work', async ({ page }) => {
     const name = uniqueName('Find');
-    await addSupplier(page, { name, contact: `Contact${run}x`, phone: '0700 998877', email: `find${run.toLowerCase()}@acme.test` });
+    // Contact, phone and email are unique per call too, so a repeated run (-RepeatEach) finds only this supplier.
+    const n = counter;
+    const phone = `0700 ${String(900000 + n)}`;
+    await addSupplier(page, { name, contact: `Contact${run}n${n}x`, phone, email: `find${run.toLowerCase()}n${n}x@acme.test` });
     await expect(toast(page, 'Supplier added successfully.')).toBeVisible();
 
-    for (const term of [`contact${run}x`, '0700 998877', `FIND${run}@ACME`]) {
+    for (const term of [`contact${run}n${n}x`, phone, `FIND${run}N${n}X@ACME`]) {
       await page.goto('/suppliers');
       await page.locator('#filterSearch').fill(term);
       await page.locator('#filterSearch').press('Enter');
@@ -402,8 +407,7 @@ test.describe('Suppliers at phone width', () => {
     expect(new Set(cards.map(Math.round)).size).toBe(1);
 
     // The Add modal is one column and stays inside the screen.
-    await page.locator('.page-header-actions [data-modal-open="supplier-add"]').click();
-    await expect(addModal(page)).toBeVisible();
+    await openModal(page, page.locator('.page-header-actions [data-modal-open="supplier-add"]'), '#supplier-add');
     const name = await page.locator('#supplier-add-name').boundingBox();
     const contact = await page.locator('#supplier-add-contact_person').boundingBox();
     expect(contact.y).toBeGreaterThan(name.y + name.height);

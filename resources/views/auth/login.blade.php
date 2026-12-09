@@ -23,7 +23,10 @@
       <label class="form-label" for="loginEmail">Email address</label>
       <div class="auth-input-icon">
         <i data-lucide="mail" aria-hidden="true"></i>
-        <input class="form-control @error('identity') is-invalid @enderror" id="loginEmail" name="identity" type="text" value="{{ old('identity') }}" autocomplete="username" placeholder="name@example.com or username" aria-describedby="loginEmailError" required>
+        {{-- Only text is printed: Handler::invalid() (Foundation\Exceptions\Handler.php:897) saves the ORIGINAL request's input,
+             the one Routing\Pipeline::handleException() (line 51) passes it, not LoginRequest's cleaned copy, so a posted list can
+             still be saved as old input and must never reach e(), which would throw (L20B, plan D30). --}}
+        <input class="form-control @error('identity') is-invalid @enderror" id="loginEmail" name="identity" type="text" value="{{ is_string(old('identity')) ? old('identity') : '' }}" autocomplete="username" placeholder="name@example.com or username" aria-describedby="loginEmailError" required>
       </div>
       <div class="invalid-feedback @error('identity') d-block @enderror" id="loginEmailError">{{ $errors->first('identity') }}</div>
     </div>

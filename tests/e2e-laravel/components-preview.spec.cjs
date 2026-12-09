@@ -1,4 +1,5 @@
 const { test, expect } = require('playwright/test');
+const { modalReady, openModal } = require('./helpers.cjs');
 
 // These tests sign in as the Administrator and use the developer-only preview page (local only).
 // The password comes from the environment and is never stored in the repository:
@@ -40,8 +41,7 @@ test.describe('Components preview', () => {
   });
 
   test('a failed add reopens the add modal with its error and old input, and a fresh Add starts clean', async ({ page }) => {
-    await page.locator('.page-header-actions [data-modal-open="preview-add"]').click();
-    await expect(addModal(page)).toBeVisible();
+    await openModal(page, page.locator('.page-header-actions [data-modal-open="preview-add"]'), '#preview-add');
     await page.locator('#preview-add-description').fill('Typed text');
     await page.locator('#preview-add-status').selectOption('Inactive');
     await addModal(page).locator('button[type="submit"]').click();
@@ -54,11 +54,11 @@ test.describe('Components preview', () => {
     // Other forms stay clean.
     await expect(editModal(page).locator('.is-invalid')).toHaveCount(0);
 
+    await modalReady(page, '#preview-add');
     // Close it and open Add again: defaults, no errors, even though the last submit failed.
     await addModal(page).locator('button[data-bs-dismiss="modal"]').first().click();
     await expect(addModal(page)).toBeHidden();
-    await page.locator('.page-header-actions [data-modal-open="preview-add"]').click();
-    await expect(addModal(page)).toBeVisible();
+    await openModal(page, page.locator('.page-header-actions [data-modal-open="preview-add"]'), '#preview-add');
     await expect(page.locator('#preview-add-name')).toHaveValue('');
     await expect(page.locator('#preview-add-description')).toHaveValue('');
     await expect(page.locator('#preview-add-status')).toHaveValue('Active');
@@ -69,8 +69,7 @@ test.describe('Components preview', () => {
   test('a failed edit reopens that record; another record shows its own values; the failed one keeps its input', async ({ page }) => {
     const editButton = name => page.locator(`button[aria-label="Edit ${name}"]`);
 
-    await editButton('Sample item A').click();
-    await expect(editModal(page)).toBeVisible();
+    await openModal(page, editButton('Sample item A'), '#preview-edit');
     await expect(page.locator('#preview-edit-name')).toHaveValue('Sample item A');
     await expect(page.locator('#preview-edit-description')).toHaveValue('Placeholder description 1');
 
@@ -86,10 +85,10 @@ test.describe('Components preview', () => {
     await expect(toast(page, 'Please correct the highlighted fields.')).toBeVisible();
 
     // Another record: its own values, no old errors.
+    await modalReady(page, '#preview-edit');
     await editModal(page).locator('button[data-bs-dismiss="modal"]').first().click();
     await expect(editModal(page)).toBeHidden();
-    await editButton('Sample item B').click();
-    await expect(editModal(page)).toBeVisible();
+    await openModal(page, editButton('Sample item B'), '#preview-edit');
     await expect(page.locator('#preview-edit-name')).toHaveValue('Sample item B');
     await expect(page.locator('#preview-edit-description')).toHaveValue('Placeholder description 2');
     await expect(editModal(page).locator('.is-invalid')).toHaveCount(0);
@@ -105,7 +104,7 @@ test.describe('Components preview', () => {
   });
 
   test('a valid edit shows the demo toast and saves nothing', async ({ page }) => {
-    await page.locator('button[aria-label="Edit Sample item C"]').click();
+    await openModal(page, page.locator('button[aria-label="Edit Sample item C"]'), '#preview-edit');
     await page.locator('#preview-edit-name').fill('Renamed item');
     await editModal(page).locator('button[type="submit"]').click();
     await expect(toast(page, 'Nothing was saved.')).toBeVisible();
@@ -118,11 +117,13 @@ test.describe('Components preview', () => {
     await deactivate.click();
     await expect(page.locator('#confirmModal')).toBeVisible();
     await expect(page.locator('#confirmModalTitle')).toHaveText('Deactivate item?');
+    await modalReady(page, '#confirmModal');
     await page.locator('#confirmModal button[data-bs-dismiss="modal"]').click();
     await expect(page.locator('#confirmModal')).toBeHidden();
     await expect(page.locator('.app-toast')).toHaveCount(0);
 
     await deactivate.click();
+    await modalReady(page, '#confirmModal');
     await page.locator('#confirmModalAction').click();
     await expect(toast(page, 'would be deactivated. Nothing was saved.')).toBeVisible();
   });
@@ -169,9 +170,7 @@ test.describe('Components preview at phone width', () => {
     expect(await page.locator('.table-responsive').first().evaluate(element => element.scrollWidth > element.clientWidth)).toBe(true);
 
     // The modal fits the phone screen.
-    await page.locator('.page-header-actions [data-modal-open="preview-add"]').click();
-    await expect(page.locator('#preview-add')).toBeVisible();
-    await page.waitForTimeout(400); // let the modal finish its fade-in animation
+    await openModal(page, page.locator('.page-header-actions [data-modal-open="preview-add"]'), '#preview-add');
     const box = await page.locator('#preview-add .modal-content').boundingBox();
     expect(box.x).toBeGreaterThanOrEqual(0);
     expect(box.x + box.width).toBeLessThanOrEqual(390);

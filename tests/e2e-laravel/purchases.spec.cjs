@@ -1,4 +1,5 @@
 const { test, expect } = require('playwright/test');
+const { modalReady, openModal } = require('./helpers.cjs');
 
 // These specs CREATE and CHANGE purchases (a purchase is cancelled, never deleted) and one extra branch, so they only run through
 // scripts/e2e-isolated.ps1: it starts its own server on the throw-away pharmacare_test database, sets E2E_ISOLATED=1 and random
@@ -39,7 +40,7 @@ const formError = page => page.locator('[data-form-error]');
 
 async function createCategory(page, name) {
   await page.goto('/categories');
-  await page.locator('.page-header-actions [data-modal-open="category-add"]').click();
+  await openModal(page, page.locator('.page-header-actions [data-modal-open="category-add"]'), '#category-add');
   await page.locator('#category-add-name').fill(name);
   await page.locator('#category-add button[type="submit"]').click();
   await expect(toast(page, 'Category added successfully.')).toBeVisible();
@@ -47,7 +48,7 @@ async function createCategory(page, name) {
 
 async function createSupplier(page, name) {
   await page.goto('/suppliers');
-  await page.locator('.page-header-actions [data-modal-open="supplier-add"]').click();
+  await openModal(page, page.locator('.page-header-actions [data-modal-open="supplier-add"]'), '#supplier-add');
   await page.locator('#supplier-add-name').fill(name);
   await page.locator('#supplier-add button[type="submit"]').click();
   await expect(toast(page, 'Supplier added successfully.')).toBeVisible();
@@ -173,6 +174,7 @@ test.describe('Purchases', () => {
     await expect(page.locator('.purchase-items-detail tbody tr').first().locator('td').nth(5)).toHaveText('0 Batches');
     await page.locator('button[aria-label="View Batches"]').first().click();
     await expect(page.locator('.modal.show .modal-body')).toHaveText('No batches have been received for this item.');
+    await modalReady(page, '.modal.show');
     await page.locator('.modal.show .modal-footer button', { hasText: 'Close' }).click();
 
     // Receiving itself is covered by receiving.spec.cjs; here only the link is followed (this Draft is cancelled later).
@@ -236,10 +238,12 @@ test.describe('Purchases', () => {
     await page.locator('button[aria-label="Cancel Draft purchase ' + firstReference + '"]').click();
     await expect(page.locator('#confirmModal')).toBeVisible();
     await expect(page.locator('#confirmModalTitle')).toHaveText('Cancel this Draft purchase?');
+    await modalReady(page, '#confirmModal');
     await page.locator('#confirmModal [data-bs-dismiss="modal"]').click();
     await expect(page.locator('.badge-status', { hasText: 'Draft' }).first()).toBeVisible();
 
     await page.locator('button[aria-label="Cancel Draft purchase ' + firstReference + '"]').click();
+    await modalReady(page, '#confirmModal');
     await page.locator('#confirmModalAction').click();
     await expect(toast(page, 'Purchase cancelled successfully.')).toBeVisible();
     await expect(page.locator('.badge-status.danger', { hasText: 'Cancelled' })).toBeVisible();
@@ -300,7 +304,7 @@ test.describe('Purchases', () => {
 
   test('another branch: switching hides the purchases, a stale form is refused, a purchase of another branch is not shown', async ({ page, context }) => {
     await signIn(page, 'admin', '/branches');
-    await page.locator('.page-header-actions [data-modal-open="branch-add"]').click();
+    await openModal(page, page.locator('.page-header-actions [data-modal-open="branch-add"]'), '#branch-add');
     await page.locator('#branch-add-name').fill(names.branch);
     await page.locator('#branch-add-code').fill(`EP${run}`.slice(0, 20));
     await page.locator('#branch-add-phone').fill('+256 700 111222');
@@ -353,6 +357,7 @@ test.describe('Purchases', () => {
     // Tidy up so the other specs see the same branches: deactivate the extra branch.
     await page.goto(`/branches?search=${encodeURIComponent(names.branch)}`);
     await page.locator(`button[aria-label="Deactivate ${names.branch}"]`).click();
+    await modalReady(page, '#confirmModal');
     await page.locator('#confirmModalAction').click();
     await expect(toast(page, 'Branch deactivated successfully.')).toBeVisible();
   });

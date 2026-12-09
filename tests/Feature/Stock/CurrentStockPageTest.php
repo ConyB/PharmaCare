@@ -172,16 +172,28 @@ test('names, generic names and categories are escaped', function () {
 
 test('another branch and another organization never appear in a figure or a row', function () {
     $other = Branch::factory()->create(['organization_id' => $this->organization->id]);
-    $medicine = stockMedicine($this, ['name' => 'Shared Medicine']);
+    // A category whose name holds the other branch's quantity: the page may print "500" here, but never as a figure.
+    $category = MedicineCategory::factory()->create(['organization_id' => $this->organization->id, 'name' => 'Sample Category 500']);
+    $medicine = stockMedicine($this, ['name' => 'Shared Medicine', 'medicine_category_id' => $category->id]);
     stockBatch($medicine, $other, 500, '2026-06-20');
     stockBatch(Medicine::factory()->create(['name' => 'Foreign Medicine']), $other, 9, '2027-01-01');
 
     $html = $this->get(route('stock.index'))->assertDontSee('Foreign Medicine')->getContent();
 
-    expect($html)->toContain('<span class="stat-label">Total Saleable Units</span><strong class="stat-value">0</strong>')
-        ->toContain('<span class="stat-label">Expiring Batches</span><strong class="stat-value">0</strong>')
-        ->toContain('<span class="badge-status danger">Out of Stock</span>')
-        ->not->toContain('500');
+    // Every figure is read from its own card or cell: a raw "500" search also hit random factory names (F3).
+    expect(statCardValue($html, 'Total Saleable Units'))->toBe('0')
+        ->and(statCardValue($html, 'Low Stock Medicines'))->toBe('0')
+        ->and(statCardValue($html, 'Out of Stock Medicines'))->toBe('1')
+        ->and(statCardValue($html, 'Expiring Batches'))->toBe('0')
+        ->and(statCardValue($html, 'Expired Quantity'))->toBe('0');
+
+    $rows = tableRows($html);
+    expect($rows)->toHaveCount(1)
+        ->and($rows[0][0])->toBe('Shared Medicine')
+        ->and($rows[0][2])->toBe('0')                 // Saleable Stock: the other branch's 500 units are not here
+        ->and($rows[0][4])->toBe('Out of Stock')
+        ->and($rows[0][5])->toBe('0')                 // Batches
+        ->and($rows[0][6])->toBe('—');                // Nearest Valid Expiry
 });
 
 test('the page runs the same number of queries for one medicine and for five', function () {

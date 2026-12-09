@@ -1,4 +1,5 @@
 const { test, expect } = require('playwright/test');
+const { modalReady, openModal } = require('./helpers.cjs');
 
 // These specs CREATE and CHANGE branches, and a branch can never be deleted, so they only run through
 // scripts/e2e-isolated.ps1: it starts its own server on the throw-away pharmacare_test database, sets
@@ -7,12 +8,13 @@ const identity = process.env.E2E_ADMIN_IDENTITY || 'admin@jocina.test';
 const password = process.env.E2E_ADMIN_PASSWORD;
 const isolated = process.env.E2E_ISOLATED === '1';
 
-// Names are unique per run so repeated runs on the same database never collide.
+// Names are unique per run so repeated runs on the same database never collide. The closing `x` keeps a search
+// for "...-1x" from also finding "...-12x" (a search is a "contains" match; -RepeatEach keeps counting).
 const run = Date.now().toString(36).toUpperCase();
 let counter = 0;
 const uniqueBranch = () => {
   counter += 1;
-  return { name: `E2E Branch ${run}-${counter}`, code: `E${run}${counter}` };
+  return { name: `E2E Branch ${run}-${counter}x`, code: `E${run}${counter}` };
 };
 
 async function signIn(page) {
@@ -37,8 +39,7 @@ async function showOnly(page, name) {
 }
 
 async function addBranch(page, { name, code, phone = '+256 700 111222', address = '1 Test Road' }, { main = false } = {}) {
-  await page.locator('.page-header-actions [data-modal-open="branch-add"]').click();
-  await expect(addModal(page)).toBeVisible();
+  await openModal(page, page.locator('.page-header-actions [data-modal-open="branch-add"]'), '#branch-add');
   await page.locator('#branch-add-name').fill(name);
   await page.locator('#branch-add-code').fill(code);
   await page.locator('#branch-add-phone').fill(phone);
@@ -74,7 +75,7 @@ test.describe('Branches', () => {
 
   test('adding a branch shows the toast and the row, with a disabled Status and an unticked main box', async ({ page }) => {
     const branch = uniqueBranch();
-    await page.locator('.page-header-actions [data-modal-open="branch-add"]').click();
+    await openModal(page, page.locator('.page-header-actions [data-modal-open="branch-add"]'), '#branch-add');
     await expect(page.locator('#branch-add-status')).toBeDisabled();
     await expect(page.locator('#branch-add-status')).toHaveValue('Active');
     await expect(page.locator('#branch-add-is_main')).not.toBeChecked();
@@ -91,7 +92,7 @@ test.describe('Branches', () => {
   });
 
   test('a failed save reopens the same modal with the error, the typed values and the ticked box; a fresh Add is clean', async ({ page }) => {
-    await page.locator('.page-header-actions [data-modal-open="branch-add"]').click();
+    await openModal(page, page.locator('.page-header-actions [data-modal-open="branch-add"]'), '#branch-add');
     await page.locator('#branch-add-phone').fill('0700 555666');
     await page.locator('#branch-add-is_main').check();
     await addModal(page).locator('button[type="submit"]').click();
@@ -104,9 +105,10 @@ test.describe('Branches', () => {
     await expect(toast(page, 'Please correct the highlighted fields.')).toBeVisible();
     await expect(editModal(page).locator('.is-invalid')).toHaveCount(0);
 
+    await modalReady(page, '#branch-add');
     await addModal(page).locator('button[data-bs-dismiss="modal"]').first().click();
     await expect(addModal(page)).toBeHidden();
-    await page.locator('.page-header-actions [data-modal-open="branch-add"]').click();
+    await openModal(page, page.locator('.page-header-actions [data-modal-open="branch-add"]'), '#branch-add');
     await expect(page.locator('#branch-add-phone')).toHaveValue('');
     await expect(page.locator('#branch-add-is_main')).not.toBeChecked();
     await expect(addModal(page).locator('.is-invalid')).toHaveCount(0);
@@ -126,6 +128,7 @@ test.describe('Branches', () => {
     await expect(detailsModal(page).locator('[data-detail="assigned_users"]')).toHaveText('0');
     await expect(detailsModal(page).locator('[data-detail="created"]')).not.toHaveText('—');
 
+    await modalReady(page, '#branch-details');
     await detailsModal(page).locator('[data-branch-detail-edit]').click();
     await expect(editModal(page)).toBeVisible();
     await expect(page.locator('#branch-edit-name')).toHaveValue(branch.name);
@@ -139,7 +142,7 @@ test.describe('Branches', () => {
     await addBranch(page, branch);
     await showOnly(page, branch.name);
 
-    await page.locator(`button[aria-label="Edit ${branch.name}"]`).click();
+    await openModal(page, page.locator(`button[aria-label="Edit ${branch.name}"]`), '#branch-edit');
     await page.locator('#branch-edit-name').fill('');
     await page.locator('#branch-edit-is_main').check();
     await editModal(page).locator('button[type="submit"]').click();
@@ -150,6 +153,7 @@ test.describe('Branches', () => {
     await expect(page.locator('#branch-edit-is_main')).toBeEnabled();
     await expect(page.locator('#branch-edit-status')).toHaveValue('Active');
 
+    await modalReady(page, '#branch-edit');
     await page.locator('#branch-edit-name').fill(`${branch.name} renamed`);
     await page.locator('#branch-edit-is_main').uncheck();
     await editModal(page).locator('button[type="submit"]').click();
@@ -158,7 +162,7 @@ test.describe('Branches', () => {
   });
 
   test('the main branch box is checked and locked, even after a failed edit', async ({ page }) => {
-    await page.locator('tbody tr').first().locator('button[aria-label^="Edit "]').click();
+    await openModal(page, page.locator('tbody tr').first().locator('button[aria-label^="Edit "]'), '#branch-edit');
     await expect(page.locator('#branch-edit-is_main')).toBeChecked();
     await expect(page.locator('#branch-edit-is_main')).toBeDisabled();
     await expect(editModal(page).locator('[data-help-locked]')).toBeVisible();
@@ -176,7 +180,7 @@ test.describe('Branches', () => {
     await addBranch(page, branch);
     await showOnly(page, branch.name);
 
-    await page.locator(`button[aria-label="Edit ${branch.name}"]`).click();
+    await openModal(page, page.locator(`button[aria-label="Edit ${branch.name}"]`), '#branch-edit');
     await page.locator('#branch-edit-is_main').check();
     await editModal(page).locator('button[type="submit"]').click();
     await expect(toast(page, 'Main branch updated successfully.')).toBeVisible();
@@ -185,8 +189,10 @@ test.describe('Branches', () => {
     await expect(page.locator('tbody tr').first()).toContainText(branch.name);
     await expect(page.locator('tbody .badge-status.info')).toHaveCount(1);
 
-    // Hand the designation back so later specs find the original main branch first.
-    await page.locator('tbody tr', { hasText: 'Main Branch' }).filter({ hasNotText: branch.name }).locator('button[aria-label^="Edit "]').click();
+    // Hand the designation back so later specs find the original main branch first. Search for it: once enough
+    // branches exist (a long run, -RepeatEach) the seeded one is no longer on the first page.
+    await page.goto(`/branches?search=${encodeURIComponent('Main Branch')}`);
+    await openModal(page, page.locator('tbody tr', { hasText: 'Main Branch' }).filter({ hasNotText: branch.name }).locator('button[aria-label^="Edit "]'), '#branch-edit');
     // The seeded main branch has no address yet, and an address is required on save.
     await page.locator('#branch-edit-address').fill('1 Main Road');
     await page.locator('#branch-edit-is_main').check();
@@ -203,10 +209,12 @@ test.describe('Branches', () => {
 
     await page.locator(`button[aria-label="Deactivate ${branch.name}"]`).click();
     await expect(page.locator('#confirmModalTitle')).toHaveText('Deactivate Branch?');
+    await modalReady(page, '#confirmModal');
     await page.locator('#confirmModal button[data-bs-dismiss="modal"]').click();
     await expect(page.locator('.app-toast')).toHaveCount(0);
 
     await page.locator(`button[aria-label="Deactivate ${branch.name}"]`).click();
+    await modalReady(page, '#confirmModal');
     await page.locator('#confirmModalAction').click();
     await expect(toast(page, 'Branch deactivated successfully.')).toBeVisible();
     await expect(rowFor(page, branch.name).locator('.badge-status')).toHaveText('Inactive');
@@ -214,6 +222,7 @@ test.describe('Branches', () => {
 
     await page.locator(`button[aria-label="Activate ${branch.name}"]`).click();
     await expect(page.locator('#confirmModalTitle')).toHaveText('Activate Branch?');
+    await modalReady(page, '#confirmModal');
     await page.locator('#confirmModalAction').click();
     await expect(toast(page, 'Branch activated successfully.')).toBeVisible();
     await expect(rowFor(page, branch.name).locator('.badge-status')).toHaveText('Active');
@@ -241,8 +250,7 @@ test.describe('Branches at phone width', () => {
     expect(wide).toBe(true);
     await expect(page.locator('.page-header-actions .btn')).toBeVisible();
 
-    await page.locator('.page-header-actions [data-modal-open="branch-add"]').click();
-    await expect(addModal(page)).toBeVisible();
+    await openModal(page, page.locator('.page-header-actions [data-modal-open="branch-add"]'), '#branch-add');
     const box = await addModal(page).locator('.modal-content').boundingBox();
     expect(box.x).toBeGreaterThanOrEqual(0);
     expect(box.x + box.width).toBeLessThanOrEqual(390);

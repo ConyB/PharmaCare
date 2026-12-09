@@ -1,4 +1,5 @@
 const { test, expect } = require('playwright/test');
+const { modalReady, openModal } = require('./helpers.cjs');
 const { execFileSync } = require('node:child_process');
 
 // L11A: Current Stock, Stock Details, the Batch Details modal and the Stock Movements ledger. These specs CREATE records (a
@@ -81,13 +82,13 @@ test.describe('Stock (L11A)', () => {
 
   test('setup: receive medicine A (12) and B (3) into Main Branch, add an expired and a depleted batch to A, add a branch', async ({ page }) => {
     await signIn(page, 'admin', '/categories');
-    await page.locator('.page-header-actions [data-modal-open="category-add"]').click();
+    await openModal(page, page.locator('.page-header-actions [data-modal-open="category-add"]'), '#category-add');
     await page.locator('#category-add-name').fill(names.category);
     await page.locator('#category-add button[type="submit"]').click();
     await expect(toast(page, 'Category added successfully.')).toBeVisible();
 
     await page.goto('/suppliers');
-    await page.locator('.page-header-actions [data-modal-open="supplier-add"]').click();
+    await openModal(page, page.locator('.page-header-actions [data-modal-open="supplier-add"]'), '#supplier-add');
     await page.locator('#supplier-add-name').fill(names.supplier);
     await page.locator('#supplier-add button[type="submit"]').click();
     await expect(toast(page, 'Supplier added successfully.')).toBeVisible();
@@ -116,13 +117,14 @@ test.describe('Stock (L11A)', () => {
     await card(names.medicineB).locator('input[name$="[batch_number]"]').fill(`RCV-B-${run}`);
     await card(names.medicineB).locator('input[name$="[expiry_date]"]').fill(soon);
     await page.locator('#receiveForm [data-confirm-trigger]').click();
+    await modalReady(page, '#confirmModal');
     await page.locator('#confirmModalAction').click();
     await expect(toast(page, 'Stock received successfully.')).toBeVisible();
 
     execFileSync('php', ['scripts/e2e-stock-fixture.php', names.medicineA, run], { stdio: 'pipe' });
 
     await page.goto('/branches');
-    await page.locator('.page-header-actions [data-modal-open="branch-add"]').click();
+    await openModal(page, page.locator('.page-header-actions [data-modal-open="branch-add"]'), '#branch-add');
     await page.locator('#branch-add-name').fill(names.branch);
     await page.locator('#branch-add-code').fill(`S${run}`.slice(0, 20));
     await page.locator('#branch-add-phone').fill('+256 700 111222');

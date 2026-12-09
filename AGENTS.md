@@ -1831,6 +1831,13 @@ Retain browser testing for:
 - role-specific UI;
 - frontend/backend integration.
 
+## Browser specs (`tests/e2e-laravel/`)
+
+- Specs that create or change records run only through `scripts/e2e-isolated.ps1`, on `pharmacare_test`, never at the same time as Pest. The specs share one database and run in alphabetical order, so a spec must not depend on another spec's records unless it says so (for example, `purchases.spec.cjs` assumes no purchase exists yet).
+- A spec that opens a modal and then types into it or closes it first waits until the modal is ready: use `openModal()` or `modalReady()` from `tests/e2e-laravel/helpers.cjs`. A modal is visible before its fade ends; until then a close is ignored, and the focus move can take the typing.
+- Fix a flaky test at its cause. Never add `retries`, a longer timeout or `waitForTimeout`. Values a spec searches for are unique per call, so the spec still passes with `-RepeatEach`.
+- `zz-audit-sweep.spec.cjs` runs last and must stay read-only: GET pages only (signing in is the only POST), never a submit, a data-changing click or a download. It reads each role's pages from the sidebar and the account menu, so a new page in the sidebar needs no change to the sweep. A page reached only from a page the sweep does not open must be added to the sweep's list.
+
 ---
 
 # 69. Mandatory High-Risk Tests

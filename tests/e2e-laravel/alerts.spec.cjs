@@ -1,4 +1,5 @@
 const { test, expect } = require('playwright/test');
+const { modalReady, openModal } = require('./helpers.cjs');
 const { execFileSync } = require('node:child_process');
 
 // L15: Low Stock Alerts and Expiry Alerts. These specs CREATE records (a category, two medicines, an Opening Stock batch),
@@ -71,7 +72,7 @@ test.describe('Alerts (L15)', () => {
 
   test('setup: medicine A low (5 expiring soon, plus an expired and a depleted batch), medicine B out of stock', async ({ page }) => {
     await signIn(page, 'admin', '/categories');
-    await page.locator('.page-header-actions [data-modal-open="category-add"]').click();
+    await openModal(page, page.locator('.page-header-actions [data-modal-open="category-add"]'), '#category-add');
     await page.locator('#category-add-name').fill(names.category);
     await page.locator('#category-add button[type="submit"]').click();
     await expect(toast(page, 'Category added successfully.')).toBeVisible();
@@ -83,12 +84,13 @@ test.describe('Alerts (L15)', () => {
     // database, and purchases.spec checks the list's empty state before any purchase exists.
     await page.goto(`/stock?search=${encodeURIComponent(names.medicineA)}`);
     await page.locator('.stock-table tbody tr', { hasText: names.medicineA }).locator('a[aria-label^="View stock details"]').click();
-    await page.locator('.page-header-actions [data-modal-open="stock-opening"]').click();
+    await openModal(page, page.locator('.page-header-actions [data-modal-open="stock-opening"]'), '#stock-opening');
     await page.locator('#stock-opening-batch_number').fill(`SOON-${run}`);
     await page.locator('#stock-opening-quantity').fill('5');
     await page.locator('#stock-opening-expiry_date').fill(soon);
     await page.locator('#stock-opening-unit_cost').fill('1500');
     await page.locator('#stock-opening button[type="submit"]').click();
+    await modalReady(page, '#confirmModal');
     await page.locator('#confirmModalAction').click();
     await expect(toast(page, `Opening stock recorded: batch SOON-${run}`)).toBeVisible();
 
