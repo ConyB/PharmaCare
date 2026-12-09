@@ -58,7 +58,7 @@ For the **Print** column, use a real print preview: no sidebar, top bar or toast
 |---|---|---|---|---|---|
 | Sign in (`/login`), including a wrong password message | ✓ | ✓ | ✓ | — | sweep + screenshots |
 | Forgot password (`/forgot-password`), including the help card after Continue | ✓ | ✓ | ✓ | — | sweep + screenshots |
-| A missing page (any unknown address, 404 page) | ☐ | ☐ | ☐ | — | not swept: hands-on step H7 |
+| A missing page (any unknown address, 404 page) | ✓ | ✓ | ✓ | — | BaCorn, by hand, 8 Dec (H1–H9) |
 
 ### B.2 Administrator
 
@@ -155,11 +155,11 @@ Do each one from start to end at 390 × 844, using only what a phone user can re
 
 | Role | Workflow | Done | Notes |
 |---|---|---|---|
-| Administrator | Open a Draft purchase, **receive** it (batch number, expiry, confirm), and see the success toast and the Received status | ☐ | |
-| Administrator | Change a **setting** (for example the receipt footer), save it, and see it on a receipt | ☐ | |
-| Pharmacist | **Dispense** a Pending prescription (payment, Complete Sale) and land on the receipt | ☐ | |
-| Cashier | Make a **sale** at the POS (search, add two medicines, change a quantity, pay in Cash) and land on the receipt | ☐ | |
-| Cashier | Open the receipt's **print page** from the receipt page (a new tab with the print dialog) | ☐ | |
+| Administrator | Open a Draft purchase, **receive** it (batch number, expiry, confirm), and see the success toast and the Received status | ✓ | BaCorn, by hand, 8 Dec (H1–H9) |
+| Administrator | Change a **setting** (for example the receipt footer), save it, and see it on a receipt | ✓ | BaCorn, by hand, 8 Dec (H1–H9) |
+| Pharmacist | **Dispense** a Pending prescription (payment, Complete Sale) and land on the receipt | ✓ | BaCorn, by hand, 8 Dec (H1–H9) |
+| Cashier | Make a **sale** at the POS (search, add two medicines, change a quantity, pay in Cash) and land on the receipt | ✓ | BaCorn, by hand, 8 Dec (H1–H9) |
+| Cashier | Open the receipt's **print page** from the receipt page (a new tab with the print dialog) | ✓ | BaCorn, by hand, 8 Dec (H1–H9) |
 
 ---
 
@@ -169,11 +169,11 @@ Use Ctrl+P and "Save as PDF" (A4) for each row.
 
 | What | Done | Notes |
 |---|---|---|
-| A **valid** receipt's print page: the card whole, the "Printed … by …" line, no buttons, no shell | ☐ | |
-| A **void** receipt: Print Receipt is disabled; opening its print address directly returns to the receipt with "A voided receipt cannot be printed." | ☐ | |
-| Each report tab with **Print Report**: Sales, Inventory, Purchases, Low Stock, Expiry, Stock Movement (heading, Scope, Period or As of, Generated, the cards and the whole table; no filters, tabs or pager) | ☐ | |
-| The **Reports Overview** has no Print Report button (frozen) | ☐ | |
-| The **paper margins**: nothing cut at the edges of the receipt or a report; a long report table continues on the next page | ☐ | |
+| A **valid** receipt's print page: the card whole, the "Printed … by …" line, no buttons, no shell | ✓ | BaCorn, by hand, 8 Dec (H1–H9) |
+| A **void** receipt: Print Receipt is disabled; opening its print address directly returns to the receipt with "A voided receipt cannot be printed." | ✓ | BaCorn, by hand, 8 Dec (H1–H9) |
+| Each report tab with **Print Report**: Sales, Inventory, Purchases, Low Stock, Expiry, Stock Movement (heading, Scope, Period or As of, Generated, the cards and the whole table; no filters, tabs or pager) | ✓ | BaCorn, by hand, 8 Dec (H1–H9) |
+| The **Reports Overview** has no Print Report button (frozen) | ✓ | BaCorn, by hand, 8 Dec (H1–H9) |
+| The **paper margins**: nothing cut at the edges of the receipt or a report; a long report table continues on the next page | ✓ | BaCorn, by hand, 8 Dec (H1–H9) |
 
 ---
 

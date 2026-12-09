@@ -5565,8 +5565,8 @@ Decision:   D29 decisions 5 and 6 still hold; D30 settles their details.
                practice block of his handoff) in Chrome's device toolbar at 1366, 768 and 390 px and with a real print
                preview: Part A hands-on steps H1-H9, B pages per role, C workflows at 390 px, D printing, E results.
                Claude Code stopped for it and recorded Part E as findings. RESULT (8 Dec 2026): Part B ticked from the
-               sweep run and the screenshots; Part E has no problem row (F14: no problems). Parts C, D and B.1 row 3
-               are unticked in the committed file (F5).
+               sweep run and the screenshots; Parts C, D and B.1 row 3 ticked by BaCorn by hand on 8 Dec 2026 (steps
+               H1-H9); Part E has no problem row (F14: no problems; F5 fixed).
             3. SIGN-IN (F6, F12; inside LoginRequest, ForgotPasswordRequest and the two views only):
                - A non-string identity (and, at /login, password) becomes empty in prepareForValidation(): the frozen
                  "Enter your ..." messages, no limiter hit. A non-scalar remember is unchecked. This cleans only the
