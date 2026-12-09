@@ -41,7 +41,7 @@ No finding is closed without evidence.
 - **Bare numbers in page tests:** after F3, every remaining check in `tests/Feature` that a number is or is not on a page was reviewed (`CashierDashboardTest`, `PurchaseBranchScopeTest`, `PurchasesReportTest`, `ReportExportAccessTest`, `SalesReportTest`, `ReceiptContentTest`, `ReceiptPageTest`, `SaleDetailsTest`). Each has a comma or a decimal point with a price fixed in the factories, or a zero-padded reference (about one chance in a million), so they are left as they are.
 - **The sweep and the session:** the sweep only sends GET requests after signing in. Each one still saves the user's row in the `sessions` table (the database session driver writes it on every request), and the sign-in writes `last_login_at`; no business table is written. The one-time form tokens of the Point of Sale, Receive Stock, Dispense, purchase, prescription and stock pages are only random text in the page (`…Token::issue()`); the cache is written only when a form is submitted. Accepted (D30 decision 1).
 
-**L20 is complete when L20B is signed off** (`ROADMAP.md`, the L20B box).
+**L20 is complete:** L20B was signed off on 9 Dec 2026 (`ROADMAP.md`, the L20B box).
 
 ---
 

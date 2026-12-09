@@ -451,7 +451,7 @@ Run the full Pest and Playwright suites; review role-by-role in the browser.
 **Built in L20A:** `App\Support\IntegrityAudit`, eight read-only checks over one organization (Batch ledger, Movements, Sales, Prescriptions, Purchases, Reference numbers, Organization links over 16 foreign keys, Settings), each returning problem lines that hold ids, reference numbers, statuses, movement types and counts only. `php artisan pharmacare:audit [--organization=<id>]` runs them inside ONE `START TRANSACTION WITH CONSISTENT SNAPSHOT, READ ONLY` ended by a rollback (no lock, no write; it refuses to start inside an open transaction); exit 0 clean, 1 problems found, 2 could not run; the summary line first and last. `scripts/concurrency-check.php` calls the class instead of its own four functions, and round AU runs the command during checkouts and cancellations (0 retries; the next round is AV). Tests `tests/Feature/Audit/` (one test per problem kind, history never rewritten, a busy day in two organizations and two branches with every report and export reconciled against the pages, the command) with workflow helpers in `tests/Pest.php`. Findings and the coverage map: `docs/L20_AUDIT_FINDINGS.md`. No migration, no UI change, no writer changed.
 - [x] L20A complete
 
-### L20B — Browser review and test fixes (plan D30)
+### L20B — Browser review and test fixes (complete, plan D30)
 **Built in L20B:**
 - **The sweep** `tests/e2e-laravel/zz-audit-sweep.spec.cjs` runs last in every isolated run and only reads. It opens every page each role can reach (read from its sidebar and account menu, the first record of each list and the links under it), the guest pages, and the forbidden pages (403), at 1366, 768 and 390 px and in print media. It fails on a wrong status, a console or page error, a failed request, page-level sideways scroll, a phone menu that does not open, or the shell showing in print. Screenshots go to `test-results/sweep/`. It adds about 4 minutes.
 - **The checklist** `docs/L20_BROWSER_REVIEW.md`, ticked by BaCorn on the practice database: Part B ticked from the sweep run of 8 Dec 2026 and its screenshots; Part E no problems (F14).
@@ -460,7 +460,7 @@ Run the full Pest and Playwright suites; review role-by-role in the browser.
 - **`scripts/e2e-isolated.ps1`** (F8): `-Specs` with several specs separated by commas, and `-RepeatEach <n>`.
 - `pharmacare:audit` on `pharmacare_test` after a full browser run reports the stock fixture's 10 factory-made batches (F13, Note only).
 - No migration, no writer changed, no UI change.
-- [ ] L20B complete
+- [x] L20B complete
 
 ### L21 — Pilot hardening
 Backups and a proven restore test, error pages, rate limits, logging, seed data clearly separated from production data, no hardcoded credentials, deployment checklist. On Laravel Cloud: migrations run as a deploy command, the roles must exist in production, and the local/testing setup seeder and test users never run there. How the first production organization, branch and administrator are created is decided here. **From L20A (plan D29):** run `php artisan pharmacare:audit` on production after the first real day, and record every problem it reports in `docs/L20_AUDIT_FINDINGS.md`. The production database user must have rights on its own database only (finding F10: locally, `db:show` as the `pharmacare` user also lists `pharmacare_test`'s tables).
